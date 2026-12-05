@@ -818,5 +818,11 @@
   "A message": "一条消息",
   "1 file and a message": "1 个文件和一条消息",
   "{n} files and a message": "{n} 个文件和一条消息",
-  "{what}: open MeshDrop to accept or decline.": "{what}：请打开 MeshDrop 以接受或拒绝。"
+  "{what}: open MeshDrop to accept or decline.": "{what}：请打开 MeshDrop 以接受或拒绝。",
+  "Phone Desktop": "手机桌面",
+  "Phone as a desktop": "把手机当桌面",
+  "Run phone apps in their own windows on this PC with Android Desk, over USB or Wi-Fi.": "用 Android Desk 在这台电脑上以独立窗口运行手机应用，通过 USB 或 Wi-Fi。",
+  "Open Android Desk": "打开 Android Desk",
+  "Opening Android Desk": "正在打开 Android Desk",
+  "Android Desk is not installed. Opening its download page.": "未安装 Android Desk。正在打开其下载页面。"
 }

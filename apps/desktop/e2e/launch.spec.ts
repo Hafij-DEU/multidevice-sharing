@@ -49,3 +49,21 @@ test('More has no Wi-Fi page: saved networks live in the Band Lock app now', asy
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('the PC offers Android Desk (phone desktop) on Home and on the Remote page', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'md-e2e-'));
+  const app = await electron.launch({ args: [MAIN], env: appEnv(home) });
+  try {
+    const win = await app.firstWindow();
+    const tile = win.locator('[data-tile="androiddesk"]');
+    await expect(tile).toBeVisible();
+    await expect(tile).toContainText('Phone Desktop');
+    await expect(tile).toContainText('Android Desk');
+    await win.locator('[data-tile="remote"]').click();
+    await expect(win.getByRole('heading', { name: 'Phone as a desktop' })).toBeVisible();
+    await expect(win.getByRole('button', { name: 'Open Android Desk' })).toBeVisible();
+  } finally {
+    await app.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});

@@ -4,6 +4,9 @@ import type { Run } from '../App.tsx';
 import { HubBanner } from '../components/HubBanner.tsx';
 import { t } from '../i18n.ts';
 import { Devices } from './Devices.tsx';
+import { openAndroidDesk } from './Remote.tsx';
+
+const WINDOWS = /Windows NT/.test(navigator.userAgent);
 
 /** Where a tile leads: a tab, a More page, or an action. */
 type Go = (to: { tab: 'Send' | 'Received' } | { sub: string }) => void;
@@ -64,6 +67,7 @@ export function Home({ state, run, go, wide, frequent = [] }: { state: AppState;
     { id: 'devices', title: t('Devices'), hint: android ? t('Paired devices') : t('Paired devices, set up a phone'), icon: 'M4 5h10v14H4zM16 9h4v10h-4M8 16h2', hue: 240, onOpen: () => go({ sub: 'Devices' }) },
     { id: 'mesh', title: t('Mesh'), hint: t('Reach your devices from anywhere'), icon: 'M5 12a2 2 0 1 0 0 .01M19 5a2 2 0 1 0 0 .01M19 19a2 2 0 1 0 0 .01M7 11l10-5M7 13l10 5', hue: 300, onOpen: () => go({ sub: 'Mesh' }) },
     ...(android ? [{ id: 'extendo', title: t('Second Screen'), hint: 'Extendo', icon: 'M3 5h12v9H3zM17 8h4v11h-9v-3', hue: 100, onOpen: () => void run(() => window.meshdrop.keepAliveAction!('extendo')) }] : []),
+    ...(!android && !WINDOWS && window.meshdrop.openAndroidDesk ? [{ id: 'androiddesk', title: t('Phone Desktop'), hint: 'Android Desk', icon: 'M2 4h13v10H2zM6 18h5M8.5 14v4M17 7h5v13h-5zM19.5 17h.01', hue: 120, onOpen: () => void run(openAndroidDesk) }] : []),
     { id: 'transfers', title: t('Transfers'), hint: waiting ? t('{n} waiting', { n: waiting }) : t('History, unfinished sends'), icon: 'M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4', hue: 30, onOpen: () => go({ sub: 'Transfers' }) },
     { id: 'settings', title: t('Settings'), hint: t('Name, notifications, options'), icon: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4', hue: 210, onOpen: () => go({ sub: 'Settings' }) },
   ];

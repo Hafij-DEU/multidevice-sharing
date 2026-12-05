@@ -394,6 +394,8 @@ export interface DesktopApi {
    * adb). Absent on Android.
    */
   setupPhones?(): Promise<{ serial: string; model: string; status: 'done' | 'unauthorized' | 'not-installed' | 'offline' | 'failed'; steps: { label: string; ok: boolean }[]; hint?: string }[]>;
+  /** PC (Linux): opens Android Desk, the DeX-style phone desktop, or its download page when it is not installed. */
+  openAndroidDesk?(): Promise<'opened' | 'download'>;
   /** M11 phone as scanner (Android): a photo of a page, as a one-page PDF to send (null: cancelled). */
   scanDocument?(): Promise<SendItemInput | null>;
   /** M13 handoff. PC: send the browser's current page to a phone. Phone: open the PC's current page here. */

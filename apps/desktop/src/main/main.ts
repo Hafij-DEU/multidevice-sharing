@@ -2,11 +2,11 @@
 // Security: isolated, sandboxed renderers that can only call the DesktopApi (every argument
 // type-checked here); no navigation, no new windows.
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, shell, Tray, type IpcMainInvokeEvent } from 'electron';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { delimiter, isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { configDir } from '@meshdrop/core/src/paths.ts';
@@ -399,6 +399,28 @@ function ctl(): AppController {
   return controller;
 }
 
+/** Android Desk: the owner's DeX-style phone desktop for the PC (scrcpy + ADB, Linux only). */
+const ANDROID_DESK_PAGE = 'https://github.com/Hafij-DEU/android-desk/releases/latest';
+
+/** Starts Android Desk on its own (it outlives MeshDrop), or opens its download page when it is not installed. */
+async function openAndroidDesk(): Promise<'opened' | 'download'> {
+  const dirs = (process.env.PATH ?? '').split(delimiter).filter(Boolean);
+  const bin = WIN ? undefined : [...dirs, '/usr/bin', '/usr/local/bin'].map((d) => join(d, 'android-desk')).find((p) => existsSync(p));
+  if (!bin) {
+    await shell.openExternal(ANDROID_DESK_PAGE);
+    return 'download';
+  }
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(bin, [], { detached: true, stdio: 'ignore' });
+    child.once('error', reject);
+    child.once('spawn', () => {
+      child.unref();
+      resolve();
+    });
+  });
+  return 'opened';
+}
+
 /** The window an IPC call came from (dialogs attach to it). */
 const owner = (e: IpcMainInvokeEvent): BrowserWindow => BrowserWindow.fromWebContents(e.sender)!;
 
@@ -470,6 +492,7 @@ function wireIpc(): void {
   handle('watchEnd', (_e, c) => ctl().watchEnd(str(c, 6)));
   handle('watchPlayLocal', (_e, c, p) => ctl().watchPlayLocal(str(c, 6), str(p)));
   handle('setupPhones', () => setupPhones());
+  handle('openAndroidDesk', () => openAndroidDesk());
   handle('streamStop', (_e, id) => ctl().streamStop(str(id, 64)));
   handle('streamStart', (_e, id, kind) => {
     if (kind !== 'sound') throw new ArgError('unknown stream');

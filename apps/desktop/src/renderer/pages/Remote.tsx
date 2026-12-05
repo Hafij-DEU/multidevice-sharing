@@ -20,6 +20,11 @@ const ERRORS: Record<string, string> = {
 };
 
 /** What an app message answered, as an error to show (undefined: it worked). */
+/** PC: starts Android Desk, or opens its download page; the returned text is shown as the result. */
+export async function openAndroidDesk(): Promise<string> {
+  return (await window.meshdrop.openAndroidDesk!()) === 'opened' ? t('Opening Android Desk') : t('Android Desk is not installed. Opening its download page.');
+}
+
 function problem(r: { status: number; body: unknown } | undefined): string | undefined {
   if (!r) return undefined;
   if (r.status === 200) return undefined;
@@ -516,6 +521,13 @@ export function Remote({ state, run }: { state: AppState; run: Run }) {
           <label className="toggle">
             <input type="checkbox" checked={s.openLinks} onChange={(e) => void run(() => window.meshdrop.setSettings({ openLinks: e.target.checked }))} /> {t('Open links my devices send with "Open on device"')}
           </label>
+          {!WINDOWS && window.meshdrop.openAndroidDesk && (
+            <>
+              <h2>{t('Phone as a desktop')}</h2>
+              <p className="muted">{t('Run phone apps in their own windows on this PC with Android Desk, over USB or Wi-Fi.')}</p>
+              <button onClick={() => void run(openAndroidDesk)}>{t('Open Android Desk')}</button>
+            </>
+          )}
         </>
       )}
       {android && <AndroidExtras state={state} run={run} trusted={trusted} />}

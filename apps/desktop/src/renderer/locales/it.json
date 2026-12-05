@@ -818,5 +818,11 @@
   "A message": "Un messaggio",
   "1 file and a message": "1 file e un messaggio",
   "{n} files and a message": "{n} file e un messaggio",
-  "{what}: open MeshDrop to accept or decline.": "{what}: apri MeshDrop per accettare o rifiutare."
+  "{what}: open MeshDrop to accept or decline.": "{what}: apri MeshDrop per accettare o rifiutare.",
+  "Phone Desktop": "Desktop del telefono",
+  "Phone as a desktop": "Il telefono come desktop",
+  "Run phone apps in their own windows on this PC with Android Desk, over USB or Wi-Fi.": "Esegui le app del telefono in finestre proprie su questo PC con Android Desk, via USB o Wi-Fi.",
+  "Open Android Desk": "Apri Android Desk",
+  "Opening Android Desk": "Apertura di Android Desk",
+  "Android Desk is not installed. Opening its download page.": "Android Desk non è installato. Apertura della pagina di download."
 }

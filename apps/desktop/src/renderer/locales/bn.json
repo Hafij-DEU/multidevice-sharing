@@ -818,5 +818,11 @@
   "A message": "একটি বার্তা",
   "1 file and a message": "১টি ফাইল ও একটি বার্তা",
   "{n} files and a message": "{n}টি ফাইল ও একটি বার্তা",
-  "{what}: open MeshDrop to accept or decline.": "{what}: গ্রহণ বা প্রত্যাখ্যান করতে MeshDrop খুলুন।"
+  "{what}: open MeshDrop to accept or decline.": "{what}: গ্রহণ বা প্রত্যাখ্যান করতে MeshDrop খুলুন।",
+  "Phone Desktop": "ফোন ডেস্কটপ",
+  "Phone as a desktop": "ফোনকে ডেস্কটপ হিসেবে",
+  "Run phone apps in their own windows on this PC with Android Desk, over USB or Wi-Fi.": "Android Desk দিয়ে এই পিসিতে ফোনের অ্যাপ আলাদা উইন্ডোতে চালান, USB বা Wi-Fi দিয়ে।",
+  "Open Android Desk": "Android Desk খুলুন",
+  "Opening Android Desk": "Android Desk খুলছে",
+  "Android Desk is not installed. Opening its download page.": "Android Desk ইনস্টল করা নেই। এর ডাউনলোড পেজ খুলছে।"
 }
