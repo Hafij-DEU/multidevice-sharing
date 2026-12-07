@@ -672,10 +672,10 @@ function wireIpc(): void {
     gd().listFiles(str(parentId, 256), search === undefined || search === null ? undefined : str(search, 256)));
   handle('gdriveCreateFolder', (_e, name, parentId) => gd().findOrCreateFolder(str(name, 256), str(parentId, 256)));
   handle('gdriveTrash', (_e, id) => gd().trashFile(str(id, 256)));
-  handle('gdriveUploadFolder', (_e, localDir, parentId, del) =>
-    gd().uploadFolder(str(localDir), str(parentId, 256), del === true));
-  handle('gdriveUploadFile', (_e, localPath, parentId, del) =>
-    gd().queueFileUpload(str(localPath), str(parentId, 256), del === true));
+  handle('gdriveUploadFolder', (_e, localDir, parentId, del, folderName) =>
+    gd().uploadFolder(str(localDir), str(parentId, 256), del === true, folderName ? str(folderName, 256) : 'My Drive'));
+  handle('gdriveUploadFile', (_e, localPath, parentId, del, folderName) =>
+    gd().queueFileUpload(str(localPath), str(parentId, 256), del === true, folderName ? str(folderName, 256) : 'My Drive'));
   handle('gdriveDownloadFile', (_e, fileId, fileName, totalBytes) => {
     const dest = settings?.get().inbox || join(homedir(), 'Downloads');
     return gd().queueFileDownload(str(fileId, 256), str(fileName, 256), Number(totalBytes ?? 0), dest);
@@ -683,6 +683,8 @@ function wireIpc(): void {
   handle('gdrivePause', (_e, id) => gd().pauseTransfer(str(id, 128)));
   handle('gdriveResume', (_e, id) => gd().resumeTransfer(str(id, 128)));
   handle('gdriveRemoveTransfer', (_e, id) => gd().removeTransfer(str(id, 128)));
+  handle('gdrivePauseAll', () => gd().pauseAllTransfers());
+  handle('gdriveResumeAll', () => gd().resumeAllTransfers());
   handle('gdriveCancelAll', () => gd().cancelAllTransfers());
   handle('gdriveLiveAdd', (_e, localPath, folderId, folderName, del) =>
     gd().addLiveRule(str(localPath), str(folderId, 256), str(folderName, 256), del === true));

@@ -90,6 +90,22 @@ async function directList(token: string, parentId: string, search?: string): Pro
   }));
 }
 
+function fmtEta(remBytes: number, speedBps: number): string {
+  if (!speedBps || speedBps <= 0 || remBytes <= 0) return '';
+  const sec = Math.ceil(remBytes / speedBps);
+  if (sec < 60) return `~${sec}s left`;
+  const min = Math.floor(sec / 60);
+  const remSec = sec % 60;
+  if (min < 60) return `~${min}m ${remSec}s left`;
+  const hr = Math.floor(min / 60);
+  return `~${hr}h ${min % 60}m left`;
+}
+
+function parentDirOf(p: string): string {
+  const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
+  return i > 0 ? p.slice(0, i) : p;
+}
+
 export function GoogleDrive({ run }: { run: Run }) {
   const desktopApi = window.meshdrop.gdriveState ? window.meshdrop : null;
   const [subTab, setSubTab] = useState<SubTab>('browse');
@@ -98,13 +114,14 @@ export function GoogleDrive({ run }: { run: Run }) {
   const [files, setFiles] = useState<GDriveFileView[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
-  const [deleteAfter, setDeleteAfter] = useState(true);
+  const [deleteAfter, setDeleteAfter] = useState(false);
 
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
-  const [smallConc, setSmallConc] = useState(6);
-  const [largeConc, setLargeConc] = useState(3);
-  const [chunkMb, setChunkMb] = useState(32);
+  const [smallConc, setSmallConc] = useState(8);
+  const [largeConc, setLargeConc] = useState(4);
+  const [chunkMb, setChunkMb] = useState(64);
+  const [wifiOnly, setWifiOnly] = useState(true);
   const [mountPath, setMountPath] = useState('');
   const [rcloneRemote, setRcloneRemote] = useState('gdrive:');
   const [androidToken, setAndroidToken] = useState(() => localStorage.getItem(ANDROID_TOKEN_KEY) ?? '');
@@ -119,6 +136,7 @@ export function GoogleDrive({ run }: { run: Run }) {
     setSmallConc(s.config.smallConcurrency);
     setLargeConc(s.config.largeConcurrency);
     setChunkMb(s.config.chunkSizeMb);
+    setWifiOnly(s.config.wifiOnly !== false);
     setMountPath((prev) => prev || s.config.mountPath);
     setRcloneRemote((prev) => prev || s.config.rcloneRemote);
   }, [desktopApi]);
@@ -240,7 +258,8 @@ export function GoogleDrive({ run }: { run: Run }) {
                         void run(async () => {
                           const folder = await window.meshdrop.pickFolder();
                           if (!folder) return;
-                          const r = await desktopApi.gdriveUploadFolder!(folder, currentFolder.id, deleteAfter);
+                          const destLabel = crumbs.map((c) => c.name).join(' / ');
+                          const r = await desktopApi.gdriveUploadFolder!(folder, currentFolder.id, deleteAfter, destLabel);
                           await refreshState();
                           setSubTab('transfers');
                           return `Queued ${r.queued} file(s) into "${currentFolder.name}"${deleteAfter ? ' (will verify MD5 & free local space)' : ''}`;
@@ -259,7 +278,8 @@ export function GoogleDrive({ run }: { run: Run }) {
                         void run(async () => {
                           const picked = await window.meshdrop.pickFiles();
                           if (!picked.length) return;
-                          for (const p of picked) await desktopApi.gdriveUploadFile!(p, currentFolder.id, deleteAfter);
+                          const destLabel = crumbs.map((c) => c.name).join(' / ');
+                          for (const p of picked) await desktopApi.gdriveUploadFile!(p, currentFolder.id, deleteAfter, destLabel);
                           await refreshState();
                           setSubTab('transfers');
                           return `Queued ${picked.length} reboot-safe file upload(s)`;
@@ -380,23 +400,41 @@ export function GoogleDrive({ run }: { run: Run }) {
             <p className="muted" style={{ margin: 0 }}>
               Large uploads and downloads persist across PC shutdowns and automatically resume from the exact byte when MeshDrop starts on boot.
             </p>
-            {desktopApi?.gdriveCancelAll && gd?.transfers.some((t) => t.status !== 'completed') && (
-              <span className="row" style={{ gap: 4 }}>
-                <button
-                  className="danger"
-                  onClick={() => {
-                    if (!window.confirm('Cancel and clear all active/queued uploads and downloads?')) return;
-                    void run(async () => {
-                      setGd(await desktopApi.gdriveCancelAll!());
-                      return 'Cancelled all active transfers';
-                    });
-                  }}
-                >
-                  Cancel All
-                </button>
-                <HelpTip text="Stops and removes all active, paused, or failed uploads and downloads at once." />
-              </span>
-            )}
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              {desktopApi?.gdrivePauseAll && gd?.transfers.some((t) => t.status === 'active') && (
+                <span className="row" style={{ gap: 4 }}>
+                  <button onClick={() => void run(async () => setGd(await desktopApi.gdrivePauseAll!()), 'Paused all transfers')}>
+                    Pause All
+                  </button>
+                  <HelpTip text="Temporarily pauses all active uploads and downloads. You can resume them later from the exact byte." />
+                </span>
+              )}
+              {desktopApi?.gdriveResumeAll && gd?.transfers.some((t) => t.status === 'paused' || t.status === 'failed') && (
+                <span className="row" style={{ gap: 4 }}>
+                  <button className="primary" onClick={() => void run(async () => setGd(await desktopApi.gdriveResumeAll!()), 'Resumed all transfers')}>
+                    Resume All
+                  </button>
+                  <HelpTip text="Resumes all paused or failed uploads and downloads cleanly in parallel." />
+                </span>
+              )}
+              {desktopApi?.gdriveCancelAll && gd?.transfers.some((t) => t.status !== 'completed') && (
+                <span className="row" style={{ gap: 4 }}>
+                  <button
+                    className="danger"
+                    onClick={() => {
+                      if (!window.confirm('Cancel and remove all active/queued uploads and downloads permanently?')) return;
+                      void run(async () => {
+                        setGd(await desktopApi.gdriveCancelAll!());
+                        return 'Cancelled all active transfers';
+                      });
+                    }}
+                  >
+                    Cancel All
+                  </button>
+                  <HelpTip text="Permanently stops and removes all active, paused, or failed transfers from the queue." />
+                </span>
+              )}
+            </div>
           </div>
           {!gd?.transfers.length ? (
             <p className="muted">No active or recent Drive transfers yet.</p>
@@ -404,16 +442,22 @@ export function GoogleDrive({ run }: { run: Run }) {
             <ul className="list">
               {gd.transfers.map((t) => {
                 const pct = t.totalBytes > 0 ? Math.min(100, (t.doneBytes / t.totalBytes) * 100) : t.status === 'completed' ? 100 : 0;
+                const eta = t.status === 'active' ? fmtEta(t.totalBytes - t.doneBytes, t.speedBps) : '';
                 return (
                   <li key={t.id} className="card" style={{ marginBottom: 8 }}>
-                    <div className="row space">
+                    <div className="row space" style={{ flexWrap: 'wrap', gap: 6 }}>
                       <strong>
                         [{t.direction.toUpperCase()}] {t.fileName}
                       </strong>
                       <span className="muted">
-                        {t.status} · {pct.toFixed(1)}% ({fmtBytes(t.doneBytes)} / {fmtBytes(t.totalBytes)})
+                        {t.status} · <strong>{pct.toFixed(1)}%</strong> ({fmtBytes(t.doneBytes)} / {fmtBytes(t.totalBytes)})
                         {t.speedBps > 0 ? ` · ${fmtBytes(t.speedBps)}/s` : ''}
+                        {eta ? ` · ${eta}` : ''}
                       </span>
+                    </div>
+                    <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                      From: <code>{parentDirOf(t.localPath)}</code>
+                      {t.driveFolderName ? <> → To: <strong>{t.driveFolderName}</strong></> : null}
                     </div>
                     <div style={{ width: '100%', height: 7, borderRadius: 999, background: 'rgba(148,163,184,0.2)', overflow: 'hidden', marginTop: 8 }}>
                       <div style={{ width: `${pct}%`, height: '100%', background: 'linear-gradient(90deg,#3b82f6,#10b981)', transition: 'width 0.25s' }} />
@@ -543,6 +587,11 @@ export function GoogleDrive({ run }: { run: Run }) {
                   <input type="number" min={4} max={64} step={4} value={chunkMb} onChange={(e) => setChunkMb(Number(e.target.value))} style={{ width: 64 }} />
                   <HelpTip text="Size of each resumable chunk (16–64 MB). Bigger chunks are faster on fast internet; progress is saved after every chunk." />
                 </label>
+                <label className="row" style={{ gap: 6, width: '100%' }}>
+                  <input type="checkbox" checked={wifiOnly} onChange={(e) => setWifiOnly(e.target.checked)} />
+                  <span>Unmetered Wi-Fi only (pause on phone hotspots &amp; cellular)</span>
+                  <HelpTip text="On by default. Automatically pauses Drive uploads when connected to a phone hotspot or metered cellular network. Uncheck if you want to upload using mobile data." />
+                </label>
                 <button
                   onClick={() =>
                     void run(async () => {
@@ -552,6 +601,7 @@ export function GoogleDrive({ run }: { run: Run }) {
                         smallConcurrency: smallConc,
                         largeConcurrency: largeConc,
                         chunkSizeMb: chunkMb,
+                        wifiOnly,
                         mountPath,
                         rcloneRemote,
                       });

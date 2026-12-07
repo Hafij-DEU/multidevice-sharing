@@ -136,6 +136,14 @@ const SCENES: Partial<Record<PageId, string>> = {
     at(70, 50, doc) + bar(100, 46, 230, 0, 3) +
     at(70, 100, doc) + bar(100, 96, 230, 0.8, 4) +
     at(70, 150, doc) + bar(100, 146, 230, 1.6, 5),
+  'Device files':
+    phone(60, 60) + pc(230, 44) +
+    dash('M108 82Q170 48 228 80') + dash('M228 118Q170 152 108 118') +
+    at(168, 72, fly(48, 0, doc, { dur: 3 })) + at(168, 128, pop(folder, 1.2)),
+  'Google Drive':
+    '<path class="pa-fill" d="M135 138h134a34 34 0 0 0 6-67A50 50 0 0 0 176 58a38 38 0 0 0-41 80z"/>' +
+    dash('M170 154V106') + dash('M230 106V154') +
+    ring(200, 96, 22, 0) + ring(200, 96, 36, 1.2),
 };
 
 export function hasArt(id: PageId): boolean {

@@ -50,6 +50,7 @@ export interface GDriveTransfer {
   direction: 'upload' | 'download';
   localPath: string;
   driveId: string;
+  driveFolderName?: string;
   fileName: string;
   sessionUri?: string;
   totalBytes: number;
@@ -85,6 +86,7 @@ export interface GDriveConfig {
   smallConcurrency: number;
   largeConcurrency: number;
   chunkSizeMb: number;
+  wifiOnly: boolean;
   mountPath: string;
   rcloneRemote: string;
   webdavPort: number;
@@ -109,6 +111,7 @@ export interface GDrivePublicState {
     smallConcurrency: number;
     largeConcurrency: number;
     chunkSizeMb: number;
+    wifiOnly: boolean;
     mountPath: string;
     rcloneRemote: string;
     webdavUrl: string;
@@ -130,6 +133,7 @@ function defaultState(): PersistedState {
       smallConcurrency: 8,
       largeConcurrency: 4,
       chunkSizeMb: 64,
+      wifiOnly: true,
       mountPath: join(homedir(), 'GoogleDrive'),
       rcloneRemote: 'gdrive:',
       webdavPort: 47295,
@@ -247,6 +251,7 @@ export class GDriveManager {
         smallConcurrency: c.smallConcurrency,
         largeConcurrency: c.largeConcurrency,
         chunkSizeMb: c.chunkSizeMb,
+        wifiOnly: c.wifiOnly !== false,
         mountPath: c.mountPath,
         rcloneRemote: c.rcloneRemote,
         webdavUrl: `dav://127.0.0.1:${c.webdavPort}/webdav/`,
@@ -314,6 +319,7 @@ export class GDriveManager {
     smallConcurrency?: number;
     largeConcurrency?: number;
     chunkSizeMb?: number;
+    wifiOnly?: boolean;
     mountPath?: string;
     rcloneRemote?: string;
   }): GDrivePublicState {
@@ -325,6 +331,7 @@ export class GDriveManager {
     if (patch.smallConcurrency !== undefined) c.smallConcurrency = Math.max(1, Math.min(16, Math.round(patch.smallConcurrency)));
     if (patch.largeConcurrency !== undefined) c.largeConcurrency = Math.max(1, Math.min(8, Math.round(patch.largeConcurrency)));
     if (patch.chunkSizeMb !== undefined) c.chunkSizeMb = Math.max(4, Math.min(64, Math.round(patch.chunkSizeMb)));
+    if (patch.wifiOnly !== undefined) c.wifiOnly = patch.wifiOnly;
     if (patch.mountPath !== undefined && patch.mountPath.trim()) c.mountPath = patch.mountPath.trim();
     if (patch.rcloneRemote !== undefined && patch.rcloneRemote.trim()) c.rcloneRemote = patch.rcloneRemote.trim();
     this.save();
@@ -528,13 +535,14 @@ export class GDriveManager {
     if (!r.ok) throw new Error(`Trash failed (${r.status})`);
   }
 
-  public queueFileUpload(localPath: string, driveParentId: string, deleteLocalAfter: boolean): GDriveTransfer {
+  public queueFileUpload(localPath: string, driveParentId: string, deleteLocalAfter: boolean, driveFolderName = 'My Drive'): GDriveTransfer {
     const st = statSync(localPath);
     const t: GDriveTransfer = {
       id: randomUUID(),
       direction: 'upload',
       localPath,
       driveId: driveParentId,
+      driveFolderName,
       fileName: basename(localPath),
       totalBytes: st.size,
       doneBytes: 0,
@@ -546,7 +554,7 @@ export class GDriveManager {
     };
     this.state.transfers.unshift(t);
     this.save();
-    this.kickTransfer(t.id);
+    this.pumpQueue();
     return t;
   }
 
@@ -568,15 +576,16 @@ export class GDriveManager {
     };
     this.state.transfers.unshift(t);
     this.save();
-    this.kickTransfer(t.id);
+    this.pumpQueue();
     return t;
   }
 
-  public async uploadFolder(localDir: string, driveParentId: string, deleteLocalAfter: boolean): Promise<{ queued: number }> {
+  public async uploadFolder(localDir: string, driveParentId: string, deleteLocalAfter: boolean, driveFolderName = 'My Drive'): Promise<{ queued: number }> {
     const files = walkFiles(localDir);
     if (files.length === 0) throw new Error('Folder has no files to upload');
 
-    const rootFolderId = await this.findOrCreateFolder(basename(localDir), driveParentId);
+    const baseName = basename(localDir);
+    const rootFolderId = await this.findOrCreateFolder(baseName, driveParentId);
     const dirCache = new Map<string, string>([['', rootFolderId]]);
 
     const ensureDir = async (relDir: string): Promise<string> => {
@@ -600,8 +609,9 @@ export class GDriveManager {
       const relDir = relative(localDir, dirname(f));
       const parentId = await ensureDir(relDir);
       const size = statSync(f).size;
+      const destLabel = relDir ? `${driveFolderName} / ${baseName} / ${relDir}` : `${driveFolderName} / ${baseName}`;
       if (size < SMALL_THRESHOLD) smallFiles.push({ path: f, parentId, size });
-      else this.queueFileUpload(f, parentId, deleteLocalAfter);
+      else this.queueFileUpload(f, parentId, deleteLocalAfter, destLabel);
     }
 
     if (smallFiles.length > 0) void this.runSmallLane(smallFiles, deleteLocalAfter, localDir);
@@ -726,6 +736,45 @@ export class GDriveManager {
     return this.getPublicState();
   }
 
+  public pauseAllTransfers(): GDrivePublicState {
+    this.smallLaneEpoch += 1;
+    for (const t of this.state.transfers) {
+      if (t.status === 'active') {
+        this.pausedIds.add(t.id);
+        t.status = 'paused';
+        t.speedBps = 0;
+        t.message = 'Paused — click Resume All to continue from exact byte';
+        t.updatedAt = Date.now();
+      }
+    }
+    this.save();
+    return this.getPublicState();
+  }
+
+  public resumeAllTransfers(): GDrivePublicState {
+    for (const t of this.state.transfers) {
+      if (t.status === 'paused' || t.status === 'failed') {
+        this.pausedIds.delete(t.id);
+        t.status = 'active';
+        t.message = 'Queued to resume from last saved byte...';
+        t.updatedAt = Date.now();
+      }
+    }
+    this.save();
+    this.pumpQueue();
+    return this.getPublicState();
+  }
+
+  private pumpQueue(): void {
+    const limit = Math.max(1, this.state.config.largeConcurrency || 4);
+    for (const t of this.state.transfers) {
+      if (this.runningIds.size >= limit) break;
+      if (t.status === 'active' && !this.runningIds.has(t.id) && !this.pausedIds.has(t.id)) {
+        this.kickTransfer(t.id);
+      }
+    }
+  }
+
   private kickTransfer(id: string): void {
     if (this.runningIds.has(id)) return;
     const t = this.state.transfers.find((x) => x.id === id);
@@ -745,10 +794,12 @@ export class GDriveManager {
       })
       .finally(() => {
         this.runningIds.delete(id);
+        this.pumpQueue();
       });
   }
 
   private isOnMeteredOrCellular(): boolean {
+    if (this.state.config.wifiOnly === false) return false;
     if (process.platform !== 'linux') return false;
     try {
       const r = spawnSync('nmcli', ['-t', '-f', 'TYPE,STATE,METERED', 'device', 'status'], { encoding: 'utf8', timeout: 1500 });
@@ -851,33 +902,48 @@ export class GDriveManager {
         const rangeHeader = `bytes ${offset}-${offset + bytesRead - 1}/${totalSize}`;
 
         let doneChunk = false;
-        for (let attempt = 1; attempt <= 5; attempt++) {
-          const r = await fetch(t.sessionUri!, {
-            method: 'PUT',
-            headers: { 'Content-Length': String(bytesRead), 'Content-Range': rangeHeader },
-            body: slice,
-          });
-          if (r.status === 308) {
-            offset += bytesRead;
-            t.doneBytes = offset;
-            const elapsed = Math.max(0.2, (Date.now() - startTs) / 1000);
-            t.speedBps = Math.round((offset - startOffset) / elapsed);
-            t.updatedAt = Date.now();
+        for (let attempt = 1; attempt <= 6; attempt++) {
+          if (this.pausedIds.has(t.id)) return;
+          if (this.isOnMeteredOrCellular()) {
+            t.message = 'Waiting for unmetered Wi-Fi (hotspot/cellular detected)';
+            t.speedBps = 0;
             this.save();
-            doneChunk = true;
-            break;
-          }
-          if (r.ok) {
-            const j = (await r.json()) as { md5Checksum?: string };
-            t.doneBytes = totalSize;
-            await this.finalizeUpload(t, j.md5Checksum);
             return;
           }
-          if ((r.status === 429 || r.status >= 500) && attempt < 5) {
-            await new Promise((res) => setTimeout(res, 600 * (1 << attempt)));
-            continue;
+          try {
+            const r = await fetch(t.sessionUri!, {
+              method: 'PUT',
+              headers: { 'Content-Length': String(bytesRead), 'Content-Range': rangeHeader },
+              body: slice,
+            });
+            if (r.status === 308) {
+              offset += bytesRead;
+              t.doneBytes = offset;
+              const elapsed = Math.max(0.2, (Date.now() - startTs) / 1000);
+              t.speedBps = Math.round((offset - startOffset) / elapsed);
+              t.updatedAt = Date.now();
+              this.save();
+              doneChunk = true;
+              break;
+            }
+            if (r.ok) {
+              const j = (await r.json()) as { md5Checksum?: string };
+              t.doneBytes = totalSize;
+              await this.finalizeUpload(t, j.md5Checksum);
+              return;
+            }
+            if ((r.status === 429 || r.status >= 500) && attempt < 6) {
+              await new Promise((res) => setTimeout(res, 600 * (1 << attempt)));
+              continue;
+            }
+            throw new Error(`Upload chunk failed (${r.status})`);
+          } catch (err) {
+            if (attempt < 6) {
+              await new Promise((res) => setTimeout(res, 800 * attempt));
+              continue;
+            }
+            throw err;
           }
-          throw new Error(`Upload chunk failed (${r.status})`);
         }
         if (!doneChunk) throw new Error('Chunk upload retries exhausted');
       }

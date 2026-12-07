@@ -321,7 +321,7 @@ code { font-size: 12.5px; padding: 1px 6px; border-radius: 6px; background: colo
 :root { --wave-1: var(--c1); --wave-2: var(--c3); --side: color-mix(in srgb, var(--panel) 66%, transparent); }
 :root[data-theme='dark'] { --side: color-mix(in srgb, var(--panel) 72%, transparent); }
 body { background: var(--bg); }
-.app { display: grid; grid-template-columns: 228px minmax(0, 1fr); min-height: 100%; }
+.app { display: grid; grid-template-columns: 268px minmax(0, 1fr); min-height: 100%; }
 .content { width: 100%; max-width: 1080px; margin: 0 auto; padding: 26px 32px 40px; }
 .sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 18px; padding: 22px 14px 16px;
   background: var(--side); backdrop-filter: blur(14px); border-inline-end: 1px solid var(--border); }

@@ -491,6 +491,7 @@ export interface GDriveTransferView {
   direction: 'upload' | 'download';
   localPath: string;
   driveId: string;
+  driveFolderName?: string;
   fileName: string;
   totalBytes: number;
   doneBytes: number;
@@ -524,6 +525,7 @@ export interface GDriveStateView {
     smallConcurrency: number;
     largeConcurrency: number;
     chunkSizeMb: number;
+    wifiOnly: boolean;
     mountPath: string;
     rcloneRemote: string;
     webdavUrl: string;
@@ -767,6 +769,7 @@ export interface DesktopApi {
     smallConcurrency?: number;
     largeConcurrency?: number;
     chunkSizeMb?: number;
+    wifiOnly?: boolean;
     mountPath?: string;
     rcloneRemote?: string;
   }): Promise<GDriveStateView>;
@@ -776,12 +779,14 @@ export interface DesktopApi {
   gdriveList?(parentId: string, search?: string): Promise<GDriveFileView[]>;
   gdriveCreateFolder?(name: string, parentId: string): Promise<string>;
   gdriveTrash?(fileId: string): Promise<void>;
-  gdriveUploadFolder?(localDir: string, driveParentId: string, deleteLocalAfter: boolean): Promise<{ queued: number }>;
-  gdriveUploadFile?(localPath: string, driveParentId: string, deleteLocalAfter: boolean): Promise<GDriveTransferView>;
+  gdriveUploadFolder?(localDir: string, driveParentId: string, deleteLocalAfter: boolean, driveFolderName?: string): Promise<{ queued: number }>;
+  gdriveUploadFile?(localPath: string, driveParentId: string, deleteLocalAfter: boolean, driveFolderName?: string): Promise<GDriveTransferView>;
   gdriveDownloadFile?(driveFileId: string, fileName: string, totalBytes: number): Promise<GDriveTransferView>;
   gdrivePause?(id: string): Promise<GDriveStateView>;
   gdriveResume?(id: string): Promise<GDriveStateView>;
   gdriveRemoveTransfer?(id: string): Promise<GDriveStateView>;
+  gdrivePauseAll?(): Promise<GDriveStateView>;
+  gdriveResumeAll?(): Promise<GDriveStateView>;
   gdriveCancelAll?(): Promise<GDriveStateView>;
   gdriveLiveAdd?(localPath: string, driveFolderId: string, driveFolderName: string, deleteLocalAfter: boolean): Promise<GDriveStateView>;
   gdriveLiveRemove?(id: string): Promise<GDriveStateView>;
