@@ -522,7 +522,8 @@ export function Remote({ state, run }: { state: AppState; run: Run }) {
           <label className="toggle">
             <input type="checkbox" checked={s.openLinks} onChange={(e) => void run(() => window.meshdrop.setSettings({ openLinks: e.target.checked }))} /> {t('Open links my devices send with "Open on device"')}
           </label>
-          <KvmPc state={state} run={run} phones={trusted.filter((d) => d.deviceType === 'mobile')} />
+          {/* the type is known only while a device announces itself on Wi-Fi, so anything not known to be a PC or server counts */}
+          <KvmPc state={state} run={run} phones={trusted.filter((d) => d.role !== 'hub' && d.deviceType !== 'desktop' && d.deviceType !== 'headless')} />
           {!WINDOWS && window.meshdrop.openAndroidDesk && (
             <>
               <h2>{t('Phone as a desktop')}</h2>
