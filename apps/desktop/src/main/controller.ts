@@ -1782,11 +1782,22 @@ export class AppController extends EventEmitter {
    * Shared clipboard: whatever is newly copied (text, an image, files from the file manager) goes to
    * every online trusted device, without rows or toasts.
    */
+  /** Devices that get what is copied here (LocalSend devices have no shared clipboard). */
+  #clipTargets(): string[] {
+    const ls = new Set(this.#e.devices().filter((d) => d.role === 'localsend').map((d) => d.deviceId));
+    return this.#allTargets().filter((id) => !ls.has(id));
+  }
+
   async #clipTick(): Promise<void> {
     if (!this.#engine || this.#stopped || this.#clipBusy) return;
     // Off (the default): no read at all, so the Linux helper is not kept running for nothing.
     // Turned on later, the first look only takes note again.
     if (!this.#settings.get().clipboardSync) {
+      this.#lastClip = undefined;
+      return;
+    }
+    // No device to share with: no read either; once one is back, the first look only takes note.
+    if (this.#clipTargets().length === 0) {
       this.#lastClip = undefined;
       return;
     }
@@ -1804,8 +1815,7 @@ export class AppController extends EventEmitter {
     this.#lastClip = now.sig;
     // What was on the clipboard when MeshDrop started is not "newly copied"; nor is anything while sharing is off.
     if (first || !this.#settings.get().clipboardSync) return;
-    const ls = new Set(this.#e.devices().filter((d) => d.role === 'localsend').map((d) => d.deviceId));
-    const ids = this.#allTargets().filter((id) => !ls.has(id));
+    const ids = this.#clipTargets();
     if (ids.length === 0) return;
     if (now.kind === 'text') {
       if (now.text.trim() === '' || Buffer.byteLength(now.text) > MAX_CLIP_SYNC) return;
