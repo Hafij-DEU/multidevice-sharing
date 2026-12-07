@@ -1,0 +1,34 @@
+{
+  "about": "KVM input lane (packages/core/src/kvm/lane.ts, engine kvm/KvmLane.java): AES-256-GCM, nonce = dir, 0,0,0, seq u64 BE",
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "packets": [
+    {
+      "dir": 1,
+      "type": 1,
+      "seq": "1",
+      "body": "4407200044960800",
+      "packet": "4d4b0101000000000000000143d24e344eecbc918a5e8e58557f0413abc48b8bfb9f09ac"
+    },
+    {
+      "dir": 1,
+      "type": 2,
+      "seq": "2",
+      "body": "7b226e223a312c2265223a5b7b2274223a2262746e222c2262223a312c2264223a747275652c2278223a3534302e352c2279223a313230302e32357d2c7b2274223a226b6579222c226b223a33302c2264223a747275652c226d223a317d5d7d",
+      "packet": "4d4b010200000000000000023a1755dcfa4deb24988634b683e661dff022c660dfa67c3a375479215c3eaddb5388cf0e7478d0c24ebc2d4c0e54e8b344aacae14bb22bdb987cc94882ad3e54463fc7183573a8ba692897e5247673b06d32dad98366ee2367f6e696e5b4b0504e337f2e0c22d34bf9838ea4b8ada757"
+    },
+    {
+      "dir": 2,
+      "type": 129,
+      "seq": "1",
+      "body": "0000000000000003",
+      "packet": "4d4b01810000000000000001d1e481ec6f38379056474aa20fdb5d4f0a47d7e30e4dc1d5"
+    },
+    {
+      "dir": 2,
+      "type": 130,
+      "seq": "2",
+      "body": "7b2277223a313038302c2268223a323430302c22726f74223a307d",
+      "packet": "4d4b01820000000000000002492a07355cc56eb5f74c140db101147c83cc73895f1ddf7ce32c890770cac19e048e585248e8ff8973290b"
+    }
+  ]
+}
