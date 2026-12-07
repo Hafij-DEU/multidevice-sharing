@@ -1,6 +1,8 @@
 // The desktop app's brain: owns the engine, turns its events into an AppState for the UI, and
 // carries out every DesktopApi action. Electron-free (the Platform is injected), so it is tested
 // directly in Node.
+import { spawn as spawnChild } from 'node:child_process';
+import { Adb, Kvm } from './kvm.ts';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -73,6 +75,8 @@ export interface Platform {
   speakerSink?(name: string): MediaPipe;
   /** Ends helpers the platform started (remote-input helper, laser window): called by stop(). */
   dispose?(): void;
+  /** Shared keyboard and mouse: the capture helper (build/meshdrop-capture.py); absent: not here. */
+  kvmCaptureScript?: string;
 }
 
 /** A media helper process: read from `out` or write to `in`; stop() ends it. */
@@ -339,10 +343,37 @@ export class AppController extends EventEmitter {
   readonly #net: NetMan | undefined;
   #hotspot: NoWifiView['hotspot'];
   #offer: NoWifiView['offer'];
+  #kvm: Kvm | null = null;
+
+  /** Keyboard and mouse: pairs with a phone's wireless debugging ("ip:port", 6-digit code). */
+  async kvmPair(hostPort: string, code: string): Promise<void> {
+    if (!this.#kvm) throw new Error('Not available on this PC.');
+    await this.#kvm.pairAdb(hostPort, code);
+  }
+
+  async kvmAdbRefresh(): Promise<void> {
+    await this.#kvm?.refreshAdb();
+  }
+
+  /** Brings the mouse and keyboard back to this PC now. */
+  kvmRelease(): void {
+    this.#kvm?.release();
+  }
 
   async start(): Promise<void> {
     this.#stopped = false;
     await this.#boot();
+    const script = this.#platform.kvmCaptureScript;
+    if (script && !this.#kvm) {
+      this.#kvm = new Kvm({
+        settings: () => this.#settings.get().kvm,
+        appSend: (id, msg) => this.#e.appSend(id, msg, 5000),
+        lanHost: (id) => this.#e.lanHost(id),
+        spawnCapture: () => spawnChild('python3', [script], { stdio: ['pipe', 'pipe', 'ignore'] }),
+        adb: new Adb(),
+        changed: () => this.#changed(),
+      });
+    }
     void this.#net?.guard.setEnabled(this.#settings.get().tetherNoData);
   }
 
@@ -357,6 +388,8 @@ export class AppController extends EventEmitter {
     if (this.#m11Timer) clearInterval(this.#m11Timer);
     this.#m11Timer = null;
     if (this.#ringing) void this.ringStop();
+    this.#kvm?.dispose();
+    this.#kvm = null;
     for (const st of this.#streams.values()) st.stop();
     this.#platform.dispose?.();
     this.#net?.guard.stop();
@@ -521,6 +554,7 @@ export class AppController extends EventEmitter {
       deviceStatus: { ...this.#deviceStatus },
       ringing: this.#ringing !== null,
       ...(this.#inputError ? { inputError: this.#inputError } : {}),
+      ...(this.#kvm ? { kvm: this.#kvm.view() } : {}),
       handoff: { extension: this.#extensionOn, ...(this.#browser ? { page: { title: this.#browser.title ?? this.#browser.url, url: this.#browser.url } } : {}) },
       watch: e.watchList().map((w) => ({ ...w, ...(this.#watchHosts.has(w.code) ? { hostToken: this.#watchHosts.get(w.code)! } : {}) })),
       room: (() => {
@@ -1657,6 +1691,7 @@ export class AppController extends EventEmitter {
     }
     const hadError = this.#error !== undefined;
     this.#settings.set(patch);
+    if (patch.kvm) this.#kvm?.apply();
     this.#engine?.setLinkPolicy(linkPolicy(this.#settings.get()));
     if (next.tetherNoData !== prev.tetherNoData) void this.#net?.guard.setEnabled(next.tetherNoData);
     if (restart) {

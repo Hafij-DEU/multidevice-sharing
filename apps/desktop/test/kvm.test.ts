@@ -1,0 +1,175 @@
+// Shared keyboard and mouse on the PC (src/main/kvm.ts) with a fake capture helper and a fake phone
+// that answers kvm-start and listens on a real UDP lane.
+import { EventEmitter } from 'node:events';
+import { createSocket } from 'node:dgram';
+import { PassThrough } from 'node:stream';
+import type { ChildProcess } from 'node:child_process';
+import { describe, expect, it } from 'vitest';
+import { DIR_BACK, DIR_DRIVE, T_ACK, T_EVENTS, T_MOVE, open, seal } from '@meshdrop/core/src/kvm/lane.ts';
+import { Adb, Kvm, entryPoint, parseDevices, parseMdns, step } from '../src/main/kvm.ts';
+import type { KvmSettings } from '../src/shared/api.ts';
+
+const DESK = { left: 0, top: 0, right: 1920, bottom: 1080 };
+const PHONE = 'a'.repeat(64);
+
+describe('kvm geometry', () => {
+  it('enters the phone on the edge facing the PC, at the same height', () => {
+    expect(entryPoint('right', DESK, 1919, 540, 1080, 2400)).toEqual([0, 1200]);
+    expect(entryPoint('left', DESK, 0, 0, 1080, 2400)).toEqual([1079, 0]);
+    expect(entryPoint('top', DESK, 960, 0, 1080, 2400)).toEqual([540, 2399]);
+    expect(entryPoint('bottom', DESK, 0, 1079, 1080, 2400)).toEqual([0, 0]);
+  });
+
+  it('comes home past the edge that faces the PC and clamps the other edges', () => {
+    expect(step('right', DESK, 10, 1200, -20, 0, 1080, 2400)).toEqual({ home: [1918, 539.5] });
+    expect(step('right', DESK, 1070, 1200, 50, 0, 1080, 2400)).toEqual({ x: 1079, y: 1200 });
+    expect(step('left', DESK, 1070, 0, 50, -5, 1080, 2400)).toEqual({ home: [1, 0] });
+    expect(step('top', DESK, 540, 2390, 0, 20, 1080, 2400)).toEqual({ home: [959.5, 1] });
+    const b = step('bottom', DESK, 0, 5, 3, -10, 1080, 2400) as { home: [number, number] };
+    expect(b.home[0]).toBeCloseTo((3 / 1080) * 1919, 6);
+    expect(b.home[1]).toBe(1078);
+  });
+});
+
+describe('adb parsing', () => {
+  it('reads devices and mDNS services', () => {
+    expect(parseDevices('List of devices attached\n192.168.1.9:41235 device product:x model:Redmi_Note_12 device:y\nR5CT unauthorized usb:1\n\n')).toEqual([
+      { serial: '192.168.1.9:41235', state: 'device', model: 'Redmi Note 12' },
+      { serial: 'R5CT', state: 'unauthorized' },
+    ]);
+    expect(parseMdns('List of discovered mdns services\nadb-R5CT-abc\t_adb-tls-connect._tcp\t192.168.1.9:41235\nadb-R5CT-abc\t_adb-tls-pairing._tcp\t192.168.1.9:37000\n')).toEqual([
+      { name: 'adb-R5CT-abc', ip: '192.168.1.9', port: 41235 },
+    ]);
+  });
+});
+
+/** A capture helper that the test feeds with lines, and records what Kvm writes to it. */
+function fakeHelper() {
+  const p = new EventEmitter() as ChildProcess & EventEmitter;
+  const stdout = new PassThrough();
+  const stdin = new PassThrough();
+  const written: string[] = [];
+  stdin.on('data', (c: Buffer) => written.push(...c.toString().split('\n').filter(Boolean)));
+  Object.assign(p, { stdout, stdin, kill: () => true });
+  return { p, say: (l: string) => stdout.write(`${l}\n`), written };
+}
+
+/** A phone: answers kvm-start with a UDP port and collects what arrives on the lane. */
+async function fakePhone() {
+  const sock = createSocket('udp4');
+  await new Promise<void>((r) => sock.bind(0, '127.0.0.1', () => r()));
+  let key: Buffer | null = null;
+  let seq = 0n;
+  let applied = 0;
+  const moves: [number, number][] = [];
+  const events: Record<string, unknown>[] = [];
+  sock.on('message', (m, r) => {
+    if (!key) return;
+    const pk = open(key, DIR_DRIVE, m);
+    if (!pk) return;
+    if (pk.type === T_MOVE) moves.push([pk.body.readFloatBE(0), pk.body.readFloatBE(4)]);
+    if (pk.type === T_EVENTS) {
+      const { n, e } = JSON.parse(pk.body.toString()) as { n: number; e: Record<string, unknown>[] };
+      e.forEach((ev, i) => {
+        if (n + i === applied + 1) {
+          applied++;
+          events.push(ev);
+        }
+      });
+      const b = Buffer.alloc(8);
+      b.writeBigUInt64BE(BigInt(applied));
+      seq++;
+      sock.send(seal(key, DIR_BACK, T_ACK, seq, b), r.port, r.address);
+    }
+  });
+  const sent: Record<string, unknown>[] = [];
+  return {
+    sock,
+    moves,
+    events,
+    sent,
+    appSend: async (_id: string, msg: Record<string, unknown>) => {
+      sent.push(msg);
+      if (msg.kind === 'kvm-start') {
+        key = Buffer.from(String(msg.key), 'base64');
+        return { status: 200, body: { ok: true, port: sock.address().port, w: 1000, h: 2000, density: 2, inject: true } };
+      }
+      return { status: 200, body: { ok: true } };
+    },
+  };
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+describe('Kvm', () => {
+  it('crosses to the phone, drives it over the lane, and comes home past the edge', async () => {
+    const h = fakeHelper();
+    const phone = await fakePhone();
+    const settings: KvmSettings = { on: true, targets: [{ deviceId: PHONE, side: 'right', mode: 'a11y' }], speed: 1, rightClick: 'back' };
+    const kvm = new Kvm({
+      settings: () => settings,
+      appSend: phone.appSend,
+      lanHost: async () => '127.0.0.1',
+      spawnCapture: () => h.p,
+      adb: new Adb('/nonexistent-adb'),
+      changed: () => {},
+    });
+    h.say('z 1920 1080 0 0');
+    h.say('r');
+    await wait(20);
+    expect(h.written).toContain('barriers right');
+    expect(kvm.view().running).toBe(true);
+
+    h.say('a 2 1919.0 540.0');
+    await wait(50);
+    expect(kvm.view().driving).toBe(PHONE);
+    h.say('m 10 5'); // x 2 per PC pixel (density 2, speed 1)
+    h.say('b 272 1');
+    h.say('b 272 0');
+    h.say('k 42 1'); // Shift
+    h.say('k 30 1'); // A
+    h.say('d 0 120');
+    await wait(120);
+    expect(phone.moves.at(-1)).toEqual([20, 1010]);
+    expect(phone.events).toEqual([
+      { t: 'show', on: true },
+      { t: 'btn', b: 1, d: true, x: 20, y: 1010 },
+      { t: 'btn', b: 1, d: false, x: 20, y: 1010 },
+      { t: 'key', k: 42, d: true, m: 1 },
+      { t: 'key', k: 30, d: true, m: 1 },
+      { t: 'wheel', dx: 0, dy: 1, x: 20, y: 1010 },
+    ]);
+
+    h.say('m -20 0'); // past the left edge of the phone: home at the PC's right edge
+    await wait(50);
+    expect(kvm.view().driving).toBeUndefined();
+    expect(h.written.some((l) => /^release 1918\.0 /.test(l))).toBe(true);
+    expect(phone.events.at(-1)).toEqual({ t: 'show', on: false });
+
+    kvm.dispose();
+    await wait(80);
+    expect(phone.sent.some((m) => m.kind === 'kvm-stop')).toBe(true);
+    phone.sock.close();
+  });
+
+  it('gives the pointer back when the phone has not allowed this PC', async () => {
+    const h = fakeHelper();
+    const settings: KvmSettings = { on: true, targets: [{ deviceId: PHONE, side: 'left', mode: 'a11y' }], speed: 1, rightClick: 'back' };
+    const kvm = new Kvm({
+      settings: () => settings,
+      appSend: async () => ({ status: 403, body: { error: 'remote-off' } }),
+      lanHost: async () => '127.0.0.1',
+      spawnCapture: () => h.p,
+      adb: new Adb('/nonexistent-adb'),
+      changed: () => {},
+    });
+    h.say('z 1920 1080 0 0');
+    h.say('r');
+    h.say('a 1 0.0 300.0');
+    await wait(50);
+    expect(kvm.view().driving).toBeUndefined();
+    expect(kvm.view().error).toMatch(/Allow this PC on the phone/);
+    expect(h.written).toContain('release 0 300');
+    kvm.dispose();
+  });
+});

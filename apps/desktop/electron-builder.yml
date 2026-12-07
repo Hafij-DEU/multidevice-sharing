@@ -38,6 +38,8 @@ linux:
       to: meshdrop-input.py
     - from: build/meshdrop-bt.py
       to: meshdrop-bt.py
+    - from: build/meshdrop-capture.py
+      to: meshdrop-capture.py
   category: Network;FileTransfer
   executableName: meshdrop-desktop
   icon: build/icons

@@ -1,0 +1,648 @@
+// Shared keyboard and mouse (KVM) on the PC: push the pointer off a screen edge and this PC's mouse,
+// touchpad and keyboard drive the phone placed on that side, until the pointer comes back over the
+// phone's far edge (or Scroll Lock, or Ctrl+Alt+Esc). Ideas after TwinDesk (GPL-3.0).
+//
+//   capture   build/meshdrop-capture.py: GNOME's InputCapture portal + libei (no root, no `input` group)
+//   lane      packages/core/src/kvm/lane.ts: pointer and events over encrypted UDP; app messages
+//             (`kvm`) when UDP does not get through or the phone is only reachable over Bluetooth
+//   phone     "Normal": the phone's Accessibility service taps, swipes and types (KvmService);
+//             "Wireless debugging": adb runs our KvmInjector as the shell user, a real mouse and keyboard
+//
+// The PC keeps the pointer's position on the phone (it knows the phone's screen from the lane), so it
+// knows when the pointer reaches the far edge and goes home, and every click carries its position.
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { promisify } from 'node:util';
+import { LaneDrive, type KvmEvent, type LaneInfo } from '@meshdrop/core/src/kvm/lane.ts';
+import type { KvmSettings, KvmSide, KvmTarget, KvmView } from '../shared/api.ts';
+
+const run = promisify(execFile);
+
+export const PACKAGE = 'io.github.hafijbge.meshdrop';
+/** A session stays up this long after the pointer came home, so the next crossing is instant. */
+const WARM_MS = 120_000;
+const RESTART_MS = 5000;
+const BTN: Record<number, number> = { 272: 1, 273: 3, 274: 2 };
+const KEY_SCROLL_LOCK = 70;
+const KEY_BACK = 158;
+const MODS: Record<number, number> = { 42: 1, 54: 1, 29: 2, 97: 2, 56: 4, 100: 4, 125: 8, 126: 8 };
+const KEY_CAPS = 58;
+/** Touchpad scroll pixels per wheel step. */
+const SMOOTH_PX_PER_STEP = 40;
+const SIDE_IDS: Record<string, KvmSide> = { '1': 'left', '2': 'right', '3': 'top', '4': 'bottom' };
+
+export interface Rect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Where the pointer lands on the phone when it crosses this PC's `side` edge at (x, y). */
+export function entryPoint(side: KvmSide, desk: Rect, x: number, y: number, w: number, h: number): [number, number] {
+  const fy = (y - desk.top) / Math.max(1, desk.bottom - desk.top);
+  const fx = (x - desk.left) / Math.max(1, desk.right - desk.left);
+  switch (side) {
+    case 'right':
+      return [0, clamp(fy * h, 0, h - 1)];
+    case 'left':
+      return [w - 1, clamp(fy * h, 0, h - 1)];
+    case 'top':
+      return [clamp(fx * w, 0, w - 1), h - 1];
+    default:
+      return [clamp(fx * w, 0, w - 1), 0];
+  }
+}
+
+/**
+ * Moves the phone pointer; returns the new position, or the PC point to go home at when the pointer
+ * went past the phone's edge that faces the PC.
+ */
+export function step(side: KvmSide, desk: Rect, x: number, y: number, dx: number, dy: number, w: number, h: number): { x: number; y: number } | { home: [number, number] } {
+  const nx = x + dx;
+  const ny = y + dy;
+  const back =
+    (side === 'right' && nx < 0) || (side === 'left' && nx > w - 1) || (side === 'top' && ny > h - 1) || (side === 'bottom' && ny < 0);
+  if (back) {
+    const fy = clamp(ny / h, 0, 1);
+    const fx = clamp(nx / w, 0, 1);
+    const py = desk.top + fy * (desk.bottom - desk.top - 1);
+    const px = desk.left + fx * (desk.right - desk.left - 1);
+    if (side === 'right') return { home: [desk.right - 2, py] };
+    if (side === 'left') return { home: [desk.left + 1, py] };
+    if (side === 'top') return { home: [px, desk.top + 1] };
+    return { home: [px, desk.bottom - 2] };
+  }
+  return { x: clamp(nx, 0, w - 1), y: clamp(ny, 0, h - 1) };
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+// ---------------------------------------------------------------------------------------------
+// adb (wireless debugging mode)
+
+export interface AdbDevice {
+  serial: string;
+  state: string;
+  model?: string;
+}
+
+export class Adb {
+  readonly bin: string;
+  constructor(bin = 'adb') {
+    this.bin = bin;
+  }
+
+  async #adb(args: string[], timeout = 15_000): Promise<string> {
+    const r = await run(this.bin, args, { timeout, maxBuffer: 1 << 20 });
+    return `${r.stdout}`;
+  }
+
+  async available(): Promise<boolean> {
+    return this.#adb(['version'], 5000).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  async devices(): Promise<AdbDevice[]> {
+    const out = await this.#adb(['devices', '-l']);
+    return parseDevices(out);
+  }
+
+  /** Pairs with the phone's "Pair device with pairing code" (Android 11+). */
+  async pair(hostPort: string, code: string): Promise<string> {
+    if (!/^[\w.:[\]-]{3,80}$/.test(hostPort) || !/^\d{6}$/.test(code)) throw new Error('Enter the IP address and port, and the 6-digit code the phone shows.');
+    const out = await this.#adb(['pair', hostPort, code], 20_000);
+    if (!/Successfully paired/i.test(out)) throw new Error(out.trim() || 'Pairing failed.');
+    return out.trim();
+  }
+
+  /** Connects to a phone with wireless debugging on, found by its LAN address; returns its serial. */
+  async connect(ip: string): Promise<string | null> {
+    const have = await this.devices().catch(() => []);
+    const already = have.find((d) => d.state === 'device' && d.serial.startsWith(`${ip}:`));
+    if (already) return already.serial;
+    const mdns = await this.#adb(['mdns', 'services'], 8000).catch(() => '');
+    const hit = parseMdns(mdns).find((s) => s.ip === ip);
+    if (!hit) return null;
+    const out = await this.#adb(['connect', `${hit.ip}:${hit.port}`], 10_000).catch(() => '');
+    return /connected to/i.test(out) ? `${hit.ip}:${hit.port}` : null;
+  }
+
+  /** Starts KvmInjector on the phone as the shell user. */
+  injector(serial: string): Promise<Injector> {
+    return Injector.start(this.bin, serial);
+  }
+}
+
+export function parseDevices(out: string): AdbDevice[] {
+  const list: AdbDevice[] = [];
+  for (const line of out.split('\n').slice(1)) {
+    const m = /^(\S+)\s+(device|unauthorized|offline|authorizing|connecting)\b(.*)$/.exec(line.trim());
+    if (!m) continue;
+    const model = /model:(\S+)/.exec(m[3] ?? '')?.[1];
+    list.push({ serial: m[1]!, state: m[2]!, ...(model ? { model: model.replace(/_/g, ' ') } : {}) });
+  }
+  return list;
+}
+
+export function parseMdns(out: string): { name: string; ip: string; port: number }[] {
+  const list: { name: string; ip: string; port: number }[] = [];
+  for (const line of out.split('\n')) {
+    const m = /^(\S+)\s+_adb-tls-connect\._tcp\.?\s+([\d.]+):(\d+)/.exec(line.trim());
+    if (m) list.push({ name: m[1]!, ip: m[2]!, port: Number(m[3]) });
+  }
+  return list;
+}
+
+/** The phone-side injector: one command per line on adb's stdin (see KvmInjector.java). */
+export class Injector {
+  #p: ChildProcess;
+  dead = false;
+
+  private constructor(p: ChildProcess) {
+    this.#p = p;
+    p.on('exit', () => (this.dead = true));
+    p.stdin!.on('error', () => (this.dead = true));
+  }
+
+  static start(bin: string, serial: string): Promise<Injector> {
+    const cmd = `CLASSPATH=$(pm path ${PACKAGE} | head -n1 | cut -d: -f2) exec app_process / ${PACKAGE}.KvmInjector`;
+    const p = spawn(bin, ['-s', serial, 'shell', cmd], { stdio: ['pipe', 'pipe', 'pipe'] });
+    return new Promise((resolve, reject) => {
+      let buf = '';
+      let err = '';
+      const timer = setTimeout(() => {
+        p.kill();
+        reject(new Error('The phone did not start MeshDrop over wireless debugging.'));
+      }, 10_000);
+      p.stderr!.on('data', (c: Buffer) => (err += c.toString()));
+      p.stdout!.on('data', (c: Buffer) => {
+        buf += c.toString();
+        if (buf.includes('ready')) {
+          clearTimeout(timer);
+          p.stdout!.removeAllListeners('data');
+          p.stdout!.resume();
+          resolve(new Injector(p));
+        }
+      });
+      p.on('exit', () => {
+        clearTimeout(timer);
+        reject(new Error((err || buf).trim().split('\n').pop() || 'Wireless debugging ended.'));
+      });
+    });
+  }
+
+  write(line: string): void {
+    if (this.dead) return;
+    this.#p.stdin!.write(`${line}\n`);
+  }
+
+  stop(): void {
+    this.write('q');
+    setTimeout(() => this.#p.kill(), 500);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+
+export interface KvmDeps {
+  settings(): KvmSettings;
+  appSend(deviceId: string, msg: Record<string, unknown>): Promise<{ status: number; body: unknown }>;
+  lanHost(deviceId: string): Promise<string | null>;
+  /** Starts the capture helper (python3 build/meshdrop-capture.py). */
+  spawnCapture(): ChildProcess;
+  adb: Adb;
+  changed(): void;
+}
+
+interface Session {
+  target: KvmTarget;
+  lane: LaneDrive | null;
+  injector: Injector | null;
+  w: number;
+  h: number;
+  density: number;
+  inject: boolean;
+  lastUsed: number;
+  /** fallback path: the pointer and events not sent yet, and whether a message is on its way */
+  fbEvents: KvmEvent[];
+  fbBusy: boolean;
+  fbMoved: boolean;
+}
+
+export class Kvm {
+  #d: KvmDeps;
+  #helper: ChildProcess | null = null;
+  #helperBuf = '';
+  #desk: Rect = { left: 0, top: 0, right: 1920, bottom: 1080 };
+  #sessions = new Map<string, Session>();
+  #driving: Session | null = null;
+  #starting = false;
+  #x = 0;
+  #y = 0;
+  #mods = 0;
+  #caps = false;
+  #wheel = { dx: 0, dy: 0, timer: null as NodeJS.Timeout | null };
+  #error: string | undefined;
+  #running = false;
+  #restart: NodeJS.Timeout | null = null;
+  #warm: NodeJS.Timeout;
+  #adbDevices: AdbDevice[] = [];
+  #sidesSent = '';
+
+  constructor(deps: KvmDeps) {
+    this.#d = deps;
+    this.#warm = setInterval(() => this.#coolDown(), 15_000);
+    this.apply();
+  }
+
+  view(): KvmView {
+    return {
+      running: this.#running,
+      ...(this.#error ? { error: this.#error } : {}),
+      ...(this.#driving ? { driving: this.#driving.target.deviceId } : {}),
+      adb: this.#adbDevices,
+    };
+  }
+
+  /** Settings changed: start, stop or re-aim the capture. */
+  apply(): void {
+    const s = this.#d.settings();
+    const want = s.on && s.targets.some((t) => t.side !== 'off');
+    if (!want) {
+      this.#stopHelper();
+      this.#error = undefined;
+      for (const id of [...this.#sessions.keys()]) this.#endSession(id);
+      this.#d.changed();
+      return;
+    }
+    if (!this.#helper) this.#startHelper();
+    else this.#sendSides();
+    for (const id of [...this.#sessions.keys()]) {
+      const t = s.targets.find((x) => x.deviceId === id);
+      if (!t || t.side === 'off' || t.mode !== this.#sessions.get(id)!.target.mode) this.#endSession(id);
+    }
+  }
+
+  /** Back home now (the Remote page's button, the tray). */
+  release(): void {
+    if (this.#driving) this.#goHome(null);
+  }
+
+  async refreshAdb(): Promise<AdbDevice[]> {
+    this.#adbDevices = await this.#d.adb.devices().catch(() => []);
+    this.#d.changed();
+    return this.#adbDevices;
+  }
+
+  async pairAdb(hostPort: string, code: string): Promise<void> {
+    await this.#d.adb.pair(hostPort, code);
+    const ip = hostPort.replace(/:\d+$/, '');
+    await this.#d.adb.connect(ip).catch(() => null);
+    await this.refreshAdb();
+  }
+
+  dispose(): void {
+    clearInterval(this.#warm);
+    this.#stopHelper();
+    for (const id of [...this.#sessions.keys()]) this.#endSession(id);
+  }
+
+  // ---- the capture helper ----
+
+  #startHelper(): void {
+    if (this.#restart) clearTimeout(this.#restart);
+    this.#restart = null;
+    let p: ChildProcess;
+    try {
+      p = this.#d.spawnCapture();
+    } catch (e) {
+      this.#fail(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    this.#helper = p;
+    this.#helperBuf = '';
+    this.#sidesSent = '';
+    p.stdout!.setEncoding('utf8');
+    p.stdout!.on('data', (c: string) => {
+      this.#helperBuf += c;
+      let i: number;
+      while ((i = this.#helperBuf.indexOf('\n')) >= 0) {
+        const line = this.#helperBuf.slice(0, i);
+        this.#helperBuf = this.#helperBuf.slice(i + 1);
+        this.#onLine(line);
+      }
+    });
+    p.on('exit', () => {
+      if (this.#helper !== p) return;
+      this.#helper = null;
+      this.#running = false;
+      if (this.#driving) this.#leave();
+      const s = this.#d.settings();
+      // declined or unsupported: wait for the user to change something; else come back
+      if (s.on && !/declined|no InputCapture|cannot share/.test(this.#error ?? '')) this.#restart = setTimeout(() => this.#startHelper(), RESTART_MS);
+      this.#d.changed();
+    });
+    p.on('error', (e) => this.#fail(e.message));
+  }
+
+  #stopHelper(): void {
+    if (this.#restart) clearTimeout(this.#restart);
+    this.#restart = null;
+    const p = this.#helper;
+    this.#helper = null;
+    this.#running = false;
+    if (this.#driving) this.#leave();
+    if (p) {
+      p.stdin?.write('q\n');
+      setTimeout(() => p.kill(), 1000);
+    }
+  }
+
+  #sendSides(): void {
+    const sides = [...new Set(this.#d.settings().targets.filter((t) => t.side !== 'off').map((t) => t.side))].join(',');
+    if (!this.#helper || sides === this.#sidesSent) return;
+    this.#sidesSent = sides;
+    this.#helper.stdin?.write(`barriers ${sides}\n`);
+  }
+
+  #fail(msg: string): void {
+    this.#error = msg;
+    this.#d.changed();
+  }
+
+  #onLine(line: string): void {
+    const c = line.charCodeAt(0);
+    const a = line.slice(2).split(' ');
+    switch (c) {
+      case 109: // m
+        this.#onMotion(Number(a[0]), Number(a[1]));
+        break;
+      case 98: // b
+        this.#onButton(Number(a[0]), a[1] === '1');
+        break;
+      case 107: // k
+        this.#onKey(Number(a[0]), a[1] === '1');
+        break;
+      case 115: // s: touchpad scroll, pixels
+        this.#onWheel(Number(a[0]) / SMOOTH_PX_PER_STEP, Number(a[1]) / SMOOTH_PX_PER_STEP);
+        break;
+      case 100: // d: wheel, 120 per notch
+        this.#onWheel(Number(a[0]) / 120, Number(a[1]) / 120);
+        break;
+      case 97: // a ID X Y
+        void this.#onActivated(SIDE_IDS[a[0]!], Number(a[1]), Number(a[2]));
+        break;
+      case 120: // x
+        if (this.#driving) this.#leave();
+        break;
+      case 122: // z zones
+        this.#onZones(line.slice(2));
+        break;
+      case 114: // r
+        this.#running = true;
+        this.#error = undefined;
+        this.#sendSides();
+        this.#d.changed();
+        break;
+      case 101: // e
+        this.#fail(line.slice(2));
+        break;
+      default:
+        break;
+    }
+  }
+
+  #onZones(spec: string): void {
+    const zones = spec
+      .split(';')
+      .map((z) => z.split(' ').map(Number))
+      .filter((z) => z.length === 4 && z.every(Number.isFinite)) as [number, number, number, number][];
+    if (zones.length === 0) return;
+    this.#desk = {
+      left: Math.min(...zones.map((z) => z[2])),
+      top: Math.min(...zones.map((z) => z[3])),
+      right: Math.max(...zones.map((z) => z[2] + z[0])),
+      bottom: Math.max(...zones.map((z) => z[3] + z[1])),
+    };
+  }
+
+  // ---- crossing ----
+
+  async #onActivated(side: KvmSide | undefined, x: number, y: number): Promise<void> {
+    const t = this.#d.settings().targets.find((tt) => tt.side === side);
+    if (!t || this.#starting) {
+      this.#helper?.stdin?.write(`release ${x} ${y}\n`);
+      return;
+    }
+    this.#starting = true;
+    try {
+      const s = await this.#session(t);
+      [this.#x, this.#y] = entryPoint(t.side, this.#desk, x, y, s.w, s.h);
+      this.#driving = s;
+      this.#mods = 0;
+      s.lastUsed = Date.now();
+      this.#send(s, { t: 'show', on: true });
+      this.#move(s);
+      this.#error = undefined;
+    } catch (e) {
+      this.#error = e instanceof Error ? e.message : String(e);
+      this.#helper?.stdin?.write(`release ${x} ${y}\n`);
+    } finally {
+      this.#starting = false;
+      this.#d.changed();
+    }
+  }
+
+  async #session(t: KvmTarget): Promise<Session> {
+    const have = this.#sessions.get(t.deviceId);
+    if (have && (t.mode !== 'adb' || (have.injector && !have.injector.dead))) return have;
+    if (have) this.#endSession(t.deviceId);
+    const key = LaneDrive.newKey();
+    const r = await this.#d.appSend(t.deviceId, { kind: 'kvm-start', key: key.toString('base64'), mode: t.mode });
+    const b = (r.body ?? {}) as Record<string, unknown>;
+    if (r.status === 403) throw new Error('Allow this PC on the phone first: MeshDrop on the phone, Remote, "Let this PC control the phone".');
+    if (r.status !== 200 || typeof b.port !== 'number') throw new Error('The phone did not answer. Update MeshDrop on the phone.');
+    const s: Session = {
+      target: t,
+      lane: null,
+      injector: null,
+      w: Number(b.w) || 1080,
+      h: Number(b.h) || 2400,
+      density: Number(b.density) || 2.75,
+      inject: b.inject === true,
+      lastUsed: Date.now(),
+      fbEvents: [],
+      fbBusy: false,
+      fbMoved: false,
+    };
+    if (t.mode === 'a11y' && !s.inject) throw new Error('Turn on "MeshDrop: PC mouse and keyboard" in the phone\'s Accessibility settings, or use Wireless debugging.');
+    if (t.mode === 'adb') {
+      const host = await this.#d.lanHost(t.deviceId).catch(() => null);
+      const serial = t.serial || (host ? await this.#d.adb.connect(host).catch(() => null) : null);
+      if (!serial) throw new Error('Wireless debugging is not connected for this phone. Pair it on the Keyboard and mouse page.');
+      s.injector = await this.#d.adb.injector(serial);
+    }
+    const host = await this.#d.lanHost(t.deviceId).catch(() => null);
+    if (host) {
+      s.lane = new LaneDrive({
+        host,
+        port: b.port as number,
+        key,
+        onInfo: (i: LaneInfo) => {
+          s.w = i.w;
+          s.h = i.h;
+          if (typeof i.density === 'number') s.density = i.density;
+          if (typeof i.inject === 'boolean') s.inject = i.inject;
+        },
+        onDead: () => {
+          // UDP blocked or the phone left the Wi-Fi: the rest goes as app messages
+          const left = s.lane?.pending() ?? [];
+          s.lane = null;
+          s.fbEvents.push(...left);
+          this.#flushFallback(s);
+        },
+      });
+    }
+    this.#sessions.set(t.deviceId, s);
+    return s;
+  }
+
+  #endSession(id: string): void {
+    const s = this.#sessions.get(id);
+    if (!s) return;
+    this.#sessions.delete(id);
+    if (this.#driving === s) this.#driving = null;
+    s.lane?.close();
+    s.injector?.stop();
+    void this.#d.appSend(id, { kind: 'kvm-stop' }).catch(() => undefined);
+  }
+
+  #coolDown(): void {
+    const now = Date.now();
+    for (const [id, s] of this.#sessions) if (s !== this.#driving && now - s.lastUsed > WARM_MS) this.#endSession(id);
+  }
+
+  /** Give the pointer back to the PC at (x, y) (null: where GNOME left it). */
+  #goHome(at: [number, number] | null): void {
+    this.#helper?.stdin?.write(at ? `release ${at[0].toFixed(1)} ${at[1].toFixed(1)}\n` : 'release\n');
+    this.#leave();
+  }
+
+  #leave(): void {
+    const s = this.#driving;
+    if (!s) return;
+    this.#driving = null;
+    // let go of anything still held on the phone
+    if (s.target.mode === 'adb') for (const b of [1, 2, 3]) s.injector?.write(`b ${b} 0 ${this.#x.toFixed(1)} ${this.#y.toFixed(1)}`);
+    this.#send(s, { t: 'show', on: false });
+    s.lastUsed = Date.now();
+    this.#d.changed();
+  }
+
+  // ---- input while driving ----
+
+  #onMotion(dx: number, dy: number): void {
+    const s = this.#driving;
+    if (!s) return;
+    const k = this.#d.settings().speed * s.density;
+    const r = step(s.target.side, this.#desk, this.#x, this.#y, dx * k, dy * k, s.w, s.h);
+    if ('home' in r) {
+      this.#goHome(r.home);
+      return;
+    }
+    this.#x = r.x;
+    this.#y = r.y;
+    this.#move(s);
+  }
+
+  #move(s: Session): void {
+    if (s.lane) s.lane.move(this.#x, this.#y);
+    else {
+      s.fbMoved = true;
+      this.#flushFallback(s);
+    }
+    if (s.target.mode === 'adb') s.injector?.write(`m ${this.#x.toFixed(1)} ${this.#y.toFixed(1)}`);
+  }
+
+  #onButton(code: number, down: boolean): void {
+    const s = this.#driving;
+    if (!s) return;
+    if (code === 275) return this.#key(s, KEY_BACK, down); // side button: Back
+    const b = BTN[code];
+    if (!b) return;
+    if (s.target.mode === 'adb') {
+      if (b === 3 && this.#d.settings().rightClick === 'back') return this.#key(s, KEY_BACK, down);
+      s.injector?.write(`b ${b} ${down ? 1 : 0} ${this.#x.toFixed(1)} ${this.#y.toFixed(1)}`);
+    } else this.#send(s, { t: 'btn', b, d: down, x: this.#x, y: this.#y });
+  }
+
+  #onWheel(dx: number, dy: number): void {
+    const s = this.#driving;
+    if (!s) return;
+    this.#wheel.dx += dx;
+    this.#wheel.dy += dy;
+    if (this.#wheel.timer) return;
+    this.#wheel.timer = setTimeout(() => {
+      this.#wheel.timer = null;
+      const { dx: wx, dy: wy } = this.#wheel;
+      this.#wheel.dx = 0;
+      this.#wheel.dy = 0;
+      if (this.#driving !== s || (wx === 0 && wy === 0)) return;
+      if (s.target.mode === 'adb') s.injector?.write(`w ${wx.toFixed(3)} ${wy.toFixed(3)} ${this.#x.toFixed(1)} ${this.#y.toFixed(1)}`);
+      else this.#send(s, { t: 'wheel', dx: wx, dy: wy, x: this.#x, y: this.#y });
+    }, 16);
+  }
+
+  #onKey(code: number, down: boolean): void {
+    const s = this.#driving;
+    if (!s) return;
+    if (code === KEY_SCROLL_LOCK) {
+      if (down) this.#goHome(null);
+      return;
+    }
+    const bit = MODS[code];
+    if (bit) this.#mods = down ? this.#mods | bit : this.#mods & ~bit;
+    if (code === KEY_CAPS && down) this.#caps = !this.#caps;
+    this.#key(s, code, down);
+  }
+
+  #key(s: Session, code: number, down: boolean): void {
+    const m = this.#mods | (this.#caps ? 16 : 0);
+    if (s.target.mode === 'adb') s.injector?.write(`k ${code} ${down ? 1 : 0} ${m}`);
+    else this.#send(s, { t: 'key', k: code, d: down, m });
+  }
+
+  #send(s: Session, e: KvmEvent): void {
+    if (s.lane) s.lane.event(e);
+    else {
+      s.fbEvents.push(e);
+      this.#flushFallback(s);
+    }
+  }
+
+  /** The fallback path: one `kvm` app message at a time, with the latest position and every event since. */
+  #flushFallback(s: Session): void {
+    if (s.fbBusy || s.lane) return;
+    s.fbBusy = true;
+    s.fbMoved = false;
+    const events = s.fbEvents.splice(0, 200);
+    void this.#d
+      .appSend(s.target.deviceId, { kind: 'kvm', x: this.#x, y: this.#y, events })
+      .then((r) => {
+        const b = (r.body ?? {}) as Record<string, unknown>;
+        if (typeof b.w === 'number' && typeof b.h === 'number') {
+          s.w = b.w;
+          s.h = b.h;
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        s.fbBusy = false;
+        if (s.fbEvents.length > 0 || s.fbMoved) this.#flushFallback(s);
+      });
+  }
+}

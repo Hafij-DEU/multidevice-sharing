@@ -1612,6 +1612,12 @@ export class Engine extends EventEmitter {
     return { status: r.status, body: r.json ?? null };
   }
 
+  /** KVM: the device's LAN address for the UDP input lane, or null (not on the LAN, or only over Bluetooth). */
+  async lanHost(deviceId: string): Promise<string | null> {
+    const r = await this.route(this.resolveDeviceId(deviceId));
+    return r.kind === 'lan' && r.via !== 'bt' ? r.host : null;
+  }
+
   /**
    * Internet links made on members (M9b), served by a hub (main or relay): the member seals the link
    * on its own device and uploads only ciphertext; the key stays in the member's URL fragment.

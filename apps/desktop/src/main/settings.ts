@@ -30,6 +30,7 @@ export function defaultSettings(over: Partial<Settings> = {}): Settings {
     notifications: true,
     guestMinutes: 60,
     remoteFrom: [],
+    kvm: { on: false, targets: [], speed: 1, rightClick: 'back' },
     openLinks: true,
     phoneNotifications: true,
     printFromDevices: true,
@@ -82,6 +83,16 @@ function validate(s: Settings): void {
   }
   if (!Array.isArray(s.remoteFrom) || s.remoteFrom.length > 64 || s.remoteFrom.some((d) => typeof d !== 'string' || !/^[0-9a-f]{64}$/.test(d))) {
     throw new SettingsError('Invalid list of devices that may control this PC.');
+  }
+  const k = s.kvm;
+  if (
+    typeof k !== 'object' || k === null || typeof k.on !== 'boolean' || !Array.isArray(k.targets) || k.targets.length > 8 ||
+    k.targets.some((t) => typeof t !== 'object' || t === null || !/^[0-9a-f]{64}$/.test(t.deviceId) || !['left', 'right', 'top', 'bottom', 'off'].includes(t.side) ||
+      (t.mode !== 'a11y' && t.mode !== 'adb') || (t.serial !== undefined && (typeof t.serial !== 'string' || !/^[\w.:-]{0,80}$/.test(t.serial)))) ||
+    new Set(k.targets.filter((t) => t.side !== 'off').map((t) => t.side)).size !== k.targets.filter((t) => t.side !== 'off').length ||
+    typeof k.speed !== 'number' || !(k.speed >= 0.25 && k.speed <= 4) || (k.rightClick !== 'back' && k.rightClick !== 'click')
+  ) {
+    throw new SettingsError('Invalid keyboard and mouse settings (one phone per screen edge).');
   }
   const links = s.deviceLinks;
   if (

@@ -275,6 +275,8 @@ const platform: Platform = {
       })),
   // sound, camera and microphone go through PipeWire: Linux only for now (absent: the UI says so)
   ...(WIN ? {} : mediaPlatform()),
+  // shared keyboard and mouse: GNOME's InputCapture portal (Linux; packaged: resources/meshdrop-capture.py)
+  ...(WIN || TEST ? {} : { kvmCaptureScript: app.isPackaged ? join(process.resourcesPath, 'meshdrop-capture.py') : join(__dirname, '../../build/meshdrop-capture.py') }),
   openWindow: (url) => {
     // the watch-party player: an ordinary web page in its own window (no app powers)
     const w = new BrowserWindow({ width: 1280, height: 800, title: t('Watch party'), autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
@@ -332,12 +334,12 @@ const sendOpts = (x: unknown): { burn?: boolean; print?: boolean; at?: number } 
   if (o.at !== undefined && (typeof o.at !== 'number' || !Number.isFinite(o.at))) throw new ArgError('invalid time');
   return { ...(o.burn === true ? { burn: true } : {}), ...(o.print === true ? { print: true } : {}), ...(typeof o.at === 'number' ? { at: o.at } : {}) };
 };
-const SETTING_TYPES: Record<keyof Settings, 'string' | 'number' | 'boolean' | 'string[]' | 'links' | null> = {
+const SETTING_TYPES: Record<keyof Settings, 'string' | 'number' | 'boolean' | 'string[]' | 'links' | 'kvm' | null> = {
   alias: 'string', inbox: 'string', port: 'number', discovery: 'boolean', autostart: 'boolean',
   startHidden: 'boolean', closeToTray: 'boolean', clipboardReceive: 'boolean', clipboardSync: 'boolean', notifications: 'boolean',
   guestMinutes: 'number', remoteFrom: 'string[]', openLinks: 'boolean', phoneNotifications: 'boolean', notifyTo: null,
   printFromDevices: 'boolean', sortInbox: 'boolean', sendReceipts: 'boolean', cleanupDays: 'number',
-  bluetooth: 'boolean', allBluetooth: 'boolean', deviceLinks: 'links', tetherNoData: 'boolean', btSoundKbps: 'number',
+  bluetooth: 'boolean', allBluetooth: 'boolean', deviceLinks: 'links', tetherNoData: 'boolean', btSoundKbps: 'number', kvm: 'kvm',
 };
 const settingsPatch = (x: unknown): Partial<Settings> => {
   if (typeof x !== 'object' || x === null || Array.isArray(x)) throw new ArgError('invalid argument');
@@ -346,6 +348,11 @@ const settingsPatch = (x: unknown): Partial<Settings> => {
     const t = SETTING_TYPES[k as keyof Settings];
     if (t === 'string[]') {
       out[k] = strs(v, 64);
+      continue;
+    }
+    if (t === 'kvm') {
+      if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new ArgError(`invalid setting ${k}`);
+      out[k] = JSON.parse(JSON.stringify(v)) as unknown; // a plain copy; the settings store checks every field
       continue;
     }
     if (t === 'links') {
@@ -484,6 +491,9 @@ function wireIpc(): void {
     return ctl().appSend(str(id, 64), msg as Record<string, unknown>);
   });
   handle('ringStop', () => ctl().ringStop());
+  handle('kvmPair', (_e, hp, code) => ctl().kvmPair(str(hp, 80), str(code, 6)));
+  handle('kvmAdbRefresh', () => ctl().kvmAdbRefresh());
+  handle('kvmRelease', () => ctl().kvmRelease());
   handle('handoffSend', (_e, id) => ctl().handoffSend(str(id, 64)).then(() => undefined));
   handle('handoffExtension', () => ctl().handoffExtension());
   handle('watchCreate', (_e, n) => ctl().watchCreate(str(n, 60)));

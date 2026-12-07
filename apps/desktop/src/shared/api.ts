@@ -130,6 +130,8 @@ export interface Settings {
   guestMinutes: number;
   /** Devices allowed to control this device (pointer, keyboard, PC actions); empty: none (M10). */
   remoteFrom: string[];
+  /** Shared keyboard and mouse: this PC's mouse, touchpad and keyboard drive phones past its screen edges. */
+  kvm: KvmSettings;
   /** Links sent from your own devices with "Open on device" open in the browser. */
   openLinks: boolean;
   /** Show notifications forwarded from your phones. */
@@ -293,6 +295,8 @@ export interface AppState {
   ringing?: boolean;
   /** M10: why remote input does not work on this PC (absent: it does, or nobody tried yet). */
   inputError?: string;
+  /** Shared keyboard and mouse (Linux PC): the capture's state (absent: not on this platform). */
+  kvm?: KvmView;
   /** Android: notification access is granted (needed to forward notifications). */
   notifyAccess?: boolean;
   /** M10b: live streams (PC sound to a phone; a phone's camera or microphone used here; sound between devices). */
@@ -368,6 +372,12 @@ export interface DesktopApi {
   appSend(deviceId: string, msg: Record<string, unknown>): Promise<{ status: number; body: unknown }>;
   /** M10: stops this device's own ringing. */
   ringStop(): Promise<void>;
+  /** Keyboard and mouse: pair with a phone's wireless debugging (its "ip:port" and 6-digit code). */
+  kvmPair(hostPort: string, code: string): Promise<void>;
+  /** Keyboard and mouse: look again for phones adb can see. */
+  kvmAdbRefresh(): Promise<void>;
+  /** Keyboard and mouse: bring the pointer back to this PC now. */
+  kvmRelease(): Promise<void>;
   /** M10b: ends a live stream (desktop: by id from state.streams; Android: 'audio' | 'camera' | 'mic'). */
   streamStop(id: string): Promise<void>;
   /** M10b: 'audio' plays a PC's sound here (Android); 'camera' / 'mic' send this phone's to a PC; 'sound' sends this device's sound to another device. */
@@ -506,4 +516,36 @@ declare global {
   interface Window {
     meshdrop: DesktopApi;
   }
+}
+
+export type KvmSide = 'left' | 'right' | 'top' | 'bottom' | 'off';
+
+/** One phone the PC's mouse and keyboard can move to. */
+export interface KvmTarget {
+  deviceId: string;
+  /** The PC screen edge the phone sits past. */
+  side: KvmSide;
+  /** "a11y": the phone's Accessibility service (Normal); "adb": wireless debugging (a real mouse). */
+  mode: 'a11y' | 'adb';
+  /** adb serial to use (USB or ip:port); empty: found by the phone's address. */
+  serial?: string;
+}
+
+export interface KvmSettings {
+  on: boolean;
+  targets: KvmTarget[];
+  /** Pointer speed on the phone (0.25..4; 1 = one PC pixel is one dp on the phone). */
+  speed: number;
+  /** Wireless debugging: right click is Back ("back") or a real right click ("click"). */
+  rightClick: 'back' | 'click';
+}
+
+export interface KvmView {
+  /** The capture runs (GNOME allowed it). */
+  running: boolean;
+  error?: string;
+  /** The phone the mouse and keyboard drive now. */
+  driving?: string;
+  /** Phones adb sees (wireless debugging or USB). */
+  adb: { serial: string; state: string; model?: string }[];
 }
