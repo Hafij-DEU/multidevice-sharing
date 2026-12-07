@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
@@ -90,6 +90,45 @@ const crash = () => Object.assign(new Error('EIO: simulated crash'), { code: 'EI
 const visible = (root: string) => readdirSync(root).filter((n) => n !== '.meshdrop-partial').sort();
 
 describe('Inbox', () => {
+  it('hashes chunks as they arrive: finalize reads back only the chunk that came early', async () => {
+    const root = tmpRoot();
+    const sid = newSessionId();
+    const data = randomBytes(CHUNK_SIZE * 2 + 1000);
+    let partRead = 0;
+    const fs = {
+      ...fsp,
+      open: async (path: string, flags?: string | number, mode?: number) => {
+        const fh = await fsp.open(path, flags, mode);
+        if (String(path).endsWith('.part')) {
+          const any = fh as unknown as Record<string, (...a: unknown[]) => Promise<{ bytesRead: number }>>;
+          const read = any.read!.bind(fh);
+          any.read = async (...a: unknown[]) => {
+            const r = await read(...a);
+            partRead += r.bytesRead;
+            return r;
+          };
+        }
+        return fh;
+      },
+    } as unknown as typeof fsp;
+    const inbox = new Inbox(root, { fs });
+    await inbox.begin(sid, manifest(sid, [{ path: 'big.bin', data }]), 'CTX');
+    const piece = (i: number) => data.subarray(i * CHUNK_SIZE, Math.min(data.length, (i + 1) * CHUNK_SIZE));
+    await inbox.writeChunk(sid, 0, 2, piece(2));
+    await inbox.writeChunk(sid, 0, 0, piece(0));
+    await inbox.writeChunk(sid, 0, 1, piece(1));
+    const p = await inbox.finalize(sid, 0);
+    expect(sha(readFileSync(p))).toBe(sha(data));
+    expect(partRead).toBe(1000); // chunk 2, read back once; never the whole file
+
+    // a wrong manifest hash is still caught by the running hash
+    const sid2 = newSessionId();
+    const small = Buffer.from('abc');
+    await inbox.begin(sid2, manifest(sid2, [{ path: 'x.txt', data: small, sha256: sha(Buffer.from('abd')) }]), 'CTX');
+    await inbox.writeChunk(sid2, 0, 0, small);
+    await expect(inbox.finalize(sid2, 0)).rejects.toThrow(/sha256 mismatch/);
+  });
+
   it('stores a small file, finalizes with verified hash, cleans up partial', async () => {
     const root = tmpRoot();
     const sid = newSessionId();

@@ -100,6 +100,13 @@ public final class Inbox {
         final Map<Long, String> done = new LinkedHashMap<>();
         final Map<Long, String> pending = new LinkedHashMap<>();
         final Map<Long, Object> fileLocks = new HashMap<>();
+        final Map<Long, Object> hashLocks = new HashMap<>();
+        /**
+         * fileId -> SHA-256 of its first `next` chunks, fed as they arrive in order (chunks that came
+         * early are read back from the part file), so finalize need not read the whole file again.
+         * Memory only: after a restart finalize hashes the part file. Guarded by hashLock(fileId).
+         */
+        final Map<Long, Run> runs = new HashMap<>();
         int logLines;
         int live;
 
@@ -112,6 +119,28 @@ public final class Inbox {
 
         synchronized Object fileLock(long id) {
             return fileLocks.computeIfAbsent(id, k -> new Object());
+        }
+
+        synchronized Object hashLock(long id) {
+            return hashLocks.computeIfAbsent(id, k -> new Object());
+        }
+
+        synchronized boolean has(long fileId, long index) {
+            Set<Long> h = have.get(fileId);
+            return h != null && h.contains(index);
+        }
+    }
+
+    private static final class Run {
+        final MessageDigest md;
+        long next;
+
+        Run() {
+            try {
+                md = MessageDigest.getInstance("SHA-256");
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
         }
     }
 
@@ -408,9 +437,58 @@ public final class Inbox {
             if (s.done.containsKey(fileId) || (h != null && h.contains(index))) return;
             append(sid, s, rec("c", java.util.Arrays.asList(fileId, index)));
         }
+        advanceHash(s, f, index, plain, part);
+    }
+
+    /** Feeds chunk `index` (and any later ones already on disk) to the file's running hash, in order. */
+    private static void advanceHash(Session s, Manifest.FileEntry f, long index, byte[] plain, File part) throws IOException {
+        synchronized (s.hashLock(f.fileId)) {
+            Run run = s.runs.get(f.fileId);
+            if (run == null && index == 0) run = new Run();
+            if (run == null || run.next != index) return;
+            synchronized (s) {
+                if (s.done.containsKey(f.fileId)) return;
+            }
+            run.md.update(plain);
+            run.next++;
+            s.runs.put(f.fileId, run);
+            long count = Chunks.count(f.size);
+            if (run.next >= count || !s.has(f.fileId, run.next)) return;
+            try (FileChannel ch = FileChannel.open(part.toPath(), StandardOpenOption.READ)) {
+                while (run.next < count && s.has(f.fileId, run.next)) {
+                    long pos = run.next * Chunks.CHUNK_SIZE;
+                    ByteBuffer b = ByteBuffer.allocate((int) Math.min(Chunks.CHUNK_SIZE, f.size - pos));
+                    while (b.hasRemaining()) {
+                        if (ch.read(b, pos + b.position()) < 0) {
+                            s.runs.remove(f.fileId); // finalize reads the file instead
+                            return;
+                        }
+                    }
+                    run.md.update(b.array());
+                    run.next++;
+                }
+            }
+        }
+    }
+
+    /** The part file's SHA-256: the running hash when it saw every chunk, else read from disk. */
+    private static String partHash(Session s, Manifest.FileEntry f, File part) throws IOException {
+        synchronized (s.hashLock(f.fileId)) {
+            Run run = s.runs.remove(f.fileId);
+            if (run == null || run.next != Chunks.count(f.size)) {
+                try (InputStream in = new FileInputStream(part)) {
+                    return hash(in, f.size);
+                }
+            }
+            if (!part.exists()) throw new java.io.FileNotFoundException(part.getPath());
+            return part.length() == f.size ? Hex.of(run.md.digest()) : "size-mismatch";
+        }
     }
 
     private void resetFile(String sid, Session s, long fileId) throws IOException {
+        synchronized (s.hashLock(fileId)) {
+            s.runs.remove(fileId);
+        }
         record(sid, s, rec("x", fileId));
         Files.deleteIfExists(new File(sessionDir(sid), fileId + ".part").toPath());
     }
@@ -470,8 +548,8 @@ public final class Inbox {
             File part = new File(sessionDir(sid), fileId + ".part");
             if (f.size == 0 && !part.exists()) new RandomAccessFile(part, "rw").close();
             String actual;
-            try (InputStream in = new FileInputStream(part)) {
-                actual = hash(in, f.size);
+            try {
+                actual = partHash(s, f, part);
             } catch (java.io.FileNotFoundException e) {
                 resetFile(sid, s, fileId);
                 throw new Incomplete("file " + fileId + ": partial data is missing");

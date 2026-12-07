@@ -70,6 +70,28 @@ public class InboxTest {
     }
 
     @Test
+    public void hashesChunksAsTheyArriveInAnyOrder() throws Exception {
+        Inbox in = inbox();
+        String sid = Offer.newSessionId();
+        byte[] d = new byte[Chunks.CHUNK_SIZE * 2 + 1000];
+        new java.util.Random(7).nextBytes(d);
+        in.begin(sid, manifest(sid, new Object[][] {{"big.bin", d}}), "ctx");
+        for (long i : new long[] {2, 0, 1}) {
+            int from = (int) (i * Chunks.CHUNK_SIZE);
+            in.writeChunk(sid, 0, i, java.util.Arrays.copyOfRange(d, from, (int) Math.min(d.length, from + (long) Chunks.CHUNK_SIZE)));
+        }
+        assertEquals("big.bin", in.finalize(sid, 0));
+        assertArrayEquals(d, Files.readAllBytes(new File(root, "big.bin").toPath()));
+
+        // a wrong manifest hash is still caught by the running hash
+        String sid2 = Offer.newSessionId();
+        Manifest m = manifest(sid2, new Object[][] {{"x.txt", bytes("abd")}});
+        in.begin(sid2, m, "ctx");
+        in.writeChunk(sid2, 0, 0, bytes("abc"));
+        assertThrows(Inbox.IntegrityError.class, () -> in.finalize(sid2, 0));
+    }
+
+    @Test
     public void storesASmallFileFinalizesWithVerifiedHashCleansUpPartial() throws Exception {
         Inbox in = inbox();
         String sid = Offer.newSessionId();

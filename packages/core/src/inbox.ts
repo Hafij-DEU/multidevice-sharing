@@ -15,7 +15,7 @@
 // finds a "p" without a "d" adopts the earlier link/rename instead of creating "name (1)". Manifests are
 // untrusted: begin() validates every path up front; finalize()/finalizeDirs() re-sanitize and never
 // follow symlinks, so nothing is written outside <root>.
-import { createHash } from 'node:crypto';
+import { createHash, type Hash } from 'node:crypto';
 import { constants } from 'node:fs';
 import * as nodeFs from 'node:fs/promises';
 import { sep } from 'node:path';
@@ -83,6 +83,12 @@ interface Session {
    * in the inbox already uses (decided once, at begin(), and kept in state.json for resume).
    */
   tops: Record<string, string>;
+  /**
+   * fileId -> SHA-256 of its first `next` chunks, fed as they arrive in order (chunks that came early
+   * are read back from the part file), so finalize need not read the whole file again. Memory only:
+   * after a restart finalize hashes the part file.
+   */
+  runs: Map<number, { next: number; hash: Hash }>;
 }
 type LogRecord = { c: [number, number] } | { p: [number, string] } | { d: [number, string] } | { x: number };
 
@@ -254,6 +260,7 @@ export class Inbox {
       pending: new Map(),
       logLines: 0,
       live: 0,
+      runs: new Map(),
     };
   }
 
@@ -446,10 +453,42 @@ export class Inbox {
       if (s.done.has(fileId) || s.have.get(fileId)?.has(index)) return;
       await this.append(sessionId, s, { c: [fileId, index] });
     });
+    await this.advanceHash(sessionId, s, file, index, pt);
+  }
+
+  /** Feeds chunk `index` (and any later ones already on disk) to the file's running hash, in order. */
+  private advanceHash(sessionId: string, s: Session, file: FileEntry, index: number, pt: Buffer): Promise<void> {
+    return this.lock(`${sessionId}/${file.fileId}#hash`, async () => {
+      const run = s.runs.get(file.fileId) ?? (index === 0 ? { next: 0, hash: createHash('sha256') } : undefined);
+      if (!run || run.next !== index || s.done.has(file.fileId)) return;
+      run.hash.update(pt);
+      run.next++;
+      s.runs.set(file.fileId, run);
+      const count = chunkCount(file.size);
+      const have = s.have.get(file.fileId);
+      if (run.next >= count || !have?.has(run.next)) return;
+      const h = await this.fs.open(`${this.sessionDir(sessionId)}/${file.fileId}.part`, 'r');
+      try {
+        while (run.next < count && have.has(run.next)) {
+          const len = Math.min(CHUNK_SIZE, file.size - run.next * CHUNK_SIZE);
+          const buf = Buffer.allocUnsafe(len);
+          const { bytesRead } = await h.read(buf, 0, len, run.next * CHUNK_SIZE);
+          if (bytesRead !== len) {
+            s.runs.delete(file.fileId); // finalize reads the file instead
+            return;
+          }
+          run.hash.update(buf);
+          run.next++;
+        }
+      } finally {
+        await h.close();
+      }
+    });
   }
 
   /** Forget a file's chunks (recorded first, then its part is removed) so the sender resends it. */
   private async resetFile(sessionId: string, s: Session, fileId: number): Promise<void> {
+    s.runs.delete(fileId);
     await this.record(sessionId, s, { x: fileId });
     await this.fs.rm(`${this.sessionDir(sessionId)}/${fileId}.part`, { force: true });
   }
@@ -522,7 +561,7 @@ export class Inbox {
 
       let actual: string;
       try {
-        actual = await this.hashFile(part, file.size);
+        actual = await this.partHash(sessionId, s, file, part);
       } catch (e) {
         if (code(e) !== 'ENOENT') throw e;
         // The recorded chunks are gone (deleted behind our back): start this file over.
@@ -557,6 +596,16 @@ export class Inbox {
         if (linked) await this.unlinkPart(part);
         return finalPath;
       }
+    });
+  }
+
+  /** The part file's SHA-256: the running hash when it saw every chunk, else read from disk. */
+  private partHash(sessionId: string, s: Session, file: FileEntry, part: string): Promise<string> {
+    return this.lock(`${sessionId}/${file.fileId}#hash`, async () => {
+      const run = s.runs.get(file.fileId);
+      s.runs.delete(file.fileId);
+      if (!run || run.next !== chunkCount(file.size)) return this.hashFile(part, file.size);
+      return (await this.fs.stat(part)).size === file.size ? run.hash.digest('hex') : 'size-mismatch';
     });
   }
 
