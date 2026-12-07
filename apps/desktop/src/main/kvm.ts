@@ -325,6 +325,9 @@ export class Kvm {
   /** The running helper got as far as reading the devices. */
   #helperReady = false;
   #direct = { on: true, rule: false };
+  #armed = false;
+  /** keys the phone holds down now (let go when the pointer leaves it) */
+  #keysDown = new Set<number>();
   #warm: NodeJS.Timeout;
   #adbDevices: AdbDevice[] = [];
   #sidesSent = '';
@@ -342,6 +345,7 @@ export class Kvm {
       ...(this.#driving ? { driving: this.#driving.target.deviceId } : {}),
       adb: this.#adbDevices,
       direct: this.#direct.on,
+      ...(this.#armed ? { armed: true } : {}),
       directRule: this.#direct.rule,
     };
   }
@@ -461,11 +465,13 @@ export class Kvm {
 
   #sendSides(): void {
     const set = this.#d.settings();
-    // the edges only when asked for: the PC's pointer is followed from its motion, which can drift
-    const sides = set.edges ? [...new Set(set.targets.filter((t) => t.side !== 'off').map((t) => t.side))].join(',') : '';
-    if (!this.#helper || sides === this.#sidesSent) return;
-    this.#sidesSent = sides;
-    this.#helper.stdin?.write(`barriers ${sides}\n`);
+    const sides = [...new Set(set.targets.filter((t) => t.side !== 'off').map((t) => t.side))].join(',');
+    // the edges only after the shortcut, unless asked for always: the PC's pointer is followed from
+    // its motion, which can drift
+    const lines = `barriers ${sides}\nedges ${set.edges ? 'always' : 'armed'}\nhotkey ${set.hotkey ?? 'shifts'}\n`;
+    if (!this.#helper || lines === this.#sidesSent) return;
+    this.#sidesSent = lines;
+    this.#helper.stdin?.write(lines);
   }
 
   #fail(msg: string): void {
@@ -495,10 +501,15 @@ export class Kvm {
       case 97: // a ID X Y
         void this.#onActivated(SIDE_IDS[a[0]!], Number(a[1]), Number(a[2]));
         break;
-      case 104: // h: Ctrl twice
-        this.#onHotkey();
+      case 104: // h: the shortcut while a phone has the pointer
+        if (this.#driving) this.#goHome(null);
+        break;
+      case 119: // w 1|0: the edges are armed
+        this.#armed = a[0] === '1';
+        this.#d.changed();
         break;
       case 120: // x
+        this.#armed = false;
         if (this.#driving) this.#leave();
         break;
       case 122: // z zones
@@ -535,26 +546,6 @@ export class Kvm {
   }
 
   // ---- crossing ----
-
-  /** Ctrl twice: this PC, then each phone in the list, then this PC again. */
-  #onHotkey(): void {
-    if (this.#starting) return;
-    const order = this.#d.settings().targets.filter((t) => t.side !== 'off');
-    const at = this.#driving ? order.findIndex((t) => t.deviceId === this.#driving!.target.deviceId) : -1;
-    const next = order[at + 1];
-    if (!this.#driving) {
-      if (next) this.#helper?.stdin?.write(`go ${next.side}\n`);
-      return;
-    }
-    if (!next) {
-      this.#goHome(null);
-      return;
-    }
-    // phone to phone: the PC's devices stay with us
-    this.#leave();
-    const d = this.#desk;
-    void this.#onActivated(next.side, (d.left + d.right) / 2, (d.top + d.bottom) / 2);
-  }
 
   async #onActivated(side: KvmSide | undefined, x: number, y: number): Promise<void> {
     const t = this.#d.settings().targets.find((tt) => tt.side === side);
@@ -703,6 +694,9 @@ export class Kvm {
     if (!s) return;
     this.#driving = null;
     // let go of anything still held on the phone
+    for (const k of this.#keysDown) this.#key(s, k, false);
+    this.#keysDown.clear();
+    this.#mods = 0;
     if (s.target.mode === 'adb') for (const b of [1, 2, 3]) s.injector?.write(`b ${b} 0 ${this.#x.toFixed(1)} ${this.#y.toFixed(1)}`);
     this.#send(s, { t: 'show', on: false });
     s.lastUsed = Date.now();
@@ -802,6 +796,8 @@ export class Kvm {
   }
 
   #key(s: Session, code: number, down: boolean): void {
+    if (down) this.#keysDown.add(code);
+    else this.#keysDown.delete(code);
     const m = this.#mods | (this.#caps ? 16 : 0);
     if (s.target.mode === 'adb') s.injector?.write(`k ${code} ${down ? 1 : 0} ${m}`);
     else this.#send(s, { t: 'key', k: code, d: down, m });

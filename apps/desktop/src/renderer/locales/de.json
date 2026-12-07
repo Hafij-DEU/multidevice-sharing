@@ -723,7 +723,7 @@
   "Keyboard shortcut": "Tastenkombination",
   "A shortcut that opens a small window to send what is on your clipboard (while MeshDrop runs, also in the tray).": "Eine Tastenkombination, die ein kleines Fenster zum Senden deiner Zwischenablage öffnet (solange MeshDrop läuft, auch im Infobereich).",
   "Adds a GNOME shortcut that opens a small window to send what is on your clipboard.": "Fügt eine GNOME-Tastenkombination hinzu, die ein kleines Fenster zum Senden deiner Zwischenablage öffnet.",
-  "Shortcut": "Tastenkombination",
+  "Shortcut": "Tastenkürzel",
   "Set up keyboard shortcut": "Tastenkombination einrichten",
   "Advanced": "Erweitert",
   "Open config folder": "Konfigurationsordner öffnen",
@@ -894,10 +894,13 @@
   "Setting up failed.": "Einrichtung fehlgeschlagen.",
   "Set up once is done: MeshDrop and apps you run can read the keyboard.": "Einrichtung erledigt: MeshDrop und von Ihnen gestartete Apps können die Tastatur lesen.",
   "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop darf Maus und Tastatur dieses PCs noch nicht lesen. Drücken Sie Einmal einrichten (fragt einmal nach Ihrem Passwort; auch von Ihnen gestartete Apps können dann die Tastatur lesen).",
-  "Press Ctrl twice quickly to use the next phone with this PC's mouse, touchpad and keyboard; after the last phone it comes back to this PC. Pushing the pointer back past the phone's edge, Scroll Lock or Ctrl+Alt+Esc also come home.": "Drücken Sie zweimal schnell Strg, um das nächste Telefon mit Maus, Touchpad und Tastatur dieses PCs zu bedienen; nach dem letzten Telefon geht es zurück zu diesem PC. Den Zeiger über den Rand des Telefons zurückschieben, Rollen oder Strg+Alt+Esc holen ihn ebenfalls zurück.",
-  "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "Bereit: Drücken Sie zweimal Strg oder schieben Sie den Zeiger über den gewählten Rand.",
-  "Ready: press Ctrl twice to switch.": "Bereit: Zum Wechseln zweimal Strg drücken.",
-  "Also switch by pushing the pointer past this screen's edge": "Auch wechseln, wenn der Zeiger über den Rand dieses Bildschirms geschoben wird",
   "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "Standardmäßig aus: Ubuntu verrät Apps nicht, wo der Zeiger ist; MeshDrop schätzt das, und eine abdriftende Schätzung kann wechseln, während Sie nur klicken.",
-  "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "Kein USB-Kabel und kein Debugging über WLAN zu diesem Telefon. Schließen Sie es an, schalten Sie Debugging über WLAN ein oder aktivieren Sie „MeshDrop: PC mouse and keyboard“ in den Bedienungshilfen."
+  "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "Kein USB-Kabel und kein Debugging über WLAN zu diesem Telefon. Schließen Sie es an, schalten Sie Debugging über WLAN ein oder aktivieren Sie „MeshDrop: PC mouse and keyboard“ in den Bedienungshilfen.",
+  "Press the shortcut, then push the pointer past the edge where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; the edges stay off until the next shortcut.": "Drücken Sie das Tastenkürzel und schieben Sie den Zeiger dann über den Rand, an dem ein Telefon steht: Maus, Touchpad und Tastatur dieses PCs gehen an dieses Telefon. Zurück geht es, indem Sie den Zeiger über den Rand des Telefons zurückschieben; die Ränder bleiben bis zum nächsten Kürzel aus.",
+  "Now push the pointer toward a phone.": "Schieben Sie den Zeiger jetzt zu einem Telefon.",
+  "Ready: push the pointer toward a phone.": "Bereit: Schieben Sie den Zeiger zu einem Telefon.",
+  "Ready: press the shortcut, then push the pointer toward a phone.": "Bereit: Drücken Sie das Kürzel und schieben Sie den Zeiger dann zu einem Telefon.",
+  "Both Shift keys together": "Beide Umschalttasten zusammen",
+  "Ctrl twice quickly": "Zweimal schnell Strg",
+  "Switch by pushing past the edge without the shortcut": "Ohne Kürzel durch Schieben über den Rand wechseln"
 }

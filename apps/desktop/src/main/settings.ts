@@ -92,7 +92,8 @@ function validate(s: Settings): void {
     new Set(k.targets.filter((t) => t.side !== 'off').map((t) => t.side)).size !== k.targets.filter((t) => t.side !== 'off').length ||
     typeof k.speed !== 'number' || !(k.speed >= 0.25 && k.speed <= 8) || (k.rightClick !== 'back' && k.rightClick !== 'click') ||
     (k.accel !== undefined && !['off', 'low', 'medium', 'high'].includes(k.accel)) ||
-    (k.edges !== undefined && typeof k.edges !== 'boolean')
+    (k.edges !== undefined && typeof k.edges !== 'boolean') ||
+    (k.hotkey !== undefined && k.hotkey !== 'shifts' && k.hotkey !== 'ctrl2')
   ) {
     throw new SettingsError('Invalid keyboard and mouse settings (one phone per screen edge).');
   }

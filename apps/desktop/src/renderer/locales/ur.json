@@ -894,10 +894,13 @@
   "Setting up failed.": "سیٹ اپ ناکام رہا۔",
   "Set up once is done: MeshDrop and apps you run can read the keyboard.": "ایک بار کا سیٹ اپ ہو گیا: MeshDrop اور آپ کی چلائی گئی ایپس کی بورڈ پڑھ سکتی ہیں۔",
   "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop ابھی اس پی سی کا ماؤس اور کی بورڈ نہیں پڑھ سکتا۔ ایک بار سیٹ اپ کریں دبائیں (ایک بار پاس ورڈ مانگے گا؛ آپ کی چلائی گئی ایپس بھی تب کی بورڈ پڑھ سکیں گی)۔",
-  "Press Ctrl twice quickly to use the next phone with this PC's mouse, touchpad and keyboard; after the last phone it comes back to this PC. Pushing the pointer back past the phone's edge, Scroll Lock or Ctrl+Alt+Esc also come home.": "اس پی سی کے ماؤس، ٹچ پیڈ اور کی بورڈ سے اگلا فون چلانے کے لیے Ctrl جلدی سے دو بار دبائیں؛ آخری فون کے بعد یہ اس پی سی پر واپس آ جاتا ہے۔ پوائنٹر کو فون کے کنارے سے واپس دھکیلنا، Scroll Lock یا Ctrl+Alt+Esc بھی واپس لاتے ہیں۔",
-  "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "تیار: دو بار Ctrl دبائیں، یا پوائنٹر کو چنے گئے کنارے سے آگے دھکیلیں۔",
-  "Ready: press Ctrl twice to switch.": "تیار: بدلنے کے لیے دو بار Ctrl دبائیں۔",
-  "Also switch by pushing the pointer past this screen's edge": "اس اسکرین کے کنارے سے پوائنٹر دھکیل کر بھی بدلیں",
   "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "ڈیفالٹ طور پر بند: Ubuntu ایپس کو نہیں بتاتا کہ پوائنٹر کہاں ہے، اس لیے MeshDrop اندازہ لگاتا ہے؛ اندازہ کھسک جائے تو صرف کلک کرتے ہوئے بھی ڈیوائس بدل سکتی ہے۔",
-  "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "اس فون سے نہ USB کیبل ہے نہ وائرلیس ڈیبگنگ۔ کیبل لگائیں، وائرلیس ڈیبگنگ آن کریں، یا اس کی ایکسیسبلٹی سیٹنگز میں \"MeshDrop: PC mouse and keyboard\" آن کریں۔"
+  "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "اس فون سے نہ USB کیبل ہے نہ وائرلیس ڈیبگنگ۔ کیبل لگائیں، وائرلیس ڈیبگنگ آن کریں، یا اس کی ایکسیسبلٹی سیٹنگز میں \"MeshDrop: PC mouse and keyboard\" آن کریں۔",
+  "Press the shortcut, then push the pointer past the edge where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; the edges stay off until the next shortcut.": "شارٹ کٹ دبائیں، پھر پوائنٹر کو اس کنارے سے آگے دھکیلیں جہاں فون ہے: اس پی سی کا ماؤس، ٹچ پیڈ اور کی بورڈ اس فون پر چلا جاتا ہے۔ واپس آنے کے لیے پوائنٹر کو فون کے کنارے سے واپس دھکیلیں؛ اگلے شارٹ کٹ تک کنارے بند رہتے ہیں۔",
+  "Now push the pointer toward a phone.": "اب پوائنٹر کو کسی فون کی طرف دھکیلیں۔",
+  "Ready: push the pointer toward a phone.": "تیار: پوائنٹر کو کسی فون کی طرف دھکیلیں۔",
+  "Ready: press the shortcut, then push the pointer toward a phone.": "تیار: شارٹ کٹ دبائیں، پھر پوائنٹر کو کسی فون کی طرف دھکیلیں۔",
+  "Both Shift keys together": "دونوں Shift ایک ساتھ",
+  "Ctrl twice quickly": "جلدی سے دو بار Ctrl",
+  "Switch by pushing past the edge without the shortcut": "شارٹ کٹ کے بغیر کنارے سے دھکیل کر بدلیں"
 }

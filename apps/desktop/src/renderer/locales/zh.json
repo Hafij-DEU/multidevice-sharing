@@ -894,10 +894,13 @@
   "Setting up failed.": "设置失败。",
   "Set up once is done: MeshDrop and apps you run can read the keyboard.": "已完成一次性设置：MeshDrop 和你运行的应用可以读取键盘。",
   "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop 还不能读取这台电脑的鼠标和键盘。请按“设置一次”（只需输入一次密码；之后你运行的应用也能读取键盘）。",
-  "Press Ctrl twice quickly to use the next phone with this PC's mouse, touchpad and keyboard; after the last phone it comes back to this PC. Pushing the pointer back past the phone's edge, Scroll Lock or Ctrl+Alt+Esc also come home.": "快速按两次 Ctrl，即可用这台电脑的鼠标、触控板和键盘操作下一部手机；最后一部手机之后回到这台电脑。把指针推回手机边缘之外、按 Scroll Lock 或 Ctrl+Alt+Esc 也能返回。",
-  "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "就绪：按两次 Ctrl，或把指针推过你选的边缘。",
-  "Ready: press Ctrl twice to switch.": "就绪：按两次 Ctrl 切换。",
-  "Also switch by pushing the pointer past this screen's edge": "也可把指针推过此屏幕边缘来切换",
   "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "默认关闭：Ubuntu 不会告诉应用指针的位置，MeshDrop 只能估算；估算偏移时，你只是在点击也可能被切换。",
-  "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "这部手机既没有 USB 线也没有无线调试。请插上数据线、打开无线调试，或在无障碍设置中打开“MeshDrop: PC mouse and keyboard”。"
+  "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "这部手机既没有 USB 线也没有无线调试。请插上数据线、打开无线调试，或在无障碍设置中打开“MeshDrop: PC mouse and keyboard”。",
+  "Press the shortcut, then push the pointer past the edge where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; the edges stay off until the next shortcut.": "按下快捷键，然后把指针推过手机所在一侧的边缘：这台电脑的鼠标、触控板和键盘就转到那部手机。把指针推回手机边缘之外即可返回；在下次按快捷键之前，边缘不会切换。",
+  "Now push the pointer toward a phone.": "现在把指针推向一部手机。",
+  "Ready: push the pointer toward a phone.": "就绪：把指针推向一部手机。",
+  "Ready: press the shortcut, then push the pointer toward a phone.": "就绪：按下快捷键，然后把指针推向一部手机。",
+  "Both Shift keys together": "同时按两个 Shift",
+  "Ctrl twice quickly": "快速按两次 Ctrl",
+  "Switch by pushing past the edge without the shortcut": "无需快捷键，推过边缘即切换"
 }

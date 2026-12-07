@@ -2,8 +2,11 @@
 # MeshDrop shared keyboard and mouse (KVM) without the GNOME dialog: reads the mice, touchpads and
 # keyboards from /dev/input and places the pointer through /dev/uinput, like a KVM switch under the
 # compositor. Speaks the same lines as meshdrop-capture.py (see the top of that file):
-#   out: r, z, a ID X Y, x, m, b, s, d, k, e, h   in: barriers SIDES, release X Y, go SIDE, q
-#   h: Ctrl was pressed twice quickly (the switch shortcut); the app answers with go SIDE or release
+#   out: r, z, a ID X Y, x, m, b, s, d, k, e, h, w 0|1
+#   in:  barriers SIDES, edges always|armed, hotkey shifts|ctrl2, release X Y, go SIDE, q
+#   The switch shortcut (both Shift keys together, or Ctrl twice) on this PC arms the edges: the next
+#   push past a phone's edge goes there (w 1 armed, w 0 not). Coming home disarms them. Pressed while
+#   a phone has the pointer, it says h (the app brings the pointer home).
 #
 # Access comes either from this user (the `input` group) or from meshdrop-input-open (setgid input,
 # set up once with a password), which opened the devices, gave the group up and handed the
@@ -70,6 +73,9 @@ TP_PX_PER_MM = 8.0  # touchpad millimetres to pointer pixels before acceleration
 TAP_S, TAP_MM = 0.22, 1.5
 CTRL_TAP_S = 0.35   # a Ctrl press shorter than this, with no other key, is a tap
 CTRL_TWICE_S = 0.45  # two taps within this make the shortcut
+ARM_S = 15.0  # the shortcut arms the edges for this long
+KEY_LSHIFT, KEY_RSHIFT = 42, 54
+mode = {"hotkey": "shifts", "always": False, "armed_until": 0.0}
 
 
 def bits(fd, req, nbytes):
@@ -339,7 +345,7 @@ def open_uinput():
 # ---- "you are back": GNOME's Locate pointer ripple ----
 
 LOCATE = ("org.gnome.desktop.interface", "locate-pointer")
-locate = {"was": None, "until": 0.0}
+locate = {"was": None, "until": 0.0, "tap_at": 0.0}
 
 
 def arm_locate():
@@ -357,7 +363,13 @@ def arm_locate():
 
 
 def show_return():
-    """Back on this PC: a lone Ctrl tap on the virtual device draws the ripple around the pointer."""
+    """A ripple around the pointer soon (GNOME needs a moment to see Locate pointer switched on)."""
+    arm_locate()
+    locate["tap_at"] = time.monotonic() + 0.15
+
+
+def tap_ctrl():
+    """A lone Ctrl tap on the virtual device: GNOME draws the ripple around the pointer."""
     if uinput is None or not Gio or gsettings(LOCATE[0]) is None:
         return
     try:
@@ -461,7 +473,7 @@ def home_motion(dx, dy, now):
         side, over = "top", -oy
     elif oy > 0 and old[3] + old[1] == desk[3] and (side is None or oy > over):
         side, over = "bottom", oy
-    if side not in sides or buttons:
+    if side not in sides or buttons or not (mode["always"] or now < mode["armed_until"]):
         push["side"] = None
         return
     if push["side"] != side or now - push["at"] > PUSH_IDLE_S:
@@ -482,6 +494,7 @@ def activate(side):
             d.grab(True)
     held.clear()
     arm_locate()
+    set_armed(False)
     out("a %d %.1f %.1f" % (SIDES[side], pos[0], pos[1]))
 
 
@@ -509,6 +522,34 @@ held = set()
 ctrl = {"down": 0.0, "clean": False, "last": 0.0}
 
 
+def set_armed(on, now=0.0):
+    was = mode["armed_until"] > 0
+    mode["armed_until"] = now + ARM_S if on else 0.0
+    if on != was:
+        out("w %d" % (1 if on else 0))
+
+
+def shortcut(now):
+    """The switch shortcut: home from a phone; on this PC, arm (or disarm) the edges."""
+    if grabbed:
+        out("h")
+    elif mode["armed_until"] > now:
+        set_armed(False)
+    else:
+        set_armed(True, now)
+        push["side"] = None
+        show_return()
+
+
+def watch_shifts(code, value, now):
+    """Both Shift keys down together, and nothing else: the switch shortcut."""
+    if mode["hotkey"] != "shifts" or value != 1 or code not in (KEY_LSHIFT, KEY_RSHIFT):
+        return
+    other = KEY_RSHIFT if code == KEY_LSHIFT else KEY_LSHIFT
+    if other in held and not (held - {KEY_LSHIFT, KEY_RSHIFT}):
+        shortcut(now)
+
+
 def watch_ctrl(code, value, now):
     """Ctrl pressed twice quickly, alone (the switch shortcut): says h."""
     if code in (KEY_LCTRL, KEY_RCTRL):
@@ -518,7 +559,8 @@ def watch_ctrl(code, value, now):
             ctrl["clean"] = False
             if now - ctrl["last"] < CTRL_TWICE_S:
                 ctrl["last"] = 0.0
-                out("h")
+                if mode["hotkey"] == "ctrl2":
+                    shortcut(now)
             else:
                 ctrl["last"] = now
         return
@@ -532,6 +574,7 @@ def on_key(d, code, value, now):
         return  # autorepeat: the phone repeats on its own
     if d.kbd and code < 0x100:
         watch_ctrl(code, value, now)
+        watch_shifts(code, value, now)
     if code in (BTN_LEFT, BTN_RIGHT, BTN_MIDDLE) or 0x113 <= code <= 0x117:
         if d.pad and code == BTN_LEFT:
             # a clickpad press with two fingers down is a right click, with three a middle one
@@ -721,6 +764,11 @@ def on_stdin():
         if a[0] == "go":
             if len(a) > 1 and a[1] in SIDES and not grabbed:
                 activate(a[1])
+        elif a[0] == "edges":
+            mode["always"] = len(a) > 1 and a[1] == "always"
+        elif a[0] == "hotkey":
+            if len(a) > 1 and a[1] in ("shifts", "ctrl2"):
+                mode["hotkey"] = a[1]
         elif a[0] == "barriers":
             sides.clear()
             sides.update(s for s in (a[1].split(",") if len(a) > 1 else []) if s in SIDES)
@@ -752,7 +800,7 @@ def main():
     known = set(glob.glob("/dev/input/event*"))
     checked = time.monotonic()
     while True:
-        r, _, _ = select.select([0] + list(devs), [], [], 0.5)
+        r, _, _ = select.select([0] + list(devs), [], [], 0.1 if locate["tap_at"] else 0.5)
         now = time.monotonic()
         for fd in r:
             if fd == 0:
@@ -760,6 +808,11 @@ def main():
             elif fd in devs:
                 read_dev(devs[fd], now)
         flush_motion()
+        if locate["tap_at"] and now >= locate["tap_at"]:
+            locate["tap_at"] = 0.0
+            tap_ctrl()
+        if 0 < mode["armed_until"] <= now:
+            set_armed(False)
         if grabbed:
             continue
         if locate["until"] and now > locate["until"]:

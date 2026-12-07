@@ -36,7 +36,7 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
     <>
       <h2>{t('Keyboard and mouse')}</h2>
       <p className="muted">
-        {t("Press Ctrl twice quickly to use the next phone with this PC's mouse, touchpad and keyboard; after the last phone it comes back to this PC. Pushing the pointer back past the phone's edge, Scroll Lock or Ctrl+Alt+Esc also come home.")}
+        {t("Press the shortcut, then push the pointer past the edge where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; the edges stay off until the next shortcut.")}
       </p>
       <div className="kvm-switch">
         <strong>{t('Share my mouse and keyboard with phones')}</strong>
@@ -58,7 +58,7 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
       )}
       {k.on && !view.error && (
         <p className="muted">
-          {driving ? t('Now using {name}.', { name: driving }) : view.running ? (k.edges ? t('Ready: press Ctrl twice, or push the pointer past the edge you picked.') : t('Ready: press Ctrl twice to switch.')) : t('Starting…')}
+          {driving ? t('Now using {name}.', { name: driving }) : view.running ? (view.armed ? t('Now push the pointer toward a phone.') : k.edges ? t('Ready: push the pointer toward a phone.') : t('Ready: press the shortcut, then push the pointer toward a phone.')) : t('Starting…')}
           {driving && (
             <>
               {' '}
@@ -112,9 +112,16 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
             {t('Pointer speed on the phone')} ({k.speed.toFixed(2)}×)
             <input type="range" min={0.25} max={8} step={0.25} value={k.speed} onChange={(e) => void save({ speed: Number(e.target.value) })} />
           </label>
+          <label className="kvm-field">
+            {t('Shortcut')}
+            <select value={k.hotkey ?? 'shifts'} onChange={(e) => void save({ hotkey: e.target.value as 'shifts' | 'ctrl2' })}>
+              <option value="shifts">{t('Both Shift keys together')}</option>
+              <option value="ctrl2">{t('Ctrl twice quickly')}</option>
+            </select>
+          </label>
           <label className="kvm-use">
             <input type="checkbox" checked={k.edges === true} onChange={(e) => void save({ edges: e.target.checked })} />
-            {t('Also switch by pushing the pointer past this screen\'s edge')}
+            {t('Switch by pushing past the edge without the shortcut')}
           </label>
           <p className="muted">{t('Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.')}</p>
           <label className="kvm-field">

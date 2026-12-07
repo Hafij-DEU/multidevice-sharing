@@ -894,10 +894,13 @@
   "Setting up failed.": "La configuración falló.",
   "Set up once is done: MeshDrop and apps you run can read the keyboard.": "Configuración hecha: MeshDrop y las apps que ejecutes pueden leer el teclado.",
   "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop aún no puede leer el ratón y el teclado de este PC. Pulsa Configurar una vez (pide tu contraseña una sola vez; las apps que ejecutes también podrán leer el teclado).",
-  "Press Ctrl twice quickly to use the next phone with this PC's mouse, touchpad and keyboard; after the last phone it comes back to this PC. Pushing the pointer back past the phone's edge, Scroll Lock or Ctrl+Alt+Esc also come home.": "Pulsa Ctrl dos veces rápido para usar el siguiente teléfono con el ratón, el panel táctil y el teclado de este PC; tras el último teléfono vuelve a este PC. Empujar el puntero de vuelta más allá del borde del teléfono, Bloq Despl o Ctrl+Alt+Esc también vuelven.",
-  "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "Listo: pulsa Ctrl dos veces o empuja el puntero más allá del borde elegido.",
-  "Ready: press Ctrl twice to switch.": "Listo: pulsa Ctrl dos veces para cambiar.",
-  "Also switch by pushing the pointer past this screen's edge": "Cambiar también al empujar el puntero más allá del borde de esta pantalla",
   "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "Desactivado por defecto: Ubuntu no indica a las apps dónde está el puntero, así que MeshDrop lo estima, y una estimación que se desvía puede cambiar mientras solo haces clic.",
-  "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "No hay cable USB ni depuración inalámbrica con este teléfono. Conéctalo, activa la Depuración inalámbrica o activa \"MeshDrop: PC mouse and keyboard\" en sus ajustes de Accesibilidad."
+  "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "No hay cable USB ni depuración inalámbrica con este teléfono. Conéctalo, activa la Depuración inalámbrica o activa \"MeshDrop: PC mouse and keyboard\" en sus ajustes de Accesibilidad.",
+  "Press the shortcut, then push the pointer past the edge where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; the edges stay off until the next shortcut.": "Pulsa el atajo y luego empuja el puntero más allá del borde donde está un teléfono: el ratón, el panel táctil y el teclado de este PC pasan a ese teléfono. Para volver, empuja el puntero de vuelta más allá del borde del teléfono; los bordes quedan desactivados hasta el siguiente atajo.",
+  "Now push the pointer toward a phone.": "Ahora empuja el puntero hacia un teléfono.",
+  "Ready: push the pointer toward a phone.": "Listo: empuja el puntero hacia un teléfono.",
+  "Ready: press the shortcut, then push the pointer toward a phone.": "Listo: pulsa el atajo y luego empuja el puntero hacia un teléfono.",
+  "Both Shift keys together": "Las dos teclas Mayús a la vez",
+  "Ctrl twice quickly": "Ctrl dos veces rápido",
+  "Switch by pushing past the edge without the shortcut": "Cambiar empujando más allá del borde sin atajo"
 }

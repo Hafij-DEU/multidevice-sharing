@@ -142,7 +142,7 @@ describe('Kvm', () => {
     phone.sock.close();
   });
 
-  it('switches with Ctrl twice: this PC, the phone, this PC; no edges unless asked', async () => {
+  it('arms the edges with the shortcut and comes home on it', async () => {
     const h = fakeHelper();
     const phone = await fakePhone();
     const settings: KvmSettings = { on: true, targets: [{ deviceId: PHONE, side: 'right', mode: 'a11y' }], speed: 1, accel: 'off', rightClick: 'back' };
@@ -150,17 +150,20 @@ describe('Kvm', () => {
     h.say('z 1920 1080 0 0');
     h.say('r');
     await wait(30);
-    expect(h.written.some((l) => l.startsWith('barriers right'))).toBe(false);
-    h.say('h');
-    await wait(20);
-    expect(h.written).toContain('go right');
-    h.say('a 2 900.0 540.0');
+    expect(h.written).toEqual(expect.arrayContaining(['barriers right', 'edges armed', 'hotkey shifts']));
+    h.say('w 1');
+    await wait(10);
+    expect(kvm.view().armed).toBe(true);
+    h.say('a 2 1919.0 540.0');
     await wait(50);
     expect(kvm.view().driving).toBe(PHONE);
     h.say('h');
     await wait(20);
     expect(kvm.view().driving).toBeUndefined();
     expect(h.written.at(-1)).toBe('release');
+    h.say('x');
+    await wait(10);
+    expect(kvm.view().armed).toBeUndefined();
     kvm.dispose();
     phone.sock.close();
   });
