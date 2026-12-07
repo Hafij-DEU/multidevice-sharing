@@ -177,4 +177,25 @@ public interface Platform {
             // gone already
         }
     }
+
+    // ---- KVM: this phone driven by a PC's mouse and keyboard ----
+
+    /** This screen as the PC should see it: "w", "h" (pixels as turned now) and "rot"; empty when unknown. */
+    default java.util.Map<String, Object> kvmScreen() {
+        return java.util.Collections.emptyMap();
+    }
+
+    /** True when this phone can apply clicks and keys itself (its Accessibility service is on). */
+    default boolean kvmCanInject() {
+        return false;
+    }
+
+    /** A PC started (true) or stopped (false) driving this phone; {@code mode} is "a11y" or "adb". */
+    default void kvmSession(String pcName, String mode, boolean on) {}
+
+    /** Where the PC's pointer is on this screen (pixels), and whether to draw it. */
+    default void kvmPointer(float x, float y, boolean show) {}
+
+    /** A click, wheel or key from the PC (lane.ts KvmEvent), applied with the Accessibility service. */
+    default void kvmEvent(java.util.Map<String, Object> e) {}
 }

@@ -1347,6 +1347,33 @@ public final class AppController {
                 body.put("error", "play-failed");
                 body.put("message", x.getMessage() == null ? x.toString() : x.getMessage());
             }
+        } else if ("kvm-start".equals(kind)) {
+            if (!settings.get().remoteFrom.contains(peer)) {
+                status = 403;
+                body.put("error", "remote-off");
+            } else {
+                try {
+                    body.putAll(kvmStart(peer, msg));
+                } catch (IOException | RuntimeException x) {
+                    status = 400;
+                    body.put("error", "kvm-failed");
+                }
+            }
+        } else if ("kvm-stop".equals(kind)) {
+            kvmStop(peer);
+            body.put("ok", true);
+        } else if ("kvm".equals(kind)) {
+            // the fallback path when UDP does not get through: the pointer and events in one message
+            if (!peer.equals(kvmPeer)) {
+                status = 409;
+                body.put("error", "no-session");
+            } else {
+                if (msg.get("x") instanceof Number && msg.get("y") instanceof Number)
+                    platform.kvmPointer(((Number) msg.get("x")).floatValue(), ((Number) msg.get("y")).floatValue(), true);
+                if (msg.get("events") instanceof List) for (Object ev : (List<?>) msg.get("events")) if (ev instanceof Map) platform.kvmEvent(obj(ev));
+                body.put("ok", true);
+                body.putAll(kvmInfo());
+            }
         } else if ("input".equals(kind) || "action".equals(kind) || "apps".equals(kind)) {
             status = 403;
             body.put("error", "remote-off"); // a phone is the remote, not the controlled device
@@ -1355,6 +1382,72 @@ public final class AppController {
             body.put("error", "unknown-kind");
         }
         return new io.github.hafijbge.meshdrop.engine.recv.MeshServer.Reply(status, Json.stringify(body).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    // ---- KVM: a PC's mouse and keyboard on this phone ----
+
+    private io.github.hafijbge.meshdrop.engine.kvm.KvmLane kvmLane;
+    private volatile String kvmPeer;
+    private String kvmMode = "a11y";
+
+    private Map<String, Object> kvmInfo() {
+        Map<String, Object> m = new LinkedHashMap<>(platform.kvmScreen());
+        m.put("inject", platform.kvmCanInject());
+        return m;
+    }
+
+    private synchronized Map<String, Object> kvmStart(String peer, Map<String, Object> msg) throws IOException {
+        byte[] key = io.github.hafijbge.meshdrop.engine.util.B64.stdDecode(String.valueOf(msg.get("key")));
+        String mode = "adb".equals(msg.get("mode")) ? "adb" : "a11y";
+        kvmStopNow();
+        kvmPeer = peer;
+        kvmMode = mode;
+        final String me = peer;
+        io.github.hafijbge.meshdrop.engine.kvm.KvmLane lane = new io.github.hafijbge.meshdrop.engine.kvm.KvmLane(key, new io.github.hafijbge.meshdrop.engine.kvm.KvmLane.Listener() {
+            @Override
+            public void move(float x, float y) {
+                platform.kvmPointer(x, y, true);
+            }
+
+            @Override
+            public void event(Map<String, Object> e) {
+                if ("show".equals(e.get("t"))) platform.kvmPointer(-1, -1, Boolean.TRUE.equals(e.get("on")));
+                else platform.kvmEvent(e);
+            }
+
+            @Override
+            public void ended() {
+                kvmStop(me);
+            }
+        });
+        kvmLane = lane;
+        lane.setInfo(kvmInfo());
+        platform.kvmSession(aliasOf(peer), mode, true);
+        Map<String, Object> r = new LinkedHashMap<>(kvmInfo());
+        r.put("ok", true);
+        r.put("port", lane.port());
+        return r;
+    }
+
+    /** Ends the session the PC {@code peer} drives (nothing when another PC drives this phone). */
+    public synchronized void kvmStop(String peer) {
+        if (peer == null || !peer.equals(kvmPeer)) return;
+        kvmStopNow();
+    }
+
+    private void kvmStopNow() {
+        if (kvmLane != null) kvmLane.close();
+        kvmLane = null;
+        if (kvmPeer != null) {
+            platform.kvmPointer(-1, -1, false);
+            platform.kvmSession(aliasOf(kvmPeer), kvmMode, false);
+        }
+        kvmPeer = null;
+    }
+
+    /** The screen turned or the Accessibility service changed: tell the driving PC. */
+    public synchronized void kvmScreenChanged() {
+        if (kvmLane != null) kvmLane.setInfo(kvmInfo());
     }
 
     // ---- M14: hotspots ----------------------------------------------------------------------

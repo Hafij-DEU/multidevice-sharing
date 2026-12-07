@@ -40,3 +40,8 @@
 # AppController.call() dispatch are plain switch/instanceof code, no reflection.
 
 # zxing core (QR decoding) is pure Java with no reflection: R8 may shrink it freely.
+
+# KVM: the PC starts KvmInjector over adb by class name (app_process), and it uses KvmKeys.
+-keep class io.github.hafijbge.meshdrop.KvmInjector { public static void main(java.lang.String[]); }
+-keep class io.github.hafijbge.meshdrop.engine.kvm.KvmKeys { *; }
+-keep public class io.github.hafijbge.meshdrop.KvmService

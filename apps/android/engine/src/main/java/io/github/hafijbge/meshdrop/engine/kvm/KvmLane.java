@@ -27,6 +27,8 @@ public final class KvmLane implements AutoCloseable {
     public static final int T_ACK = 0x81, T_INFO = 0x82, T_PONG = 0x83;
     public static final int DIR_DRIVE = 1, DIR_BACK = 2;
     private static final int HEADER = 12, TAG = 16;
+    /** The PC pings every second: nothing for this long ends the session (PC gone, Wi-Fi changed). */
+    private static final int IDLE_MS = 6000;
 
     public interface Listener {
         void move(float x, float y);
@@ -64,6 +66,7 @@ public final class KvmLane implements AutoCloseable {
         this.key = key.clone();
         this.listener = listener;
         this.sock = new DatagramSocket(0);
+        this.sock.setSoTimeout(IDLE_MS);
         this.thread = new Thread(this::loop, "kvm-lane");
         this.thread.setDaemon(true);
         this.thread.setPriority(Thread.MAX_PRIORITY);
@@ -93,6 +96,11 @@ public final class KvmLane implements AutoCloseable {
                 lastIn = p.seq;
                 peer = dp.getSocketAddress();
                 handle(p);
+            } catch (java.net.SocketTimeoutException x) {
+                if (closed) break;
+                close();
+                listener.ended();
+                break;
             } catch (IOException | RuntimeException x) {
                 if (closed) break;
             }

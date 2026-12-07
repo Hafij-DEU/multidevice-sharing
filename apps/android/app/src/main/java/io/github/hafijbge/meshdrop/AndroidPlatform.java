@@ -730,4 +730,66 @@ public class AndroidPlatform implements Platform {
             // gone already, or no longer ours
         }
     }
+
+    // ---- KVM: a PC's mouse and keyboard on this phone ----
+
+    private android.hardware.display.DisplayManager.DisplayListener kvmDisplay;
+
+    @Override
+    public Map<String, Object> kvmScreen() {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        android.view.Display d = ((android.hardware.display.DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE)).getDisplay(android.view.Display.DEFAULT_DISPLAY);
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Rect r = ((android.view.WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE)).getMaximumWindowMetrics().getBounds();
+            m.put("w", r.width());
+            m.put("h", r.height());
+        } else if (d != null) {
+            android.graphics.Point p = new android.graphics.Point();
+            d.getRealSize(p);
+            m.put("w", p.x);
+            m.put("h", p.y);
+        }
+        m.put("rot", d == null ? 0 : d.getRotation() * 90);
+        m.put("density", ctx.getResources().getDisplayMetrics().density);
+        return m;
+    }
+
+    @Override
+    public boolean kvmCanInject() {
+        return KvmService.running != null;
+    }
+
+    @Override
+    public void kvmSession(String pcName, String mode, boolean on) {
+        android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
+        if (on && kvmDisplay == null) {
+            kvmDisplay = new android.hardware.display.DisplayManager.DisplayListener() {
+                @Override public void onDisplayAdded(int id) {}
+                @Override public void onDisplayRemoved(int id) {}
+                @Override public void onDisplayChanged(int id) {
+                    AppController c = controller;
+                    if (c != null) c.kvmScreenChanged();
+                }
+            };
+            dm.registerDisplayListener(kvmDisplay, new android.os.Handler(android.os.Looper.getMainLooper()));
+        } else if (!on && kvmDisplay != null) {
+            dm.unregisterDisplayListener(kvmDisplay);
+            kvmDisplay = null;
+        }
+        if (on && "a11y".equals(mode) && KvmService.running == null)
+            notify(Tr.t("Turn on PC mouse and keyboard"), Tr.t("{name} wants to use this phone. In Settings › Accessibility, turn on \"MeshDrop: PC mouse and keyboard\".", "name", pcName == null ? Tr.t("A PC") : pcName), null);
+    }
+
+    @Override
+    public void kvmPointer(float x, float y, boolean show) {
+        KvmPointer.get(ctx).set(x, y, show);
+    }
+
+    @Override
+    public void kvmEvent(Map<String, Object> e) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            KvmService s = KvmService.running;
+            if (s != null) s.apply(e);
+        });
+    }
 }
