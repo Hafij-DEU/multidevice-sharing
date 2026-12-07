@@ -874,5 +874,10 @@
   "Wireless debugging settings": "Kablosuz hata ayıklama ayarları",
   "Turn on PC mouse and keyboard": "Bilgisayar faresini ve klavyesini açın",
   "{name} wants to use this phone. In Settings › Accessibility, turn on \"MeshDrop: PC mouse and keyboard\".": "{name} bu telefonu kullanmak istiyor. Ayarlar › Erişilebilirlik bölümünde \"MeshDrop: PC mouse and keyboard\" seçeneğini açın.",
-  "A PC": "Bir bilgisayar"
+  "A PC": "Bir bilgisayar",
+  "Pointer acceleration": "İmleç hızlandırma",
+  "Low": "Düşük",
+  "Medium": "Orta",
+  "High": "Yüksek",
+  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "Hızlı hareketler daha uzağa gider, yavaş olanlar hassas kalır. Değişiklikler telefonu kullanırken bile hemen uygulanır."
 }

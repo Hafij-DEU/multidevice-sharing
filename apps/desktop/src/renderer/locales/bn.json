@@ -874,5 +874,10 @@
   "Wireless debugging settings": "ওয়্যারলেস ডিবাগিং সেটিংস",
   "Turn on PC mouse and keyboard": "পিসির মাউস ও কীবোর্ড চালু করুন",
   "{name} wants to use this phone. In Settings › Accessibility, turn on \"MeshDrop: PC mouse and keyboard\".": "{name} এই ফোনটি ব্যবহার করতে চায়। সেটিংস › অ্যাক্সেসিবিলিটিতে \"MeshDrop: PC mouse and keyboard\" চালু করুন।",
-  "A PC": "একটি পিসি"
+  "A PC": "একটি পিসি",
+  "Pointer acceleration": "পয়েন্টার অ্যাক্সেলারেশন",
+  "Low": "কম",
+  "Medium": "মাঝারি",
+  "High": "বেশি",
+  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "দ্রুত নড়াচড়ায় পয়েন্টার বেশি দূর যায়, ধীরে নড়ালে নিখুঁত থাকে। পরিবর্তন সঙ্গে সঙ্গে কাজ করে, ফোন ব্যবহারের সময়ও।"
 }

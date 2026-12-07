@@ -874,5 +874,10 @@
   "Wireless debugging settings": "وائرلیس ڈیبگنگ سیٹنگز",
   "Turn on PC mouse and keyboard": "پی سی ماؤس اور کی بورڈ آن کریں",
   "{name} wants to use this phone. In Settings › Accessibility, turn on \"MeshDrop: PC mouse and keyboard\".": "{name} یہ فون چلانا چاہتا ہے۔ سیٹنگز › ایکسیسبلٹی میں \"MeshDrop: PC mouse and keyboard\" آن کریں۔",
-  "A PC": "ایک پی سی"
+  "A PC": "ایک پی سی",
+  "Pointer acceleration": "پوائنٹر ایکسیلیریشن",
+  "Low": "کم",
+  "Medium": "درمیانہ",
+  "High": "زیادہ",
+  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "تیز حرکت زیادہ دور جاتی ہے، دھیمی حرکت درست رہتی ہے۔ تبدیلیاں فوراً لاگو ہوتی ہیں، فون چلاتے وقت بھی۔"
 }

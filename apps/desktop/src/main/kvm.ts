@@ -14,7 +14,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import { LaneDrive, type KvmEvent, type LaneInfo } from '@meshdrop/core/src/kvm/lane.ts';
 import { t } from './i18n.ts';
-import type { KvmSettings, KvmSide, KvmTarget, KvmView } from '../shared/api.ts';
+import type { KvmAccel, KvmSettings, KvmSide, KvmTarget, KvmView } from '../shared/api.ts';
 
 const run = promisify(execFile);
 
@@ -58,6 +58,20 @@ export function entryPoint(side: KvmSide, desk: Rect, x: number, y: number, w: n
  * Moves the phone pointer; returns the new position, or the PC point to go home at when the pointer
  * went past the phone's edge that faces the PC.
  */
+/** Acceleration levels: gain per unit of pointer speed, and the most it may multiply a move. */
+const ACCEL: Record<KvmAccel, [number, number]> = { off: [0, 1], low: [2, 2.5], medium: [4, 4], high: [7, 7] };
+
+/**
+ * GNOME hands input capture the raw (unaccelerated) motion, so slow touchpad strokes crawl on a
+ * phone. This puts back a desktop-like curve: slow moves stay precise, quick ones go further.
+ * dx, dy are the raw deltas since the last motion, dtMs the time between them.
+ */
+export function accelGain(level: KvmAccel | undefined, dx: number, dy: number, dtMs: number): number {
+  const [gain, cap] = ACCEL[level ?? 'medium'] ?? ACCEL.medium;
+  const v = Math.hypot(dx, dy) / Math.min(50, Math.max(4, dtMs)); // raw units per ms
+  return Math.min(cap, 1 + gain * Math.max(0, v - 0.05));
+}
+
 export function step(side: KvmSide, desk: Rect, x: number, y: number, dx: number, dy: number, w: number, h: number): { x: number; y: number } | { home: [number, number] } {
   const nx = x + dx;
   const ny = y + dy;
@@ -243,6 +257,7 @@ export class Kvm {
   #driving: Session | null = null;
   #starting = false;
   #x = 0;
+  #lastMotion = 0;
   #y = 0;
   #mods = 0;
   #caps = false;
@@ -549,7 +564,11 @@ export class Kvm {
   #onMotion(dx: number, dy: number): void {
     const s = this.#driving;
     if (!s) return;
-    const k = this.#d.settings().speed * s.density;
+    const now = performance.now();
+    const dt = this.#lastMotion ? now - this.#lastMotion : 16;
+    this.#lastMotion = now;
+    const set = this.#d.settings();
+    const k = set.speed * s.density * accelGain(set.accel, dx, dy, dt);
     const r = step(s.target.side, this.#desk, this.#x, this.#y, dx * k, dy * k, s.w, s.h);
     if ('home' in r) {
       this.#goHome(r.home);

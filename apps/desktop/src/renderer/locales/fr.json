@@ -874,5 +874,10 @@
   "Wireless debugging settings": "Paramètres du débogage sans fil",
   "Turn on PC mouse and keyboard": "Activez la souris et le clavier du PC",
   "{name} wants to use this phone. In Settings › Accessibility, turn on \"MeshDrop: PC mouse and keyboard\".": "{name} veut utiliser ce téléphone. Dans Paramètres › Accessibilité, activez « MeshDrop: PC mouse and keyboard ».",
-  "A PC": "Un PC"
+  "A PC": "Un PC",
+  "Pointer acceleration": "Accélération du pointeur",
+  "Low": "Faible",
+  "Medium": "Moyenne",
+  "High": "Élevée",
+  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "Les mouvements rapides vont plus loin, les lents restent précis. Les changements s'appliquent tout de suite, même pendant que vous utilisez le téléphone."
 }

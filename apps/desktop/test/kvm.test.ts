@@ -6,7 +6,7 @@ import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { DIR_BACK, DIR_DRIVE, T_ACK, T_EVENTS, T_MOVE, open, seal } from '@meshdrop/core/src/kvm/lane.ts';
-import { Adb, Kvm, entryPoint, parseDevices, parseMdns, step } from '../src/main/kvm.ts';
+import { Adb, Kvm, accelGain, entryPoint, parseDevices, parseMdns, step } from '../src/main/kvm.ts';
 import type { KvmSettings } from '../src/shared/api.ts';
 
 const DESK = { left: 0, top: 0, right: 1920, bottom: 1080 };
@@ -105,7 +105,7 @@ describe('Kvm', () => {
   it('crosses to the phone, drives it over the lane, and comes home past the edge', async () => {
     const h = fakeHelper();
     const phone = await fakePhone();
-    const settings: KvmSettings = { on: true, targets: [{ deviceId: PHONE, side: 'right', mode: 'a11y' }], speed: 1, rightClick: 'back' };
+    const settings: KvmSettings = { on: true, targets: [{ deviceId: PHONE, side: 'right', mode: 'a11y' }], speed: 1, accel: 'off', rightClick: 'back' };
     const kvm = new Kvm({
       settings: () => settings,
       appSend: phone.appSend,
@@ -171,5 +171,18 @@ describe('Kvm', () => {
     expect(kvm.view().error).toMatch(/Allow this PC on the phone/);
     expect(h.written).toContain('release 0 300');
     kvm.dispose();
+  });
+});
+
+describe('pointer acceleration', () => {
+  it('keeps slow moves precise, speeds up quick ones, respects the level and its cap', () => {
+    expect(accelGain('medium', 0.2, 0, 16)).toBe(1); // slow: no boost
+    const quick = accelGain('medium', 12, 0, 16);
+    expect(quick).toBeGreaterThan(2);
+    expect(quick).toBeLessThanOrEqual(4);
+    expect(accelGain('off', 40, 0, 8)).toBe(1);
+    expect(accelGain('high', 40, 0, 8)).toBe(7);
+    expect(accelGain('low', 12, 0, 16)).toBeLessThan(quick);
+    expect(accelGain(undefined, 12, 0, 16)).toBe(quick); // old settings: medium
   });
 });

@@ -874,5 +874,10 @@
   "Wireless debugging settings": "Impostazioni debug wireless",
   "Turn on PC mouse and keyboard": "Attiva mouse e tastiera del PC",
   "{name} wants to use this phone. In Settings › Accessibility, turn on \"MeshDrop: PC mouse and keyboard\".": "{name} vuole usare questo telefono. In Impostazioni › Accessibilità attiva \"MeshDrop: PC mouse and keyboard\".",
-  "A PC": "Un PC"
+  "A PC": "Un PC",
+  "Pointer acceleration": "Accelerazione del puntatore",
+  "Low": "Bassa",
+  "Medium": "Media",
+  "High": "Alta",
+  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "I movimenti rapidi vanno più lontano, quelli lenti restano precisi. Le modifiche valgono subito, anche mentre usi il telefono."
 }

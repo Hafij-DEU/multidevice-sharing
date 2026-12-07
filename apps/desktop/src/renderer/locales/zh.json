@@ -874,5 +874,10 @@
   "Wireless debugging settings": "无线调试设置",
   "Turn on PC mouse and keyboard": "打开电脑鼠标和键盘",
   "{name} wants to use this phone. In Settings › Accessibility, turn on \"MeshDrop: PC mouse and keyboard\".": "{name} 想使用这部手机。请在 设置 › 无障碍 中打开“MeshDrop: PC mouse and keyboard”。",
-  "A PC": "一台电脑"
+  "A PC": "一台电脑",
+  "Pointer acceleration": "指针加速",
+  "Low": "低",
+  "Medium": "中",
+  "High": "高",
+  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "快速移动走得更远，慢速移动保持精准。更改立即生效，使用手机时也一样。"
 }

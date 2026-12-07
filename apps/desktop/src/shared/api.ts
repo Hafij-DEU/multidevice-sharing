@@ -533,11 +533,15 @@ export interface KvmTarget {
   serial?: string;
 }
 
+export type KvmAccel = 'off' | 'low' | 'medium' | 'high';
+
 export interface KvmSettings {
   on: boolean;
   targets: KvmTarget[];
-  /** Pointer speed on the phone (0.25..4; 1 = one PC pixel is one dp on the phone). */
+  /** Pointer speed on the phone (0.25..8; 1 = one PC pixel is one dp on the phone). */
   speed: number;
+  /** How much faster quick moves go on the phone, like the desktop's pointer acceleration (missing = 'medium'). */
+  accel?: KvmAccel;
   /** Wireless debugging: right click is Back ("back") or a real right click ("click"). */
   rightClick: 'back' | 'click';
 }

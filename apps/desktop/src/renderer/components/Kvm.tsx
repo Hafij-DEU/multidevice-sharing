@@ -1,7 +1,7 @@
 // Shared keyboard and mouse: on the PC, which phone sits past which screen edge and how it is driven;
 // on the phone, which PCs may drive it and what Android needs for that.
 import { useState } from 'react';
-import type { AppState, DeviceView, KvmSettings, KvmSide, KvmTarget } from '../../shared/api.ts';
+import type { AppState, DeviceView, KvmAccel, KvmSettings, KvmSide, KvmTarget } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { Peer } from './Peer.tsx';
 import { t } from '../i18n.ts';
@@ -76,8 +76,18 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
           </ul>
           <label className="kvm-field">
             {t('Pointer speed on the phone')} ({k.speed.toFixed(2)}×)
-            <input type="range" min={0.25} max={4} step={0.25} value={k.speed} onChange={(e) => void save({ speed: Number(e.target.value) })} />
+            <input type="range" min={0.25} max={8} step={0.25} value={k.speed} onChange={(e) => void save({ speed: Number(e.target.value) })} />
           </label>
+          <label className="kvm-field">
+            {t('Pointer acceleration')}
+            <select value={k.accel ?? 'medium'} onChange={(e) => void save({ accel: e.target.value as KvmAccel })}>
+              <option value="off">{t('Off')}</option>
+              <option value="low">{t('Low')}</option>
+              <option value="medium">{t('Medium')}</option>
+              <option value="high">{t('High')}</option>
+            </select>
+          </label>
+          <p className="muted">{t('Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.')}</p>
           <p className="muted">
             {t('Normal works on every phone: turn on "MeshDrop: PC mouse and keyboard" in its Accessibility settings. Clicks become taps, the wheel scrolls, and typing goes into the field you tap.')}{' '}
             {t('Wireless debugging is a real mouse and keyboard (hover, right click, live drags, every key), but the phone needs Developer options and pairing once; after a phone restart, turn wireless debugging on again.')}
