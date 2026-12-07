@@ -191,6 +191,11 @@ public interface Platform {
     }
 
     /** True when MeshDrop may draw over other apps (the pointer arrow without the Accessibility service). */
+    /** The Accessibility switch is on in Settings, but Android is not running the service (HyperOS/MIUI after an update). */
+    default boolean kvmA11yStopped() {
+        return false;
+    }
+
     default boolean kvmOverlay() {
         return false;
     }

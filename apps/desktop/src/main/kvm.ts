@@ -495,6 +495,8 @@ export class Kvm {
       fbBusy: false,
       fbMoved: false,
     };
+    if (target.mode === 'a11y' && !s.inject && b.a11yStopped === true)
+      throw new Error(t('Android on the phone stopped "MeshDrop: PC mouse and keyboard" although it is switched on. On the phone, turn it off and on again in Accessibility; on Xiaomi, also allow Autostart for MeshDrop.'));
     if (target.mode === 'a11y' && !s.inject) throw new Error(t('Turn on "MeshDrop: PC mouse and keyboard" in the phone\'s Accessibility settings, or use Wireless debugging.'));
     if (target.mode === 'adb') {
       const host = await this.#d.lanHost(target.deviceId).catch(() => null);

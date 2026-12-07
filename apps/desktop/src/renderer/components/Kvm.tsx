@@ -174,11 +174,16 @@ export function KvmPhone({ state, run, pcs }: { state: AppState; run: Run; pcs: 
           </li>
         ))}
       </ul>
+      {some && p.a11yStopped && (
+        <p className="error-text">
+          {t('Android stopped "MeshDrop: PC mouse and keyboard" although it is switched on. Turn it off and on again in Accessibility. On Xiaomi, also allow Autostart for MeshDrop.')}
+        </p>
+      )}
       {some && (
         <div className="row wrap">
           {!p.a11y && (
             <button className="primary" onClick={() => void run(() => window.meshdrop.keepAliveAction!('kvm-accessibility'))}>
-              {t('Turn on in Accessibility')}
+              {p.a11yStopped ? t('Open Accessibility') : t('Turn on in Accessibility')}
             </button>
           )}
           {p.a11y && <span className="muted">{t('Accessibility: on.')}</span>}

@@ -774,6 +774,13 @@ public class AndroidPlatform implements Platform {
     }
 
     @Override
+    public boolean kvmA11yStopped() {
+        if (KvmService.running != null) return false;
+        String on = android.provider.Settings.Secure.getString(ctx.getContentResolver(), android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        return on != null && on.contains(ctx.getPackageName() + "/" + KvmService.class.getName());
+    }
+
+    @Override
     public void kvmSession(String pcName, String mode, boolean on) {
         android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
         if (on && kvmDisplay == null) {
@@ -790,8 +797,13 @@ public class AndroidPlatform implements Platform {
             dm.unregisterDisplayListener(kvmDisplay);
             kvmDisplay = null;
         }
-        if (on && "a11y".equals(mode) && KvmService.running == null)
-            notify(Tr.t("Turn on PC mouse and keyboard"), Tr.t("{name} wants to use this phone. In Settings › Accessibility, turn on \"MeshDrop: PC mouse and keyboard\".", "name", pcName == null ? Tr.t("A PC") : pcName), null);
+        if (on && "a11y".equals(mode) && KvmService.running == null) {
+            String who = pcName == null ? Tr.t("A PC") : pcName;
+            if (kvmA11yStopped())
+                notify(Tr.t("Turn PC mouse and keyboard off and on"), Tr.t("{name} wants to use this phone. Android stopped \"MeshDrop: PC mouse and keyboard\": in Settings › Accessibility, turn it off and on again. On Xiaomi, also allow Autostart for MeshDrop.", "name", who), null);
+            else
+                notify(Tr.t("Turn on PC mouse and keyboard"), Tr.t("{name} wants to use this phone. In Settings › Accessibility, turn on \"MeshDrop: PC mouse and keyboard\".", "name", who), null);
+        }
     }
 
     @Override

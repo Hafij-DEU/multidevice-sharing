@@ -884,5 +884,10 @@
   "Off: your mouse and keyboard stay on this PC.": "बंद: आपका माउस और कीबोर्ड इसी पीसी पर रहेंगे।",
   "Which phones": "कौन से फ़ोन",
   "Tick each phone to use, and pick where it sits next to this screen.": "जिन फ़ोन को इस्तेमाल करना है उन पर टिक करें, और चुनें कि वह इस स्क्रीन के किस ओर है।",
-  "Not used": "इस्तेमाल नहीं"
+  "Not used": "इस्तेमाल नहीं",
+  "Open Accessibility": "एक्सेसिबिलिटी खोलें",
+  "Turn PC mouse and keyboard off and on": "पीसी माउस और कीबोर्ड बंद करके फिर चालू करें",
+  "Android stopped \"MeshDrop: PC mouse and keyboard\" although it is switched on. Turn it off and on again in Accessibility. On Xiaomi, also allow Autostart for MeshDrop.": "चालू होने के बावजूद Android ने \"MeshDrop: PC mouse and keyboard\" रोक दिया है। एक्सेसिबिलिटी में इसे बंद करके फिर चालू करें। Xiaomi पर MeshDrop के लिए ऑटोस्टार्ट की अनुमति भी दें।",
+  "Android on the phone stopped \"MeshDrop: PC mouse and keyboard\" although it is switched on. On the phone, turn it off and on again in Accessibility; on Xiaomi, also allow Autostart for MeshDrop.": "चालू होने के बावजूद फ़ोन के Android ने \"MeshDrop: PC mouse and keyboard\" रोक दिया है। फ़ोन पर एक्सेसिबिलिटी में इसे बंद करके फिर चालू करें; Xiaomi पर MeshDrop के लिए ऑटोस्टार्ट की अनुमति भी दें।",
+  "{name} wants to use this phone. Android stopped \"MeshDrop: PC mouse and keyboard\": in Settings › Accessibility, turn it off and on again. On Xiaomi, also allow Autostart for MeshDrop.": "{name} यह फ़ोन चलाना चाहता है। Android ने \"MeshDrop: PC mouse and keyboard\" रोक दिया है: सेटिंग › एक्सेसिबिलिटी में इसे बंद करके फिर चालू करें। Xiaomi पर MeshDrop के लिए ऑटोस्टार्ट की अनुमति भी दें।"
 }

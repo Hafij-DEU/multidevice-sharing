@@ -385,6 +385,7 @@ public final class AppController {
         Map<String, Object> kvmPhone = new LinkedHashMap<>();
         kvmPhone.put("a11y", platform.kvmCanInject());
         kvmPhone.put("overlay", platform.kvmOverlay());
+        kvmPhone.put("a11yStopped", platform.kvmA11yStopped());
         if (kvmPeer != null) kvmPhone.put("drivenBy", kvmPeer);
         m.put("kvmPhone", kvmPhone);
         m.put("deviceStatus", new LinkedHashMap<>(deviceStatus));
@@ -1398,6 +1399,7 @@ public final class AppController {
     private Map<String, Object> kvmInfo() {
         Map<String, Object> m = new LinkedHashMap<>(platform.kvmScreen());
         m.put("inject", platform.kvmCanInject());
+        m.put("a11yStopped", platform.kvmA11yStopped());
         return m;
     }
 

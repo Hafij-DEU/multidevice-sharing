@@ -884,5 +884,10 @@
   "Off: your mouse and keyboard stay on this PC.": "已关闭：鼠标和键盘只用于这台电脑。",
   "Which phones": "哪些手机",
   "Tick each phone to use, and pick where it sits next to this screen.": "勾选要使用的手机，并选择它在此屏幕的哪一侧。",
-  "Not used": "未使用"
+  "Not used": "未使用",
+  "Open Accessibility": "打开无障碍",
+  "Turn PC mouse and keyboard off and on": "关闭再打开电脑鼠标和键盘",
+  "Android stopped \"MeshDrop: PC mouse and keyboard\" although it is switched on. Turn it off and on again in Accessibility. On Xiaomi, also allow Autostart for MeshDrop.": "虽然已打开，Android 仍停止了\"MeshDrop: PC mouse and keyboard\"。请在无障碍中关闭再打开它。在小米设备上，还需允许 MeshDrop 自启动。",
+  "Android on the phone stopped \"MeshDrop: PC mouse and keyboard\" although it is switched on. On the phone, turn it off and on again in Accessibility; on Xiaomi, also allow Autostart for MeshDrop.": "虽然已打开，手机上的 Android 仍停止了\"MeshDrop: PC mouse and keyboard\"。请在手机的无障碍中关闭再打开它；在小米设备上，还需允许 MeshDrop 自启动。",
+  "{name} wants to use this phone. Android stopped \"MeshDrop: PC mouse and keyboard\": in Settings › Accessibility, turn it off and on again. On Xiaomi, also allow Autostart for MeshDrop.": "{name} 想使用这部手机。Android 停止了\"MeshDrop: PC mouse and keyboard\"：请在 设置 › 无障碍 中关闭再打开它。在小米设备上，还需允许 MeshDrop 自启动。"
 }
