@@ -103,6 +103,17 @@ public interface Platform {
     default void mediaStopped(String kind) {}
 
     /**
+     * Runs `start` once MeshDrop may turn on `kind` (camera, mic or sound): the camera, microphone or sound capture: Android allows that only
+     * while the app is on screen, so the phone shows MeshDrop for a moment when it is allowed to (else it
+     * posts `title` as a notification, and `start` runs when it is tapped).
+     */
+    default void inFront(String kind, String title, Runnable start) {
+        Thread t = new Thread(start, "in-front");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /**
      * Plays raw s16le 48 kHz stereo from `in` until it ends or `stop` says so; `bluetooth`: it comes in
      * bursts, so queue more ({@link LiveTrim}); `pcAddress`: then the PC's Bluetooth address (or null),
      * which keeps an A2DP link to the PC streaming meanwhile so the radio favours the link.

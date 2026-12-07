@@ -389,6 +389,13 @@ export interface DesktopApi {
   /** M10b: 'audio' plays a PC's sound here (Android); 'camera' / 'mic' send this phone's to a PC; 'sound' sends this device's sound to another device. */
   streamStart?(deviceId: string, kind: 'audio' | 'camera' | 'mic' | 'sound', camera?: 'front' | 'back'): Promise<void>;
   /**
+   * Desktop: turns a phone's camera, microphone or sound for this PC on or off from here (no tap on the
+   * phone when it may come to the front; else it shows a notification to tap). Once on it shows in
+   * state.streams with kind `kind` and peer `deviceId`. Rejects with a message to show when the phone does
+   * not allow this PC on its Remote page, or its MeshDrop is too old to be asked.
+   */
+  streamAsk?(deviceId: string, kind: 'camera' | 'mic' | 'sound', on: boolean, camera?: 'front' | 'back'): Promise<void>;
+  /**
    * M14: hosts a hotspot and offers it to Bluetooth-linked devices. When the Wi-Fi is on a network it
    * fails with "wifi-busy:<network>" unless `leaveNetwork` (the UI asks first).
    */

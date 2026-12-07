@@ -1353,6 +1353,31 @@ public final class AppController {
                 body.put("error", "play-failed");
                 body.put("message", x.getMessage() == null ? x.toString() : x.getMessage());
             }
+        } else if ("cast-start".equals(kind)) {
+            // another device turns on this phone's camera, microphone or sound for itself (the stream goes to it)
+            String what = msg.get("what") instanceof String ? (String) msg.get("what") : "";
+            if (!what.equals("camera") && !what.equals("mic") && !what.equals("sound")) {
+                status = 400;
+                body.put("error", "bad-request");
+            } else if (!settings.get().remoteFrom.contains(peer)) {
+                status = 403;
+                body.put("error", "remote-off");
+            } else {
+                boolean back = Boolean.TRUE.equals(msg.get("back"));
+                String who = aliasOf(peer);
+                if (who == null || who.isEmpty()) who = Tr.t("A device");
+                String title = what.equals("camera") ? Tr.t("{name} wants this phone's camera", "name", who)
+                        : what.equals("mic") ? Tr.t("{name} wants this phone's microphone", "name", who)
+                        : Tr.t("{name} wants this phone's sound", "name", who);
+                platform.inFront(what, title, () -> {
+                    try {
+                        streamStart(peer, what, back);
+                    } catch (IOException | RuntimeException x) {
+                        platform.notify(Tr.t("Could not start it"), x.getMessage() == null ? x.toString() : x.getMessage(), null);
+                    }
+                });
+                body.put("ok", true);
+            }
         } else if ("kvm-start".equals(kind)) {
             if (!settings.get().remoteFrom.contains(peer)) {
                 status = 403;

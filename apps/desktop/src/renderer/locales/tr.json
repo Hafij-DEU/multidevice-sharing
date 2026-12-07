@@ -909,5 +909,15 @@
   "Turn sharing on first.": "Önce paylaşımı açın.",
   "Press two or three keys together, then let them go.": "İki ya da üç tuşa birlikte basın, sonra bırakın.",
   "Press your new shortcut now: two or three keys together, then let them go.": "Yeni kısayolunuza şimdi basın: iki ya da üç tuş birlikte, sonra bırakın.",
-  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "Kısayola basın, sonra imleci bir telefonun bulunduğu tarafa doğru götürün: bu bilgisayarın faresi, dokunmatik yüzeyi ve klavyesi o telefona geçer. Geri dönmek için imleci telefonun kenarından geri itin; bir sonraki kısayola kadar hiçbir şey geçmez."
+  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "Kısayola basın, sonra imleci bir telefonun bulunduğu tarafa doğru götürün: bu bilgisayarın faresi, dokunmatik yüzeyi ve klavyesi o telefona geçer. Geri dönmek için imleci telefonun kenarından geri itin; bir sonraki kısayola kadar hiçbir şey geçmez.",
+  "{name} wants this phone's camera": "{name} bu telefonun kamerasını istiyor",
+  "{name} wants this phone's microphone": "{name} bu telefonun mikrofonunu istiyor",
+  "{name} wants this phone's sound": "{name} bu telefonun sesini istiyor",
+  "Could not start it": "Başlatılamadı",
+  "Requests from your devices": "Cihazlarınızdan gelen istekler",
+  "Tap to allow it.": "İzin vermek için dokunun.",
+  "That phone": "O telefon",
+  "{name} does not let this PC start it. On {name}, open MeshDrop, go to Remote and turn on \"Let my other devices start this\" for this PC.": "{name} bu bilgisayarın bunu başlatmasına izin vermiyor. {name} üzerinde MeshDrop'u açın, Uzaktan'a gidin ve bu bilgisayar için \"Diğer cihazlarım bunu başlatabilsin\" seçeneğini açın.",
+  "Update MeshDrop on {name} to start this from here.": "Bunu buradan başlatmak için {name} üzerindeki MeshDrop'u güncelleyin.",
+  "{name} could not start it.": "{name} bunu başlatamadı."
 }

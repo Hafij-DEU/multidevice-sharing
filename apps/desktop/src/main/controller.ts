@@ -1541,6 +1541,27 @@ export class AppController extends EventEmitter {
   }
 
   /**
+   * Turns a phone's camera, microphone or sound for this PC on or off, from here: the phone shows MeshDrop
+   * for a moment to start it (or, when Android does not let it, a notification there to tap), then it
+   * arrives here as a stream (state.streams, kind `kind`, peer `deviceId`). Rejects with a message to show
+   * when the phone does not allow this PC on its Remote page, or its MeshDrop is too old to be asked.
+   */
+  async streamAsk(deviceId: string, kind: 'camera' | 'mic' | 'sound', on: boolean, camera?: 'front' | 'back'): Promise<void> {
+    const running = [...this.#streams.values()].filter((s) => s.kind === kind && s.peer === deviceId);
+    if (!on) {
+      for (const s of running) s.stop();
+      return;
+    }
+    if (running.length) return;
+    const name = this.#e.devices().find((d) => d.deviceId === deviceId)?.alias ?? t('That phone');
+    const r = await this.#e.appSend(deviceId, { kind: 'cast-start', what: kind, ...(camera === 'back' ? { back: true } : {}) });
+    if (r.status === 200) return;
+    if (r.status === 403) throw new Error(t('{name} does not let this PC start it. On {name}, open MeshDrop, go to Remote and turn on "Let my other devices start this" for this PC.', { name }));
+    if (r.status === 404 || r.status === 400) throw new Error(t('Update MeshDrop on {name} to start this from here.', { name }));
+    throw new Error(t('{name} could not start it.', { name }));
+  }
+
+  /**
    * Sends this PC's sound to another device on the same Wi-Fi, where it plays (that device must allow
    * this PC on its Remote page). Resolves once it plays, or rejects when the device refuses.
    */

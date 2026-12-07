@@ -909,5 +909,15 @@
   "Turn sharing on first.": "Activa primero el uso compartido.",
   "Press two or three keys together, then let them go.": "Pulsa dos o tres teclas a la vez y luego suéltalas.",
   "Press your new shortcut now: two or three keys together, then let them go.": "Pulsa ahora tu nuevo atajo: dos o tres teclas a la vez y luego suéltalas.",
-  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "Pulsa el atajo y luego mueve el puntero hacia el lado donde está un teléfono: el ratón, el panel táctil y el teclado de este PC pasan a ese teléfono. Para volver, empuja el puntero de vuelta más allá del borde del teléfono; nada cambia hasta el siguiente atajo."
+  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "Pulsa el atajo y luego mueve el puntero hacia el lado donde está un teléfono: el ratón, el panel táctil y el teclado de este PC pasan a ese teléfono. Para volver, empuja el puntero de vuelta más allá del borde del teléfono; nada cambia hasta el siguiente atajo.",
+  "{name} wants this phone's camera": "{name} quiere la cámara de este teléfono",
+  "{name} wants this phone's microphone": "{name} quiere el micrófono de este teléfono",
+  "{name} wants this phone's sound": "{name} quiere el sonido de este teléfono",
+  "Could not start it": "No se pudo iniciar",
+  "Requests from your devices": "Solicitudes de tus dispositivos",
+  "Tap to allow it.": "Toca para permitirlo.",
+  "That phone": "Ese teléfono",
+  "{name} does not let this PC start it. On {name}, open MeshDrop, go to Remote and turn on \"Let my other devices start this\" for this PC.": "{name} no permite que este PC lo inicie. En {name}, abre MeshDrop, ve a Remoto y activa \"Permitir que mis otros dispositivos inicien esto\" para este PC.",
+  "Update MeshDrop on {name} to start this from here.": "Actualiza MeshDrop en {name} para iniciarlo desde aquí.",
+  "{name} could not start it.": "{name} no pudo iniciarlo."
 }

@@ -523,6 +523,10 @@ function wireIpc(): void {
     if (kind !== 'sound') throw new ArgError('unknown stream');
     return ctl().streamStart(str(id, 64), 'sound');
   });
+  handle('streamAsk', (_e, id, kind, on, camera) => {
+    if (kind !== 'camera' && kind !== 'mic' && kind !== 'sound') throw new ArgError('unknown stream');
+    return ctl().streamAsk(str(id, 64), kind, on === true, camera === 'back' ? 'back' : 'front');
+  });
   handle('hotspotStart', (_e, leave) => ctl().hotspotStart(leave === true));
   handle('hotspotJoin', (_e, ssid, psk, hosts, leave) =>
     ctl().hotspotJoin(str(ssid, 64), str(psk, 64), Array.isArray(hosts) ? hosts.slice(0, 4).map((h) => str(h, 64)) : [], leave === true));

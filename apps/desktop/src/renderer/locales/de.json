@@ -909,5 +909,15 @@
   "Turn sharing on first.": "Schalten Sie zuerst das Teilen ein.",
   "Press two or three keys together, then let them go.": "Drücken Sie zwei oder drei Tasten zusammen und lassen Sie sie dann los.",
   "Press your new shortcut now: two or three keys together, then let them go.": "Drücken Sie jetzt Ihr neues Kürzel: zwei oder drei Tasten zusammen, dann loslassen.",
-  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "Drücken Sie das Kürzel und bewegen Sie den Zeiger dann zu der Seite, an der ein Telefon steht: Maus, Touchpad und Tastatur dieses PCs gehen an dieses Telefon. Zurück geht es, indem Sie den Zeiger über den Rand des Telefons zurückschieben; bis zum nächsten Kürzel wechselt nichts."
+  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "Drücken Sie das Kürzel und bewegen Sie den Zeiger dann zu der Seite, an der ein Telefon steht: Maus, Touchpad und Tastatur dieses PCs gehen an dieses Telefon. Zurück geht es, indem Sie den Zeiger über den Rand des Telefons zurückschieben; bis zum nächsten Kürzel wechselt nichts.",
+  "{name} wants this phone's camera": "{name} möchte die Kamera dieses Telefons",
+  "{name} wants this phone's microphone": "{name} möchte das Mikrofon dieses Telefons",
+  "{name} wants this phone's sound": "{name} möchte den Ton dieses Telefons",
+  "Could not start it": "Konnte nicht gestartet werden",
+  "Requests from your devices": "Anfragen deiner Geräte",
+  "Tap to allow it.": "Zum Erlauben tippen.",
+  "That phone": "Dieses Telefon",
+  "{name} does not let this PC start it. On {name}, open MeshDrop, go to Remote and turn on \"Let my other devices start this\" for this PC.": "{name} erlaubt diesem PC nicht, das zu starten. Öffne auf {name} MeshDrop, gehe zu Fernsteuerung und schalte „Meine anderen Geräte dürfen das starten“ für diesen PC ein.",
+  "Update MeshDrop on {name} to start this from here.": "Aktualisiere MeshDrop auf {name}, um das von hier zu starten.",
+  "{name} could not start it.": "{name} konnte es nicht starten."
 }

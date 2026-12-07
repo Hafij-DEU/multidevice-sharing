@@ -909,5 +909,15 @@
   "Turn sharing on first.": "पहले शेयरिंग चालू करें।",
   "Press two or three keys together, then let them go.": "दो या तीन कुंजियाँ एक साथ दबाएँ, फिर छोड़ दें।",
   "Press your new shortcut now: two or three keys together, then let them go.": "अब अपना नया शॉर्टकट दबाएँ: दो या तीन कुंजियाँ एक साथ, फिर छोड़ दें।",
-  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "शॉर्टकट दबाएँ, फिर पॉइंटर को उस ओर ले जाएँ जहाँ फ़ोन है: इस पीसी का माउस, टचपैड और कीबोर्ड उस फ़ोन पर चला जाता है। लौटने के लिए पॉइंटर को फ़ोन के किनारे से वापस धकेलें; अगले शॉर्टकट तक कुछ नहीं बदलता।"
+  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "शॉर्टकट दबाएँ, फिर पॉइंटर को उस ओर ले जाएँ जहाँ फ़ोन है: इस पीसी का माउस, टचपैड और कीबोर्ड उस फ़ोन पर चला जाता है। लौटने के लिए पॉइंटर को फ़ोन के किनारे से वापस धकेलें; अगले शॉर्टकट तक कुछ नहीं बदलता।",
+  "{name} wants this phone's camera": "{name} इस फ़ोन का कैमरा चाहता है",
+  "{name} wants this phone's microphone": "{name} इस फ़ोन का माइक्रोफ़ोन चाहता है",
+  "{name} wants this phone's sound": "{name} इस फ़ोन की आवाज़ चाहता है",
+  "Could not start it": "शुरू नहीं हो सका",
+  "Requests from your devices": "आपके डिवाइसों के अनुरोध",
+  "Tap to allow it.": "अनुमति देने के लिए टैप करें।",
+  "That phone": "वह फ़ोन",
+  "{name} does not let this PC start it. On {name}, open MeshDrop, go to Remote and turn on \"Let my other devices start this\" for this PC.": "{name} इस पीसी को इसे शुरू करने नहीं देता। {name} पर MeshDrop खोलें, रिमोट में जाएँ और इस पीसी के लिए \"मेरे दूसरे डिवाइस इसे शुरू कर सकें\" चालू करें।",
+  "Update MeshDrop on {name} to start this from here.": "इसे यहाँ से शुरू करने के लिए {name} पर MeshDrop अपडेट करें।",
+  "{name} could not start it.": "{name} इसे शुरू नहीं कर सका।"
 }

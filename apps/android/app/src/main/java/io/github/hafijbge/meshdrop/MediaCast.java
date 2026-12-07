@@ -68,7 +68,7 @@ final class MediaCast {
 
     private void need(String perm, String what) throws IOException {
         if (ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) return;
-        Activity a = MainActivity.current;
+        Activity a = MainActivity.current; // FrontActivity asks on its own before it starts anything
         if (a != null) a.runOnUiThread(() -> a.requestPermissions(new String[] {perm}, 11));
         throw new IOException("Allow MeshDrop to use the " + what + ", then tap again.");
     }
@@ -76,7 +76,7 @@ final class MediaCast {
     void starting(String kind) throws IOException {
         if (kind.equals("camera")) need(Manifest.permission.CAMERA, "camera");
         if (kind.equals("mic") || kind.equals("sound")) need(Manifest.permission.RECORD_AUDIO, kind.equals("mic") ? "microphone" : "phone's sound (Android files it under the microphone)");
-        if (!kind.equals("audio") && !MainActivity.resumed) throw new IOException("Open MeshDrop on the phone to start the camera, microphone or sound.");
+        if (!kind.equals("audio") && !MainActivity.resumed && FrontActivity.shown == null) throw new IOException("Open MeshDrop on the phone to start the camera, microphone or sound.");
         Object[] answer = kind.equals("sound") ? askToCapture() : null;
         running.merge(kind, 1, Integer::sum);
         applyTypes();
@@ -104,7 +104,7 @@ final class MediaCast {
     /** Shows the system's "start capturing?" dialog and waits for the answer (a minute at most). */
     private Object[] askToCapture() throws IOException {
         ANSWERS.clear();
-        Activity a = MainActivity.current;
+        Activity a = FrontActivity.shown != null ? FrontActivity.shown : MainActivity.current;
         Intent i = new Intent(ctx, SoundConsentActivity.class);
         if (a != null) a.runOnUiThread(() -> a.startActivity(i));
         else ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

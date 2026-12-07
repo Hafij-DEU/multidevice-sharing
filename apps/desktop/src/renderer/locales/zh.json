@@ -909,5 +909,15 @@
   "Turn sharing on first.": "请先打开共享。",
   "Press two or three keys together, then let them go.": "同时按下两到三个键，然后松开。",
   "Press your new shortcut now: two or three keys together, then let them go.": "现在按下新的快捷键：同时按两到三个键，然后松开。",
-  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "按下快捷键，然后把指针移向手机所在的一侧：这台电脑的鼠标、触控板和键盘就转到那部手机。把指针推回手机边缘之外即可返回；在下次按快捷键之前不会切换。"
+  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "按下快捷键，然后把指针移向手机所在的一侧：这台电脑的鼠标、触控板和键盘就转到那部手机。把指针推回手机边缘之外即可返回；在下次按快捷键之前不会切换。",
+  "{name} wants this phone's camera": "{name} 想使用这部手机的摄像头",
+  "{name} wants this phone's microphone": "{name} 想使用这部手机的麦克风",
+  "{name} wants this phone's sound": "{name} 想获取这部手机的声音",
+  "Could not start it": "无法启动",
+  "Requests from your devices": "来自你的设备的请求",
+  "Tap to allow it.": "点按以允许。",
+  "That phone": "那部手机",
+  "{name} does not let this PC start it. On {name}, open MeshDrop, go to Remote and turn on \"Let my other devices start this\" for this PC.": "{name} 不允许这台电脑启动它。在 {name} 上打开 MeshDrop，进入“远程”，为这台电脑打开“允许我的其他设备启动”。",
+  "Update MeshDrop on {name} to start this from here.": "请更新 {name} 上的 MeshDrop，才能从这里启动。",
+  "{name} could not start it.": "{name} 无法启动它。"
 }

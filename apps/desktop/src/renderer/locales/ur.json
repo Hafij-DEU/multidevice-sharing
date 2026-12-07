@@ -909,5 +909,15 @@
   "Turn sharing on first.": "پہلے شیئرنگ آن کریں۔",
   "Press two or three keys together, then let them go.": "دو یا تین کیز ایک ساتھ دبائیں، پھر چھوڑ دیں۔",
   "Press your new shortcut now: two or three keys together, then let them go.": "اب اپنا نیا شارٹ کٹ دبائیں: دو یا تین کیز ایک ساتھ، پھر چھوڑ دیں۔",
-  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "شارٹ کٹ دبائیں، پھر پوائنٹر کو اس طرف لے جائیں جہاں فون ہے: اس پی سی کا ماؤس، ٹچ پیڈ اور کی بورڈ اس فون پر چلا جاتا ہے۔ واپس آنے کے لیے پوائنٹر کو فون کے کنارے سے واپس دھکیلیں؛ اگلے شارٹ کٹ تک کچھ نہیں بدلتا۔"
+  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "شارٹ کٹ دبائیں، پھر پوائنٹر کو اس طرف لے جائیں جہاں فون ہے: اس پی سی کا ماؤس، ٹچ پیڈ اور کی بورڈ اس فون پر چلا جاتا ہے۔ واپس آنے کے لیے پوائنٹر کو فون کے کنارے سے واپس دھکیلیں؛ اگلے شارٹ کٹ تک کچھ نہیں بدلتا۔",
+  "{name} wants this phone's camera": "{name} اس فون کا کیمرہ چاہتا ہے",
+  "{name} wants this phone's microphone": "{name} اس فون کا مائیکروفون چاہتا ہے",
+  "{name} wants this phone's sound": "{name} اس فون کی آواز چاہتا ہے",
+  "Could not start it": "شروع نہیں ہو سکا",
+  "Requests from your devices": "آپ کے آلات کی درخواستیں",
+  "Tap to allow it.": "اجازت دینے کے لیے تھپتھپائیں۔",
+  "That phone": "وہ فون",
+  "{name} does not let this PC start it. On {name}, open MeshDrop, go to Remote and turn on \"Let my other devices start this\" for this PC.": "{name} اس پی سی کو یہ شروع کرنے نہیں دیتا۔ {name} پر MeshDrop کھولیں، ریموٹ میں جائیں اور اس پی سی کے لیے \"میرے دوسرے آلات اسے شروع کر سکیں\" آن کریں۔",
+  "Update MeshDrop on {name} to start this from here.": "اسے یہاں سے شروع کرنے کے لیے {name} پر MeshDrop اپ ڈیٹ کریں۔",
+  "{name} could not start it.": "{name} اسے شروع نہیں کر سکا۔"
 }

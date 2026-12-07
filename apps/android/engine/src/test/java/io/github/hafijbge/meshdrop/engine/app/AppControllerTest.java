@@ -634,4 +634,15 @@ public class AppControllerTest {
         Map<String, Object> casting = (Map<String, Object>) state(a.c).get("casting");
         assertFalse(casting.containsKey("a2dpTo"));
     }
+
+    @Test
+    public void anotherDeviceStartsTheCameraOnlyWhenThisPhoneAllowsIt() throws Exception {
+        Node a = make("ay");
+        String peer = "b".repeat(64);
+        assertEquals(403, a.c.onApp(peer, Map.of("kind", "cast-start", "what", "camera")).status);
+        a.c.setSettings(Map.of("remoteFrom", List.of(peer)));
+        assertEquals(400, a.c.onApp(peer, Map.of("kind", "cast-start", "what", "screen")).status);
+        assertEquals(200, a.c.onApp(peer, Map.of("kind", "cast-start", "what", "camera", "back", true)).status);
+        assertEquals(403, a.c.onApp("c".repeat(64), Map.of("kind", "cast-start", "what", "mic")).status);
+    }
 }

@@ -909,5 +909,15 @@
   "Turn sharing on first.": "আগে শেয়ারিং চালু করুন।",
   "Press two or three keys together, then let them go.": "দুটি বা তিনটি কী একসাথে চাপুন, তারপর ছেড়ে দিন।",
   "Press your new shortcut now: two or three keys together, then let them go.": "এখন নতুন শর্টকাট চাপুন: দুটি বা তিনটি কী একসাথে, তারপর ছেড়ে দিন।",
-  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "শর্টকাট চাপুন, তারপর যে দিকে ফোন আছে পয়েন্টার সেদিকে নিন: এই পিসির মাউস, টাচপ্যাড ও কীবোর্ড সেই ফোনে যাবে। ফিরতে ফোনের কিনারা পেরিয়ে পয়েন্টার ফিরিয়ে ঠেলুন; পরের শর্টকাট পর্যন্ত কিছুই বদলায় না।"
+  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "শর্টকাট চাপুন, তারপর যে দিকে ফোন আছে পয়েন্টার সেদিকে নিন: এই পিসির মাউস, টাচপ্যাড ও কীবোর্ড সেই ফোনে যাবে। ফিরতে ফোনের কিনারা পেরিয়ে পয়েন্টার ফিরিয়ে ঠেলুন; পরের শর্টকাট পর্যন্ত কিছুই বদলায় না।",
+  "{name} wants this phone's camera": "{name} এই ফোনের ক্যামেরা চায়",
+  "{name} wants this phone's microphone": "{name} এই ফোনের মাইক্রোফোন চায়",
+  "{name} wants this phone's sound": "{name} এই ফোনের সাউন্ড চায়",
+  "Could not start it": "চালু করা গেল না",
+  "Requests from your devices": "আপনার ডিভাইসগুলোর অনুরোধ",
+  "Tap to allow it.": "অনুমতি দিতে ট্যাপ করুন।",
+  "That phone": "সেই ফোন",
+  "{name} does not let this PC start it. On {name}, open MeshDrop, go to Remote and turn on \"Let my other devices start this\" for this PC.": "{name} এই পিসিকে এটি চালু করতে দেয় না। {name}-এ MeshDrop খুলুন, রিমোটে যান এবং এই পিসির জন্য \"আমার অন্য ডিভাইসগুলো এটি চালু করতে পারবে\" চালু করুন।",
+  "Update MeshDrop on {name} to start this from here.": "এখান থেকে চালু করতে {name}-এ MeshDrop আপডেট করুন।",
+  "{name} could not start it.": "{name} এটি চালু করতে পারেনি।"
 }

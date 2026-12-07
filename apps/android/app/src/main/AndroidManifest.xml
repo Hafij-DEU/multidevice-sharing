@@ -100,6 +100,14 @@
         </activity>
 
         <activity
+            android:name=".FrontActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
             android:name=".SoundConsentActivity"
             android:excludeFromRecents="true"
             android:exported="false"

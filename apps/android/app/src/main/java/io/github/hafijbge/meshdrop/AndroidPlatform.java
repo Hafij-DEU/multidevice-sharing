@@ -656,6 +656,11 @@ public class AndroidPlatform implements Platform {
     }
 
     @Override
+    public void inFront(String kind, String title, Runnable start) {
+        FrontActivity.start(ctx, kind, title, start);
+    }
+
+    @Override
     public void mediaStopped(String kind) {
         cast().stopped(kind);
     }

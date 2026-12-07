@@ -909,5 +909,15 @@
   "Turn sharing on first.": "Activez d'abord le partage.",
   "Press two or three keys together, then let them go.": "Appuyez sur deux ou trois touches ensemble, puis relâchez-les.",
   "Press your new shortcut now: two or three keys together, then let them go.": "Appuyez maintenant sur votre nouveau raccourci : deux ou trois touches ensemble, puis relâchez-les.",
-  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "Appuyez sur le raccourci, puis déplacez le pointeur vers le côté où se trouve un téléphone : la souris, le pavé tactile et le clavier de ce PC passent à ce téléphone. Pour revenir, repoussez le pointeur au-delà du bord du téléphone ; rien ne change jusqu'au prochain raccourci."
+  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "Appuyez sur le raccourci, puis déplacez le pointeur vers le côté où se trouve un téléphone : la souris, le pavé tactile et le clavier de ce PC passent à ce téléphone. Pour revenir, repoussez le pointeur au-delà du bord du téléphone ; rien ne change jusqu'au prochain raccourci.",
+  "{name} wants this phone's camera": "{name} veut la caméra de ce téléphone",
+  "{name} wants this phone's microphone": "{name} veut le micro de ce téléphone",
+  "{name} wants this phone's sound": "{name} veut le son de ce téléphone",
+  "Could not start it": "Impossible de le démarrer",
+  "Requests from your devices": "Demandes de vos appareils",
+  "Tap to allow it.": "Touchez pour l'autoriser.",
+  "That phone": "Ce téléphone",
+  "{name} does not let this PC start it. On {name}, open MeshDrop, go to Remote and turn on \"Let my other devices start this\" for this PC.": "{name} ne permet pas à ce PC de le démarrer. Sur {name}, ouvrez MeshDrop, allez dans Distance et activez « Laisser mes autres appareils démarrer ceci » pour ce PC.",
+  "Update MeshDrop on {name} to start this from here.": "Mettez à jour MeshDrop sur {name} pour le démarrer d'ici.",
+  "{name} could not start it.": "{name} n'a pas pu le démarrer."
 }
