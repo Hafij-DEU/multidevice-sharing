@@ -891,5 +891,12 @@
   "Android on the phone stopped \"MeshDrop: PC mouse and keyboard\" although it is switched on. On the phone, turn it off and on again in Accessibility; on Xiaomi, also allow Autostart for MeshDrop.": "Android sul telefono ha fermato \"MeshDrop: PC mouse and keyboard\" anche se è attivo. Sul telefono disattivalo e riattivalo in Accessibilità; su Xiaomi consenti anche l'Avvio automatico per MeshDrop.",
   "{name} wants to use this phone. Android stopped \"MeshDrop: PC mouse and keyboard\": in Settings › Accessibility, turn it off and on again. On Xiaomi, also allow Autostart for MeshDrop.": "{name} vuole usare questo telefono. Android ha fermato \"MeshDrop: PC mouse and keyboard\": in Impostazioni › Accessibilità disattivalo e riattivalo. Su Xiaomi consenti anche l'Avvio automatico per MeshDrop.",
   "Try again": "Riprova",
-  "GNOME did not allow input capture. Press Try again, switch on \"Allow Remote Input Capturing\", then press Share.": "GNOME non ha consentito la cattura dell'input. Premi Riprova, attiva \"Allow Remote Input Capturing\", poi premi Share."
+  "GNOME did not allow input capture. Press Try again, switch on \"Allow Remote Input Capturing\", then press Share.": "GNOME non ha consentito la cattura dell'input. Premi Riprova, attiva \"Allow Remote Input Capturing\", poi premi Share.",
+  "Reads the mouse and keyboard directly: GNOME does not ask each time.": "Mouse e tastiera vengono letti direttamente: GNOME non chiede ogni volta.",
+  "Undo set up": "Annulla configurazione",
+  "GNOME asks each time MeshDrop starts. Set it up once (asks for your password) and it reads the mouse and keyboard directly instead; apps you run can then read the keyboard too.": "GNOME chiede a ogni avvio di MeshDrop. Configura una volta (chiede la password) e mouse e tastiera verranno letti direttamente; anche le app che avvii potranno leggere la tastiera.",
+  "Set up once": "Configura una volta",
+  "The mouse and keyboard reader stopped.": "Il lettore di mouse e tastiera si è fermato.",
+  "Nothing changed: the password was not given.": "Nessuna modifica: la password non è stata inserita.",
+  "Setting up failed.": "Configurazione non riuscita."
 }

@@ -53,7 +53,7 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
       )}
       {k.on && !view.error && (
         <p className="muted">
-          {driving ? t('Now using {name}.', { name: driving }) : view.running ? t('Ready: push the pointer past the edge you picked.') : t('Starting… GNOME asks once to allow input capture.')}
+          {driving ? t('Now using {name}.', { name: driving }) : view.running ? t('Ready: push the pointer past the edge you picked.') : view.direct ? t('Starting…') : t('Starting… GNOME asks once to allow input capture.')}
           {driving && (
             <>
               {' '}
@@ -62,6 +62,18 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
           )}
         </p>
       )}
+      {k.on &&
+        (view.direct ? (
+          <p className="muted">
+            {t('Reads the mouse and keyboard directly: GNOME does not ask each time.')}{' '}
+            {view.directRule && <button onClick={() => void run(() => window.meshdrop.kvmDirect(false))}>{t('Undo set up')}</button>}
+          </p>
+        ) : (
+          <p className="muted">
+            {t('GNOME asks each time MeshDrop starts. Set it up once (asks for your password) and it reads the mouse and keyboard directly instead; apps you run can then read the keyboard too.')}{' '}
+            <button onClick={() => void run(() => window.meshdrop.kvmDirect(true))}>{t('Set up once')}</button>
+          </p>
+        ))}
       {(
         <>
           <h3>{t('Which phones')}</h3>

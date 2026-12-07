@@ -891,5 +891,12 @@
   "Android on the phone stopped \"MeshDrop: PC mouse and keyboard\" although it is switched on. On the phone, turn it off and on again in Accessibility; on Xiaomi, also allow Autostart for MeshDrop.": "Telefondaki Android, açık olmasına rağmen \"MeshDrop: PC mouse and keyboard\" hizmetini durdurdu. Telefonda Erişilebilirlik'te kapatıp yeniden açın; Xiaomi'de ayrıca MeshDrop için Otomatik başlatmaya izin verin.",
   "{name} wants to use this phone. Android stopped \"MeshDrop: PC mouse and keyboard\": in Settings › Accessibility, turn it off and on again. On Xiaomi, also allow Autostart for MeshDrop.": "{name} bu telefonu kullanmak istiyor. Android \"MeshDrop: PC mouse and keyboard\" hizmetini durdurdu: Ayarlar › Erişilebilirlik bölümünde kapatıp yeniden açın. Xiaomi'de ayrıca MeshDrop için Otomatik başlatmaya izin verin.",
   "Try again": "Tekrar dene",
-  "GNOME did not allow input capture. Press Try again, switch on \"Allow Remote Input Capturing\", then press Share.": "GNOME girdi yakalamaya izin vermedi. Tekrar dene'ye basın, \"Allow Remote Input Capturing\" seçeneğini açın, sonra Share'e basın."
+  "GNOME did not allow input capture. Press Try again, switch on \"Allow Remote Input Capturing\", then press Share.": "GNOME girdi yakalamaya izin vermedi. Tekrar dene'ye basın, \"Allow Remote Input Capturing\" seçeneğini açın, sonra Share'e basın.",
+  "Reads the mouse and keyboard directly: GNOME does not ask each time.": "Fare ve klavye doğrudan okunuyor: GNOME her seferinde sormaz.",
+  "Undo set up": "Kurulumu geri al",
+  "GNOME asks each time MeshDrop starts. Set it up once (asks for your password) and it reads the mouse and keyboard directly instead; apps you run can then read the keyboard too.": "GNOME, MeshDrop her başladığında sorar. Bir kez kurun (parolanızı sorar), bunun yerine fare ve klavye doğrudan okunur; çalıştırdığınız uygulamalar da klavyeyi okuyabilir.",
+  "Set up once": "Bir kez kur",
+  "The mouse and keyboard reader stopped.": "Fare ve klavye okuyucu durdu.",
+  "Nothing changed: the password was not given.": "Hiçbir şey değişmedi: parola girilmedi.",
+  "Setting up failed.": "Kurulum başarısız oldu."
 }

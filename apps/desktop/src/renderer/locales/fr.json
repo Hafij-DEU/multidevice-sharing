@@ -891,5 +891,12 @@
   "Android on the phone stopped \"MeshDrop: PC mouse and keyboard\" although it is switched on. On the phone, turn it off and on again in Accessibility; on Xiaomi, also allow Autostart for MeshDrop.": "Android sur le téléphone a arrêté \"MeshDrop: PC mouse and keyboard\" alors qu'il est activé. Sur le téléphone, désactivez-le puis réactivez-le dans Accessibilité ; sur Xiaomi, autorisez aussi le Démarrage automatique de MeshDrop.",
   "{name} wants to use this phone. Android stopped \"MeshDrop: PC mouse and keyboard\": in Settings › Accessibility, turn it off and on again. On Xiaomi, also allow Autostart for MeshDrop.": "{name} veut utiliser ce téléphone. Android a arrêté \"MeshDrop: PC mouse and keyboard\" : dans Paramètres › Accessibilité, désactivez-le puis réactivez-le. Sur Xiaomi, autorisez aussi le Démarrage automatique de MeshDrop.",
   "Try again": "Réessayer",
-  "GNOME did not allow input capture. Press Try again, switch on \"Allow Remote Input Capturing\", then press Share.": "GNOME n'a pas autorisé la capture des entrées. Appuyez sur Réessayer, activez \"Allow Remote Input Capturing\", puis appuyez sur Share."
+  "GNOME did not allow input capture. Press Try again, switch on \"Allow Remote Input Capturing\", then press Share.": "GNOME n'a pas autorisé la capture des entrées. Appuyez sur Réessayer, activez \"Allow Remote Input Capturing\", puis appuyez sur Share.",
+  "Reads the mouse and keyboard directly: GNOME does not ask each time.": "La souris et le clavier sont lus directement : GNOME ne demande plus à chaque fois.",
+  "Undo set up": "Annuler la configuration",
+  "GNOME asks each time MeshDrop starts. Set it up once (asks for your password) and it reads the mouse and keyboard directly instead; apps you run can then read the keyboard too.": "GNOME demande à chaque démarrage de MeshDrop. Configurez une fois (votre mot de passe est demandé) et la souris et le clavier seront lus directement ; les applications que vous lancez pourront alors aussi lire le clavier.",
+  "Set up once": "Configurer une fois",
+  "The mouse and keyboard reader stopped.": "Le lecteur de souris et de clavier s'est arrêté.",
+  "Nothing changed: the password was not given.": "Rien n'a changé : le mot de passe n'a pas été saisi.",
+  "Setting up failed.": "La configuration a échoué."
 }

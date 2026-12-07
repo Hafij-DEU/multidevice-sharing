@@ -507,6 +507,7 @@ function wireIpc(): void {
   handle('kvmPair', (_e, hp, code) => ctl().kvmPair(str(hp, 80), str(code, 6)));
   handle('kvmAdbRefresh', () => ctl().kvmAdbRefresh());
   handle('kvmRelease', () => ctl().kvmRelease());
+  handle('kvmDirect', (_e, on) => ctl().kvmDirect(on === true));
   handle('handoffSend', (_e, id) => ctl().handoffSend(str(id, 64)).then(() => undefined));
   handle('handoffExtension', () => ctl().handoffExtension());
   handle('watchCreate', (_e, n) => ctl().watchCreate(str(n, 60)));

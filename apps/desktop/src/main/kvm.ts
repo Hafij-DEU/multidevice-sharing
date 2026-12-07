@@ -2,7 +2,9 @@
 // touchpad and keyboard drive the phone placed on that side, until the pointer comes back over the
 // phone's far edge (or Scroll Lock, or Ctrl+Alt+Esc). Ideas after TwinDesk (GPL-3.0).
 //
-//   capture   build/meshdrop-capture.py: GNOME's InputCapture portal + libei (no root, no `input` group)
+//   capture   build/meshdrop-evdev.py: the mice and keyboards straight from /dev/input, the pointer
+//             placed through /dev/uinput (needs that access: the `input` group, or "Set up once")
+//             build/meshdrop-capture.py otherwise: GNOME's InputCapture portal + libei (GNOME asks each start)
 //   lane      packages/core/src/kvm/lane.ts: pointer and events over encrypted UDP; app messages
 //             (`kvm`) when UDP does not get through or the phone is only reachable over Bluetooth
 //   phone     "Normal": the phone's Accessibility service taps, swipes and types (KvmService);
@@ -11,6 +13,7 @@
 // The PC keeps the pointer's position on the phone (it knows the phone's screen from the lane), so it
 // knows when the pointer reaches the far edge and goes home, and every click carries its position.
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { accessSync, constants, readdirSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { LaneDrive, type KvmEvent, type LaneInfo } from '@meshdrop/core/src/kvm/lane.ts';
 import { t } from './i18n.ts';
@@ -19,6 +22,38 @@ import type { KvmAccel, KvmSettings, KvmSide, KvmTarget, KvmView } from '../shar
 const run = promisify(execFile);
 
 export const PACKAGE = 'io.github.hafijbge.meshdrop';
+/** "Set up once": lets the signed-in user read the mice and keyboards and make a virtual pointer. */
+export const DIRECT_RULE = '/etc/udev/rules.d/70-meshdrop-input.rules';
+
+/** This user may read /dev/input and write /dev/uinput: the helper can do without GNOME's question. */
+export function directInputAccess(): boolean {
+  const ok = (path: string, mode: number): boolean => {
+    try {
+      accessSync(path, mode);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (!ok('/dev/uinput', constants.W_OK)) return false;
+  try {
+    return readdirSync('/dev/input').some((n) => n.startsWith('event') && ok(`/dev/input/${n}`, constants.R_OK));
+  } catch {
+    return false;
+  }
+}
+
+/** The root shell (through pkexec) that puts the rule in place (on) or takes it away, applied at once. */
+export function directSetupScript(on: boolean): string {
+  // no single quote in these lines, so each goes in '…' as it is
+  const rule = [
+    '# MeshDrop shared keyboard and mouse: the signed-in user may read the input devices and make a virtual pointer',
+    'SUBSYSTEM=="input", KERNEL=="event*", TAG+="uaccess"',
+    'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"',
+  ];
+  const write = on ? `modprobe uinput 2>/dev/null || true; printf '%s\\n' ${rule.map((l) => `'${l}'`).join(' ')} > ${DIRECT_RULE}` : `rm -f ${DIRECT_RULE}`;
+  return `set -e; ${write}; udevadm control --reload; udevadm trigger --action=change --subsystem-match=input --subsystem-match=misc; udevadm settle --timeout=5 || true`;
+}
 /** A session stays up this long after the pointer came home, so the next crossing is instant. */
 const WARM_MS = 120_000;
 const RESTART_MS = 5000;
@@ -229,6 +264,8 @@ export interface KvmDeps {
   lanHost(deviceId: string): Promise<string | null>;
   /** Starts the capture helper (python3 build/meshdrop-capture.py). */
   spawnCapture(): ChildProcess;
+  /** The helper reads the devices directly (no GNOME question), and whether "Set up once" was done. */
+  direct?(): { on: boolean; rule: boolean };
   adb: Adb;
   changed(): void;
 }
@@ -267,6 +304,7 @@ export class Kvm {
   #restart: NodeJS.Timeout | null = null;
   /** The running helper got as far as capturing (GNOME said yes this time). */
   #helperReady = false;
+  #direct = { on: false, rule: false };
   #warm: NodeJS.Timeout;
   #adbDevices: AdbDevice[] = [];
   #sidesSent = '';
@@ -283,7 +321,18 @@ export class Kvm {
       ...(this.#error ? { error: this.#error } : {}),
       ...(this.#driving ? { driving: this.#driving.target.deviceId } : {}),
       adb: this.#adbDevices,
+      direct: this.#direct.on,
+      directRule: this.#direct.rule,
     };
+  }
+
+  /** Input access changed ("Set up once"): start the helper again, now the other kind. */
+  restart(): void {
+    this.#stopHelper();
+    this.#error = undefined;
+    this.#direct = this.#d.direct?.() ?? this.#direct;
+    this.apply();
+    this.#d.changed();
   }
 
   /** Settings changed: start, stop or re-aim the capture. */
@@ -335,6 +384,7 @@ export class Kvm {
     if (this.#restart) clearTimeout(this.#restart);
     this.#restart = null;
     let p: ChildProcess;
+    this.#direct = this.#d.direct?.() ?? this.#direct;
     try {
       p = this.#d.spawnCapture();
     } catch (e) {
@@ -365,7 +415,8 @@ export class Kvm {
       // Come back on its own only after a crash of a helper GNOME had allowed. Asking again right
       // after a no (or a closed dialog) would put the GNOME dialog up every few seconds.
       if (!this.#helperReady) {
-        if (s.on) this.#error ??= t('GNOME did not allow input capture. Press Try again, switch on "Allow Remote Input Capturing", then press Share.');
+        if (s.on && this.#direct.on) this.#error ??= t('The mouse and keyboard reader stopped.');
+        else if (s.on) this.#error ??= t('GNOME did not allow input capture. Press Try again, switch on "Allow Remote Input Capturing", then press Share.');
       } else if (s.on && !/declined|no InputCapture|cannot share/.test(this.#error ?? '')) this.#restart = setTimeout(() => this.#startHelper(), RESTART_MS);
       this.#d.changed();
     });

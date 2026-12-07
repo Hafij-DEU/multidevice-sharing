@@ -2,14 +2,14 @@
 // carries out every DesktopApi action. Electron-free (the Platform is injected), so it is tested
 // directly in Node.
 import { spawn as spawnChild } from 'node:child_process';
-import { Adb, Kvm } from './kvm.ts';
+import { Adb, DIRECT_RULE, Kvm, directInputAccess, directSetupScript } from './kvm.ts';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { homedir, networkInterfaces } from 'node:os';
-import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import QRCode from 'qrcode';
 import { CHUNK_SIZE } from '@meshdrop/core/src/chunk.ts';
 import { Engine, liveListener, type EngineEvent, type EngineOptions, type SendItem } from '@meshdrop/core/src/engine.ts';
@@ -360,6 +360,18 @@ export class AppController extends EventEmitter {
     this.#kvm?.release();
   }
 
+  /** "Set up once" (on) or undo it: a udev rule, through pkexec (the system asks for the password). */
+  async kvmDirect(on: boolean): Promise<void> {
+    const code = await new Promise<number>((done) => {
+      const p = spawnChild('pkexec', ['/bin/sh', '-c', directSetupScript(on)], { stdio: 'ignore' });
+      p.on('error', () => done(-1));
+      p.on('exit', (c) => done(c ?? -1));
+    });
+    if (code === 126 || code === 127) throw new Error(t('Nothing changed: the password was not given.'));
+    if (code !== 0) throw new Error(t('Setting up failed.'));
+    this.#kvm?.restart();
+  }
+
   async start(): Promise<void> {
     this.#stopped = false;
     await this.#boot();
@@ -369,7 +381,12 @@ export class AppController extends EventEmitter {
         settings: () => this.#settings.get().kvm,
         appSend: (id, msg) => this.#e.appSend(id, msg, 5000),
         lanHost: (id) => this.#e.lanHost(id),
-        spawnCapture: () => spawnChild('python3', [script], { stdio: ['pipe', 'pipe', 'ignore'] }),
+        // straight from /dev/input when this user may (no GNOME question), else GNOME's portal
+        spawnCapture: () => {
+          const direct = join(dirname(script), 'meshdrop-evdev.py');
+          return spawnChild('python3', [existsSync(direct) && directInputAccess() ? direct : script], { stdio: ['pipe', 'pipe', 'ignore'] });
+        },
+        direct: () => ({ on: existsSync(join(dirname(script), 'meshdrop-evdev.py')) && directInputAccess(), rule: existsSync(DIRECT_RULE) }),
         adb: new Adb(),
         changed: () => this.#changed(),
       });

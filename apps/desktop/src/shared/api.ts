@@ -380,6 +380,8 @@ export interface DesktopApi {
   kvmAdbRefresh(): Promise<void>;
   /** Keyboard and mouse: bring the pointer back to this PC now. */
   kvmRelease(): Promise<void>;
+  /** Keyboard and mouse: let this user read the mice and keyboards directly (asks for the password), or undo it. */
+  kvmDirect(on: boolean): Promise<void>;
   /** M10b: ends a live stream (desktop: by id from state.streams; Android: 'audio' | 'camera' | 'mic'). */
   streamStop(id: string): Promise<void>;
   /** M10b: 'audio' plays a PC's sound here (Android); 'camera' / 'mic' send this phone's to a PC; 'sound' sends this device's sound to another device. */
@@ -554,4 +556,8 @@ export interface KvmView {
   driving?: string;
   /** Phones adb sees (wireless debugging or USB). */
   adb: { serial: string; state: string; model?: string }[];
+  /** The mouse and keyboard are read directly (no GNOME question each start). */
+  direct?: boolean;
+  /** "Set up once" was done (its rule is in place). */
+  directRule?: boolean;
 }

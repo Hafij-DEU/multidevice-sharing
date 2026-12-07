@@ -891,5 +891,12 @@
   "Android on the phone stopped \"MeshDrop: PC mouse and keyboard\" although it is switched on. On the phone, turn it off and on again in Accessibility; on Xiaomi, also allow Autostart for MeshDrop.": "চালু থাকা সত্ত্বেও ফোনের Android \"MeshDrop: PC mouse and keyboard\" বন্ধ করে দিয়েছে। ফোনে অ্যাক্সেসিবিলিটিতে এটি বন্ধ করে আবার চালু করুন; Xiaomi-তে MeshDrop-এর জন্য অটোস্টার্টও অনুমতি দিন।",
   "{name} wants to use this phone. Android stopped \"MeshDrop: PC mouse and keyboard\": in Settings › Accessibility, turn it off and on again. On Xiaomi, also allow Autostart for MeshDrop.": "{name} এই ফোনটি ব্যবহার করতে চায়। Android \"MeshDrop: PC mouse and keyboard\" বন্ধ করে দিয়েছে: সেটিংস › অ্যাক্সেসিবিলিটিতে এটি বন্ধ করে আবার চালু করুন। Xiaomi-তে MeshDrop-এর জন্য অটোস্টার্টও অনুমতি দিন।",
   "Try again": "আবার চেষ্টা করুন",
-  "GNOME did not allow input capture. Press Try again, switch on \"Allow Remote Input Capturing\", then press Share.": "GNOME ইনপুট ক্যাপচারের অনুমতি দেয়নি। আবার চেষ্টা করুন চাপুন, \"Allow Remote Input Capturing\" চালু করুন, তারপর Share চাপুন।"
+  "GNOME did not allow input capture. Press Try again, switch on \"Allow Remote Input Capturing\", then press Share.": "GNOME ইনপুট ক্যাপচারের অনুমতি দেয়নি। আবার চেষ্টা করুন চাপুন, \"Allow Remote Input Capturing\" চালু করুন, তারপর Share চাপুন।",
+  "Reads the mouse and keyboard directly: GNOME does not ask each time.": "মাউস ও কীবোর্ড সরাসরি পড়া হচ্ছে: GNOME প্রতিবার জিজ্ঞেস করবে না।",
+  "Undo set up": "সেটআপ বাতিল করুন",
+  "GNOME asks each time MeshDrop starts. Set it up once (asks for your password) and it reads the mouse and keyboard directly instead; apps you run can then read the keyboard too.": "MeshDrop চালু হলেই GNOME জিজ্ঞেস করে। একবার সেটআপ করুন (পাসওয়ার্ড চাইবে), তারপর মাউস ও কীবোর্ড সরাসরি পড়া হবে; আপনার চালানো অ্যাপগুলোও তখন কীবোর্ড পড়তে পারবে।",
+  "Set up once": "একবার সেটআপ করুন",
+  "The mouse and keyboard reader stopped.": "মাউস ও কীবোর্ড রিডার থেমে গেছে।",
+  "Nothing changed: the password was not given.": "কিছু বদলায়নি: পাসওয়ার্ড দেওয়া হয়নি।",
+  "Setting up failed.": "সেটআপ ব্যর্থ হয়েছে।"
 }

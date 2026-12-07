@@ -891,5 +891,12 @@
   "Android on the phone stopped \"MeshDrop: PC mouse and keyboard\" although it is switched on. On the phone, turn it off and on again in Accessibility; on Xiaomi, also allow Autostart for MeshDrop.": "Android en el teléfono detuvo \"MeshDrop: PC mouse and keyboard\" aunque está activado. En el teléfono, desactívalo y vuelve a activarlo en Accesibilidad; en Xiaomi, permite también el Inicio automático de MeshDrop.",
   "{name} wants to use this phone. Android stopped \"MeshDrop: PC mouse and keyboard\": in Settings › Accessibility, turn it off and on again. On Xiaomi, also allow Autostart for MeshDrop.": "{name} quiere usar este teléfono. Android detuvo \"MeshDrop: PC mouse and keyboard\": en Ajustes › Accesibilidad, desactívalo y vuelve a activarlo. En Xiaomi, permite también el Inicio automático de MeshDrop.",
   "Try again": "Reintentar",
-  "GNOME did not allow input capture. Press Try again, switch on \"Allow Remote Input Capturing\", then press Share.": "GNOME no permitió la captura de entrada. Pulsa Reintentar, activa \"Allow Remote Input Capturing\" y luego pulsa Share."
+  "GNOME did not allow input capture. Press Try again, switch on \"Allow Remote Input Capturing\", then press Share.": "GNOME no permitió la captura de entrada. Pulsa Reintentar, activa \"Allow Remote Input Capturing\" y luego pulsa Share.",
+  "Reads the mouse and keyboard directly: GNOME does not ask each time.": "El ratón y el teclado se leen directamente: GNOME no pregunta cada vez.",
+  "Undo set up": "Deshacer configuración",
+  "GNOME asks each time MeshDrop starts. Set it up once (asks for your password) and it reads the mouse and keyboard directly instead; apps you run can then read the keyboard too.": "GNOME pregunta cada vez que se inicia MeshDrop. Configúralo una vez (pide tu contraseña) y leerá el ratón y el teclado directamente; las apps que ejecutes también podrán leer el teclado.",
+  "Set up once": "Configurar una vez",
+  "The mouse and keyboard reader stopped.": "El lector de ratón y teclado se detuvo.",
+  "Nothing changed: the password was not given.": "No cambió nada: no se introdujo la contraseña.",
+  "Setting up failed.": "La configuración falló."
 }
