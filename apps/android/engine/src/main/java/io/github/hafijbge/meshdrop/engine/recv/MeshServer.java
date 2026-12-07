@@ -43,6 +43,8 @@ public final class MeshServer {
     public static final int MAX_OFFER_BODY = 64 * 1024 * 1024;
     public static final int MAX_CHUNK_BODY = Chunks.CHUNK_SIZE + 16;
     private static final String PREFIX = "/mesh/v1/";
+    /** How long a kept connection waits for its next request (above the senders' 4 s reuse window). */
+    private static final int KEEP_IDLE_MS = 10_000;
     private static final Pattern UINT = Pattern.compile("^(0|[1-9][0-9]{0,9})$");
 
     public static final class Options {
@@ -206,7 +208,8 @@ public final class MeshServer {
 
     private void serve(SSLSocket sock) {
         // The handshake plus the request head must finish within headDeadlineMs in total: a client that
-        // drips one byte per idle period would otherwise hold a connection slot indefinitely.
+        // drips one byte per idle period would otherwise hold a connection slot indefinitely. A kept
+        // connection gets the same deadline for each next request head.
         java.util.concurrent.ScheduledFuture<?> deadline = DEADLINES.schedule(() -> closeQuietly(sock), opts.headDeadlineMs,
                 java.util.concurrent.TimeUnit.MILLISECONDS);
         try {
@@ -215,23 +218,31 @@ public final class MeshServer {
             String peer = Tls.peerId(sock.getSession());
             InputStream in = new BufferedInputStream(sock.getInputStream());
             OutputStream out = sock.getOutputStream();
-            Http.Request req;
-            try {
-                req = Http.readRequest(in);
-            } catch (Http.HeadTooLarge e) {
-                reply(out, 431, null);
-                return;
-            } catch (SocketTimeoutException e) {
-                return;
-            } catch (IOException e) {
-                reply(out, 400, err("bad-request"));
-                return;
+            for (boolean first = true; ; first = false) {
+                Http.Request req;
+                try {
+                    if (!first) sock.setSoTimeout(KEEP_IDLE_MS);
+                    req = Http.readRequest(in);
+                    sock.setSoTimeout(opts.idleTimeoutMs);
+                } catch (Http.HeadTooLarge e) {
+                    reply(out, 431, null);
+                    return;
+                } catch (SocketTimeoutException e) {
+                    return;
+                } catch (IOException e) {
+                    if (first) reply(out, 400, err("bad-request"));
+                    return;
+                }
+                if (req == null) return;
+                deadline.cancel(false);
+                Reply r = dispatch(req, peer, true);
+                if (r == null) return;
+                boolean keep = req.keepAlive() && req.consumed() && r.status >= 200 && r.status < 300 && server != null;
+                Http.writeResponse(out, r.status, r.body, r.contentType, keep);
+                if (!keep) return;
+                deadline = DEADLINES.schedule(() -> closeQuietly(sock), opts.headDeadlineMs + KEEP_IDLE_MS,
+                        java.util.concurrent.TimeUnit.MILLISECONDS);
             }
-            if (req == null) return;
-            deadline.cancel(false);
-            Reply r = dispatch(req, peer, true);
-            if (r == null) return;
-            Http.writeResponse(out, r.status, r.body, r.contentType);
         } catch (IOException e) {
             // client gone or handshake failed
         } finally {

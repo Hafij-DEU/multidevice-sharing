@@ -668,8 +668,10 @@ What the M4a Java engine (`apps/android/engine`) chose:
   in AndroidKeyStore; the certificate is the Node profile, built by the engine (`identity/X509.java`).
 - **Pinning inside the handshake**: the pinned client checks the server certificate in
   `X509ExtendedTrustManager.checkServerTrusted`, before its own certificate is sent.
-- **HTTP**: one request per connection, `Connection: close`; Content-Length or chunked bodies; head at most
-  16 KiB / 100 headers (431 otherwise); 30 s idle timeout; 64 concurrent connections.
+- **HTTP**: Content-Length or chunked bodies; head at most 16 KiB / 100 headers (431 otherwise); 30 s idle
+  timeout; 64 concurrent connections. A request with `Connection: keep-alive` whose body was read and whose
+  reply is 2xx keeps its connection for the next request (10 s to send its head); anything else is
+  `Connection: close`. Senders on both engines keep idle pinned connections per peer for 4 s and reuse them.
 - **Received files**: partial data in app storage; finished files are published to MediaStore
   `Download/MeshDrop/<path>`. Empty folders are created where the platform allows it (Android 11+).
 - **Pause receiving**: offers get `503 {"error":"paused"}`, like the desktop.

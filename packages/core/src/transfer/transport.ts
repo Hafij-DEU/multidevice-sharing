@@ -6,7 +6,7 @@ import type { Readable } from 'node:stream';
 import type { HubClient } from '../hub/client.ts';
 import type { Identity } from '../identity.ts';
 import { openEnvelope, sealEnvelope, type Envelope } from '../mesh/envelope.ts';
-import { DEFAULT_CONNECT_TIMEOUT_MS, connectPinned, pinnedRequest, type PinnedResponse } from '../tls.ts';
+import { DEFAULT_CONNECT_TIMEOUT_MS, pooledRequest, type PinnedResponse } from '../tls.ts';
 
 export interface TransportRequestOptions { timeoutMs: number; signal?: AbortSignal }
 
@@ -39,7 +39,7 @@ export class RelayReplyError extends Error {
 
 export interface LanTarget { deviceId: string; host?: string; port?: number }
 
-/** One request per pinned mutual-TLS connection to the target's LAN address (protocol v1 M1 path). */
+/** Requests over pinned mutual-TLS connections to the target's LAN address, kept for reuse (protocol v1 M1 path). */
 export class LanTransport implements Transport {
   readonly kind = 'lan' as const;
   readonly #id: Identity;
@@ -55,8 +55,7 @@ export class LanTransport implements Transport {
   async request(method: string, path: string, body: Buffer | Readable | undefined, headers: Record<string, string | number>, opts: TransportRequestOptions): Promise<PinnedResponse> {
     const { host, port, deviceId } = this.#t;
     if (!host || !port) throw new NoRouteError();
-    const sock = await connectPinned(host, port, this.#id, deviceId, { timeoutMs: this.#connectTimeoutMs });
-    return pinnedRequest(sock, method, path, body, headers, opts);
+    return pooledRequest(host, port, this.#id, deviceId, method, path, body, headers, { ...opts, connectTimeoutMs: this.#connectTimeoutMs });
   }
 }
 

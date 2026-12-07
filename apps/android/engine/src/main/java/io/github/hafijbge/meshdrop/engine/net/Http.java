@@ -9,7 +9,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import javax.net.ssl.SSLSocket;
 
-/** A minimal HTTP/1.1 codec: one request per connection, Content-Length or chunked bodies. */
+/**
+ * A minimal HTTP/1.1 codec: Content-Length or chunked bodies. A connection carries one request unless
+ * both sides say keep-alive (`exchange` + MeshServer), then several one after another.
+ */
 public final class Http {
     public static final int MAX_HEAD = 16 * 1024;
     public static final int MAX_HEADERS = 100;
@@ -37,13 +40,28 @@ public final class Http {
         public String path;
         public final Map<String, String> headers = new LinkedHashMap<>();
         InputStream in;
+        private boolean bodyRead;
 
         public String header(String name) {
             return headers.get(name);
         }
 
+        /** The client asked to keep the connection for another request. */
+        public boolean keepAlive() {
+            return "keep-alive".equalsIgnoreCase(String.valueOf(header("connection")).trim());
+        }
+
+        /** Nothing of this request is left unread on the connection. */
+        public boolean consumed() {
+            if (bodyRead) return true;
+            String te = header("transfer-encoding");
+            String cl = header("content-length");
+            return (te == null || !te.toLowerCase().contains("chunked")) && (cl == null || cl.trim().equals("0"));
+        }
+
         /** Reads the whole body, refusing more than `cap` bytes (also when Content-Length announces more). */
         public byte[] body(int cap) throws IOException {
+            bodyRead = true;
             String te = header("transfer-encoding");
             if (te != null && te.toLowerCase().contains("chunked")) return readChunked(in, cap);
             String cl = header("content-length");
@@ -64,6 +82,8 @@ public final class Http {
         public int status;
         public final Map<String, String> headers = new LinkedHashMap<>();
         public byte[] body = new byte[0];
+        /** The server keeps the connection open for another request. */
+        public boolean keepAlive;
 
         public String text() {
             return new String(body, StandardCharsets.UTF_8);
@@ -193,6 +213,10 @@ public final class Http {
     }
 
     public static void writeResponse(OutputStream out, int status, byte[] body, String contentType) throws IOException {
+        writeResponse(out, status, body, contentType, false);
+    }
+
+    public static void writeResponse(OutputStream out, int status, byte[] body, String contentType, boolean keepAlive) throws IOException {
         StringBuilder h = new StringBuilder("HTTP/1.1 ").append(status).append(' ').append(reason(status)).append("\r\n");
         if (body != null && body.length > 0) {
             if (contentType != null) h.append("Content-Type: ").append(contentType).append("\r\n");
@@ -200,7 +224,7 @@ public final class Http {
         } else if (status != 204) {
             h.append("Content-Length: 0\r\n");
         }
-        h.append("Connection: close\r\n\r\n");
+        h.append(keepAlive ? "Connection: keep-alive\r\n\r\n" : "Connection: close\r\n\r\n");
         out.write(h.toString().getBytes(StandardCharsets.ISO_8859_1));
         if (body != null && body.length > 0) out.write(body);
         out.flush();
@@ -220,6 +244,7 @@ public final class Http {
         parseHeaders(lines, r.headers);
         String te = r.headers.get("transfer-encoding");
         String cl = r.headers.get("content-length");
+        r.keepAlive = "keep-alive".equalsIgnoreCase(String.valueOf(r.headers.get("connection")).trim());
         if (r.status == 204 || r.status == 304) return r;
         if (te != null && te.toLowerCase().contains("chunked")) {
             r.body = readChunked(in, maxBody);
@@ -234,6 +259,7 @@ public final class Http {
             if (n > maxBody) throw new BodyTooLarge();
             r.body = readExactly(in, (int) n);
         } else {
+            r.keepAlive = false; // the body ends where the connection does
             ByteArrayOutputStream b = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             for (int k; (k = in.read(buf)) > 0; ) {
@@ -248,19 +274,30 @@ public final class Http {
     /** One request on a fresh connection, which is closed afterwards. */
     public static Response request(SSLSocket s, String method, String path, Map<String, String> headers, byte[] body, int maxBody) throws IOException {
         try {
-            StringBuilder h = new StringBuilder(method).append(' ').append(path).append(" HTTP/1.1\r\n");
-            h.append("Host: ").append(s.getInetAddress().getHostAddress()).append(':').append(s.getPort()).append("\r\n");
-            if (headers != null) for (Map.Entry<String, String> e : headers.entrySet()) h.append(e.getKey()).append(": ").append(e.getValue()).append("\r\n");
-            if (body != null) h.append("Content-Length: ").append(body.length).append("\r\n");
-            else if (!method.equals("GET")) h.append("Content-Length: 0\r\n");
-            h.append("Connection: close\r\n\r\n");
-            OutputStream out = s.getOutputStream();
-            out.write(h.toString().getBytes(StandardCharsets.ISO_8859_1));
-            if (body != null) out.write(body);
-            out.flush();
-            return readResponse(new java.io.BufferedInputStream(s.getInputStream()), maxBody);
+            return exchange(s, new java.io.BufferedInputStream(s.getInputStream()), method, path, headers, body, maxBody, false);
         } finally {
             s.close();
         }
+    }
+
+    /**
+     * One request on `s` (read through `in`, which the caller keeps for the connection's life). With
+     * `keepAlive` it asks the server to keep the connection; the response's `keepAlive` says if it did.
+     */
+    public static Response exchange(SSLSocket s, InputStream in, String method, String path, Map<String, String> headers, byte[] body, int maxBody, boolean keepAlive)
+            throws IOException {
+        StringBuilder h = new StringBuilder(method).append(' ').append(path).append(" HTTP/1.1\r\n");
+        h.append("Host: ").append(s.getInetAddress().getHostAddress()).append(':').append(s.getPort()).append("\r\n");
+        if (headers != null) for (Map.Entry<String, String> e : headers.entrySet()) h.append(e.getKey()).append(": ").append(e.getValue()).append("\r\n");
+        if (body != null) h.append("Content-Length: ").append(body.length).append("\r\n");
+        else if (!method.equals("GET")) h.append("Content-Length: 0\r\n");
+        h.append(keepAlive ? "Connection: keep-alive\r\n\r\n" : "Connection: close\r\n\r\n");
+        OutputStream out = s.getOutputStream();
+        out.write(h.toString().getBytes(StandardCharsets.ISO_8859_1));
+        if (body != null) out.write(body);
+        out.flush();
+        Response r = readResponse(in, maxBody);
+        r.keepAlive &= keepAlive;
+        return r;
     }
 }

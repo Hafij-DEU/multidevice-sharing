@@ -40,6 +40,30 @@ public class MeshServerTest {
     }
 
     @Test
+    public void aKeptConnectionServesRequestsOneAfterAnother() throws Exception {
+        try (Peers.Receiver r = Peers.receiver(tmp.newFolder())) {
+            javax.net.ssl.SSLSocket s = Tls.connect(Tls.probeClient(), "127.0.0.1", r.port, 3000);
+            try {
+                java.io.InputStream in = new java.io.BufferedInputStream(s.getInputStream());
+                for (int i = 0; i < 3; i++) {
+                    Http.Response resp = Http.exchange(s, in, "GET", "/mesh/v1/info", null, null, 4096, true);
+                    assertEquals(200, resp.status);
+                    assertEquals(true, resp.keepAlive);
+                }
+                // an error reply closes the connection
+                Http.Response nf = Http.exchange(s, in, "GET", "/nope", null, null, 4096, true);
+                assertEquals(404, nf.status);
+                assertEquals(false, nf.keepAlive);
+            } finally {
+                s.close();
+            }
+            // a client that does not ask keeps the old one-request connection
+            Http.Response once = Http.request(Tls.connect(Tls.probeClient(), "127.0.0.1", r.port, 3000), "GET", "/mesh/v1/info", null, null, 4096);
+            assertEquals(false, once.keepAlive);
+        }
+    }
+
+    @Test
     public void anUntrustedPeerGets403AndUnknownRoutes404() throws Exception {
         try (Peers.Receiver r = Peers.receiver(tmp.newFolder())) {
             Identity stranger = Identity.loadOrCreate(tmp.newFolder(), new PlainKeyVault());

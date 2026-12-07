@@ -14,6 +14,7 @@ import {
   connectPinned,
   peerDeviceId,
   pinnedRequest,
+  pooledRequest,
   serverTlsOptions,
 } from '../src/tls.ts';
 
@@ -160,6 +161,34 @@ describe('pinnedRequest', () => {
     server.on('tlsClientError', () => {});
     return listen(server, new Set());
   }
+
+  it('pooledRequest keeps the connection for the next request, and opens a new one once the peer closed it', async () => {
+    let closeNext = false;
+    const server = createHttpsServer(serverTlsOptions(A), (req, res) => {
+      req.resume();
+      req.on('end', () => {
+        if (closeNext) res.setHeader('connection', 'close');
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ url: req.url }));
+      });
+    });
+    server.on('tlsClientError', () => {});
+    let conns = 0;
+    server.on('secureConnection', () => conns++);
+    const port = await listen(server, new Set());
+    const call = (path: string, body?: Buffer) =>
+      pooledRequest('127.0.0.1', port, B, A.deviceId, body ? 'PUT' : 'GET', path, body, {}, { timeoutMs: 5000 });
+    const r1 = await call('/one');
+    const r2 = await call('/two', Buffer.from('x'.repeat(1000)));
+    const r3 = await call('/three');
+    expect([r1.json, r2.json, r3.json]).toEqual([{ url: '/one' }, { url: '/two' }, { url: '/three' }]);
+    expect(conns).toBe(1);
+    closeNext = true;
+    expect((await call('/four')).json).toEqual({ url: '/four' }); // the kept connection; this reply closes it
+    closeNext = false;
+    expect((await call('/five')).json).toEqual({ url: '/five' });
+    expect(conns).toBe(2);
+  });
 
   it('POSTs JSON and parses a JSON response; server sees the pinned peer', async () => {
     let seenPeer: string | null = null;

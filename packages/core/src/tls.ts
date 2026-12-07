@@ -130,6 +130,85 @@ export function connectPinned(
   });
 }
 
+/**
+ * Idle pinned connections kept for reuse, per peer address, device id and our own identity. They
+ * are dropped after IDLE_KEEP_MS, below the keep-alive timeouts of both servers (Node 5 s, Android
+ * MeshServer 10 s), so a reused socket is very rarely one the peer is closing.
+ */
+const IDLE_KEEP_MS = 4000;
+const MAX_IDLE_PER_PEER = 8;
+interface IdleSock { sock: TLSSocket; timer: ReturnType<typeof setTimeout> }
+const idle = new Map<string, IdleSock[]>();
+
+function dropIdle(key: string, e: IdleSock): void {
+  clearTimeout(e.timer);
+  const list = idle.get(key);
+  const i = list?.indexOf(e) ?? -1;
+  if (list && i >= 0) list.splice(i, 1);
+  if (list && list.length === 0) idle.delete(key);
+}
+
+function takeIdle(key: string): TLSSocket | undefined {
+  for (let e = idle.get(key)?.at(-1); e; e = idle.get(key)?.at(-1)) {
+    dropIdle(key, e);
+    if (!e.sock.destroyed && !socketErrors.has(e.sock)) {
+      e.sock.ref();
+      return e.sock;
+    }
+    e.sock.destroy();
+  }
+  return undefined;
+}
+
+function putIdle(key: string, sock: TLSSocket): void {
+  const list = idle.get(key) ?? [];
+  if (sock.destroyed || socketErrors.has(sock) || list.length >= MAX_IDLE_PER_PEER) {
+    sock.destroy();
+    return;
+  }
+  const e: IdleSock = { sock, timer: setTimeout(() => (dropIdle(key, e), sock.destroy()), IDLE_KEEP_MS) };
+  e.timer.unref();
+  sock.unref(); // an idle connection never keeps the process alive
+  sock.once('close', () => dropIdle(key, e));
+  list.push(e);
+  idle.set(key, list);
+}
+
+/** The peer closed a kept connection just as we reused it: nothing of the request was processed. */
+function staleReuse(e: unknown): boolean {
+  const code = (e as { code?: unknown } | null)?.code;
+  return code === 'ECONNRESET' || code === 'EPIPE' || (e instanceof Error && e.message === 'socket closed before request');
+}
+
+/**
+ * `pinnedRequest` over a kept connection to the peer when one is idle, else over a new pinned one
+ * (`connectPinned`). The connection is kept afterwards when the peer agrees. A reused connection
+ * the peer had just closed is retried once on a new one (Buffer or empty bodies only).
+ */
+export async function pooledRequest(
+  host: string,
+  port: number,
+  id: Identity,
+  deviceId: string,
+  method: string,
+  path: string,
+  body: Buffer | Readable | undefined,
+  headers: Record<string, string | number>,
+  opts: PinnedRequestOptions & { connectTimeoutMs?: number },
+): Promise<PinnedResponse> {
+  const key = `${id.deviceId}>${deviceId}@${host}:${port}`;
+  const ro: PinnedRequestOptions = { timeoutMs: opts.timeoutMs, signal: opts.signal, reuse: (s) => putIdle(key, s) };
+  const fresh = () => connectPinned(host, port, id, deviceId, { timeoutMs: opts.connectTimeoutMs });
+  const kept = takeIdle(key);
+  if (!kept) return pinnedRequest(await fresh(), method, path, body, headers, ro);
+  try {
+    return await pinnedRequest(kept, method, path, body, headers, ro);
+  } catch (e) {
+    if (!staleReuse(e) || (body !== undefined && !Buffer.isBuffer(body)) || opts.signal?.aborted) throw e;
+    return pinnedRequest(await fresh(), method, path, body, headers, ro);
+  }
+}
+
 export interface PinnedResponse {
   status: number;
   /** Parsed body when the response content-type is application/json. */
@@ -142,6 +221,8 @@ export interface PinnedRequestOptions {
   timeoutMs?: number;
   /** Aborts the request: the socket is destroyed and the promise rejects with an AbortError. */
   signal?: AbortSignal;
+  /** Keep the connection: called with the socket once the response is through and Node let go of it. */
+  reuse?: (sock: TLSSocket) => void;
 }
 
 function abortError(): Error {
@@ -152,10 +233,10 @@ function abortError(): Error {
 
 /**
  * Performs ONE HTTP/1.1 request over an already-pinned socket and resolves with the full
- * response. The socket is single-use: we pass no agent (Node then sends `Connection: close`) and
- * destroy the socket when the request settles, so callers open a fresh `connectPinned` per
- * request. That costs one handshake per ~4 MiB chunk, which is negligible, and removes any
- * keep-alive reuse/ordering hazards.
+ * response. Without `opts.reuse` the socket is single-use: we pass no agent (Node then sends
+ * `Connection: close`) and destroy the socket when the request settles. With `opts.reuse` the
+ * request asks for keep-alive, and when the peer agrees the clean socket goes to `reuse` once
+ * Node has freed it, ready for the next request (see `pooledRequest`).
  *
  * `body` may be a Buffer (Content-Length set automatically) or a Readable (streamed; chunked
  * unless the caller passes a `content-length` header).
@@ -172,7 +253,7 @@ export function pinnedRequest(
   opts: PinnedRequestOptions = {},
 ): Promise<PinnedResponse> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_REQUEST_IDLE_TIMEOUT_MS;
-  const { signal } = opts;
+  const { signal, reuse } = opts;
   const preError = socketErrors.get(sock) ?? (signal?.aborted ? abortError() : undefined);
   if (preError || sock.destroyed) {
     sock.destroy();
@@ -189,7 +270,7 @@ export function pinnedRequest(
       // No `agent`: with createConnection and no agent, Node uses the socket directly and sends
       // `Connection: close`. (`agent: false` would route through a fresh Agent and ignore createConnection.)
       createConnection: () => sock,
-      headers: { host: hostHeader, ...headers },
+      headers: reuse ? { host: hostHeader, connection: 'keep-alive', ...headers } : { host: hostHeader, ...headers },
     });
 
     let done = false;
@@ -199,7 +280,9 @@ export function pinnedRequest(
       sock.setTimeout(0);
       sock.removeListener('timeout', onTimeout);
       signal?.removeEventListener('abort', onAbort);
-      sock.destroy();
+      // Node hands a kept-alive socket back with a 'free' event once the response is fully read.
+      if (!err && reuse && req.shouldKeepAlive && !sock.destroyed) sock.once('free', () => reuse(sock));
+      else sock.destroy();
       if (err && body && !Buffer.isBuffer(body)) body.destroy();
       if (err) reject(err);
       else resolve(res!);
