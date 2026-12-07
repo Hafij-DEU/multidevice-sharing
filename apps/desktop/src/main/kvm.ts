@@ -170,9 +170,21 @@ export class Adb {
     return out.trim();
   }
 
-  /** Connects to a phone with wireless debugging on, found by its LAN address; returns its serial. */
+  /** The phone at this LAN address, over a USB cable (its Wi-Fi address tells which phone it is). */
+  async #usb(have: AdbDevice[], ip: string): Promise<string | null> {
+    for (const d of have) {
+      if (d.state !== 'device' || d.serial.includes(':')) continue;
+      const out = await this.#adb(['-s', d.serial, 'shell', 'ip -o -4 addr'], 4000).catch(() => '');
+      if (out.includes(` ${ip}/`)) return d.serial;
+    }
+    return null;
+  }
+
+  /** Finds the phone at this LAN address: over USB, or wireless debugging (connecting it); its serial. */
   async connect(ip: string): Promise<string | null> {
     const have = await this.devices().catch(() => []);
+    const usb = await this.#usb(have, ip);
+    if (usb) return usb;
     const already = have.find((d) => d.state === 'device' && d.serial.startsWith(`${ip}:`));
     if (already) return already.serial;
     const mdns = await this.#adb(['mdns', 'services'], 8000).catch(() => '');
@@ -273,6 +285,10 @@ export interface KvmDeps {
 
 interface Session {
   target: KvmTarget;
+  /** the mode the user picked (target.mode is a11y when adb was not there and Accessibility stood in) */
+  asked: KvmTarget['mode'];
+  /** when it was opened (a stand-in is tried again for adb after a while) */
+  opened: number;
   lane: LaneDrive | null;
   injector: Injector | null;
   w: number;
@@ -354,7 +370,7 @@ export class Kvm {
     else this.#sendSides();
     for (const id of [...this.#sessions.keys()]) {
       const t = s.targets.find((x) => x.deviceId === id);
-      if (!t || t.side === 'off' || t.mode !== this.#sessions.get(id)!.target.mode) this.#endSession(id);
+      if (!t || t.side === 'off' || t.mode !== this.#sessions.get(id)!.asked) this.#endSession(id);
     }
     if (this.#running) this.#prewarm();
   }
@@ -584,8 +600,17 @@ export class Kvm {
 
   async #openSession(target: KvmTarget): Promise<Session> {
     const have = this.#sessions.get(target.deviceId);
-    if (have && (target.mode !== 'adb' || (have.injector && !have.injector.dead))) return have;
+    const standIn = have && have.asked === 'adb' && have.target.mode === 'a11y';
+    if (have && (target.mode !== 'adb' || (have.injector && !have.injector.dead) || (standIn && (have === this.#driving || Date.now() - have.opened < 60_000)))) return have;
     if (have) this.#endSession(target.deviceId);
+    // adb: its cable or wireless debugging first; without either, Accessibility stands in when it is on
+    let serial: string | null = null;
+    if (target.mode === 'adb') {
+      const host = await this.#d.lanHost(target.deviceId).catch(() => null);
+      serial = target.serial || (host ? await this.#d.adb.connect(host).catch(() => null) : null);
+    }
+    const asked = target.mode;
+    if (asked === 'adb' && !serial) target = { ...target, mode: 'a11y' };
     const key = LaneDrive.newKey();
     const r = await this.#d.appSend(target.deviceId, { kind: 'kvm-start', key: key.toString('base64'), mode: target.mode });
     const b = (r.body ?? {}) as Record<string, unknown>;
@@ -593,6 +618,8 @@ export class Kvm {
     if (r.status !== 200 || typeof b.port !== 'number') throw new Error(t('The phone did not answer. Update MeshDrop on the phone.'));
     const s: Session = {
       target,
+      asked,
+      opened: Date.now(),
       lane: null,
       injector: null,
       w: Number(b.w) || 1080,
@@ -606,15 +633,14 @@ export class Kvm {
       movedAt: 0,
       moveTimer: null,
     };
+    if (asked === 'adb' && target.mode === 'a11y' && !s.inject) {
+      void this.#d.appSend(target.deviceId, { kind: 'kvm-stop' }).catch(() => undefined);
+      throw new Error(t('No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on "MeshDrop: PC mouse and keyboard" in its Accessibility settings.'));
+    }
     if (target.mode === 'a11y' && !s.inject && b.a11yStopped === true)
       throw new Error(t('Android on the phone stopped "MeshDrop: PC mouse and keyboard" although it is switched on. On the phone, turn it off and on again in Accessibility; on Xiaomi, also allow Autostart for MeshDrop.'));
     if (target.mode === 'a11y' && !s.inject) throw new Error(t('Turn on "MeshDrop: PC mouse and keyboard" in the phone\'s Accessibility settings, or use Wireless debugging.'));
-    if (target.mode === 'adb') {
-      const host = await this.#d.lanHost(target.deviceId).catch(() => null);
-      const serial = target.serial || (host ? await this.#d.adb.connect(host).catch(() => null) : null);
-      if (!serial) throw new Error(t('Wireless debugging is not connected for this phone. Pair it on the Keyboard and mouse page.'));
-      s.injector = await this.#d.adb.injector(serial);
-    }
+    if (target.mode === 'adb') s.injector = await this.#d.adb.injector(serial!);
     const host = await this.#d.lanHost(target.deviceId).catch(() => null);
     if (host) {
       s.lane = new LaneDrive({
@@ -693,6 +719,12 @@ export class Kvm {
     this.#lastMotion = now;
     const set = this.#d.settings();
     const k = set.speed * s.density * accelGain(set.accel, dx, dy, dt);
+    if (s.injector?.dead) {
+      // adb went away (cable out, adb restarted): come home instead of typing into nothing
+      this.#error = t('Wireless debugging ended.');
+      this.#goHome(null);
+      return;
+    }
     const r = step(s.target.side, this.#desk, this.#x, this.#y, dx * k, dy * k, s.w, s.h);
     if ('home' in r) {
       this.#goHome(r.home);

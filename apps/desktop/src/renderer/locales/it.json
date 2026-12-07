@@ -832,7 +832,6 @@
   "Allow this PC on the phone first: MeshDrop on the phone › Remote › \"A PC's mouse and keyboard\".": "Prima consenti questo PC sul telefono: MeshDrop sul telefono › Remoto › \"Mouse e tastiera di un PC\".",
   "The phone did not answer. Update MeshDrop on the phone.": "Il telefono non ha risposto. Aggiorna MeshDrop sul telefono.",
   "Turn on \"MeshDrop: PC mouse and keyboard\" in the phone's Accessibility settings, or use Wireless debugging.": "Attiva \"MeshDrop: PC mouse and keyboard\" nelle impostazioni di Accessibilità del telefono oppure usa il Debug wireless.",
-  "Wireless debugging is not connected for this phone. Pair it on the Keyboard and mouse page.": "Il debug wireless non è collegato per questo telefono. Associalo nella sezione Tastiera e mouse.",
   "Off": "Disattivato",
   "Left of this screen": "A sinistra di questo schermo",
   "Right of this screen": "A destra di questo schermo",
@@ -899,5 +898,6 @@
   "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "Pronto: premi Ctrl due volte o spingi il puntatore oltre il bordo scelto.",
   "Ready: press Ctrl twice to switch.": "Pronto: premi Ctrl due volte per passare.",
   "Also switch by pushing the pointer past this screen's edge": "Passa anche spingendo il puntatore oltre il bordo di questo schermo",
-  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "Disattivato di norma: Ubuntu non dice alle app dove si trova il puntatore, quindi MeshDrop lo stima, e una stima che deriva può cambiare dispositivo mentre stai solo facendo clic."
+  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "Disattivato di norma: Ubuntu non dice alle app dove si trova il puntatore, quindi MeshDrop lo stima, e una stima che deriva può cambiare dispositivo mentre stai solo facendo clic.",
+  "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "Nessun cavo USB né debug wireless verso questo telefono. Collegalo, attiva il Debug wireless o attiva \"MeshDrop: PC mouse and keyboard\" nelle impostazioni di Accessibilità."
 }

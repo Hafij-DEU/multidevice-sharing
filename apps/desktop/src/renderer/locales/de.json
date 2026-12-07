@@ -832,7 +832,6 @@
   "Allow this PC on the phone first: MeshDrop on the phone › Remote › \"A PC's mouse and keyboard\".": "Erlauben Sie diesen PC zuerst auf dem Telefon: MeshDrop auf dem Telefon › Fernbedienung › „Maus und Tastatur eines PCs“.",
   "The phone did not answer. Update MeshDrop on the phone.": "Das Telefon hat nicht geantwortet. Aktualisieren Sie MeshDrop auf dem Telefon.",
   "Turn on \"MeshDrop: PC mouse and keyboard\" in the phone's Accessibility settings, or use Wireless debugging.": "Aktivieren Sie „MeshDrop: PC mouse and keyboard“ in den Bedienungshilfen des Telefons oder nutzen Sie Debugging über WLAN.",
-  "Wireless debugging is not connected for this phone. Pair it on the Keyboard and mouse page.": "Debugging über WLAN ist für dieses Telefon nicht verbunden. Koppeln Sie es im Bereich Tastatur und Maus.",
   "Off": "Aus",
   "Left of this screen": "Links von diesem Bildschirm",
   "Right of this screen": "Rechts von diesem Bildschirm",
@@ -899,5 +898,6 @@
   "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "Bereit: Drücken Sie zweimal Strg oder schieben Sie den Zeiger über den gewählten Rand.",
   "Ready: press Ctrl twice to switch.": "Bereit: Zum Wechseln zweimal Strg drücken.",
   "Also switch by pushing the pointer past this screen's edge": "Auch wechseln, wenn der Zeiger über den Rand dieses Bildschirms geschoben wird",
-  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "Standardmäßig aus: Ubuntu verrät Apps nicht, wo der Zeiger ist; MeshDrop schätzt das, und eine abdriftende Schätzung kann wechseln, während Sie nur klicken."
+  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "Standardmäßig aus: Ubuntu verrät Apps nicht, wo der Zeiger ist; MeshDrop schätzt das, und eine abdriftende Schätzung kann wechseln, während Sie nur klicken.",
+  "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "Kein USB-Kabel und kein Debugging über WLAN zu diesem Telefon. Schließen Sie es an, schalten Sie Debugging über WLAN ein oder aktivieren Sie „MeshDrop: PC mouse and keyboard“ in den Bedienungshilfen."
 }

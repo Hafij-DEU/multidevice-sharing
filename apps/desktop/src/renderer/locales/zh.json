@@ -832,7 +832,6 @@
   "Allow this PC on the phone first: MeshDrop on the phone › Remote › \"A PC's mouse and keyboard\".": "请先在手机上允许这台电脑：手机上的 MeshDrop › 遥控 › “电脑的鼠标和键盘”。",
   "The phone did not answer. Update MeshDrop on the phone.": "手机没有响应。请更新手机上的 MeshDrop。",
   "Turn on \"MeshDrop: PC mouse and keyboard\" in the phone's Accessibility settings, or use Wireless debugging.": "请在手机的无障碍设置中打开“MeshDrop: PC mouse and keyboard”，或使用无线调试。",
-  "Wireless debugging is not connected for this phone. Pair it on the Keyboard and mouse page.": "此手机的无线调试未连接。请在“键盘和鼠标”部分配对。",
   "Off": "关闭",
   "Left of this screen": "在此屏幕左侧",
   "Right of this screen": "在此屏幕右侧",
@@ -899,5 +898,6 @@
   "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "就绪：按两次 Ctrl，或把指针推过你选的边缘。",
   "Ready: press Ctrl twice to switch.": "就绪：按两次 Ctrl 切换。",
   "Also switch by pushing the pointer past this screen's edge": "也可把指针推过此屏幕边缘来切换",
-  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "默认关闭：Ubuntu 不会告诉应用指针的位置，MeshDrop 只能估算；估算偏移时，你只是在点击也可能被切换。"
+  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "默认关闭：Ubuntu 不会告诉应用指针的位置，MeshDrop 只能估算；估算偏移时，你只是在点击也可能被切换。",
+  "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "这部手机既没有 USB 线也没有无线调试。请插上数据线、打开无线调试，或在无障碍设置中打开“MeshDrop: PC mouse and keyboard”。"
 }

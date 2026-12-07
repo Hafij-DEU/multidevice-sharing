@@ -32,6 +32,27 @@ describe('kvm geometry', () => {
 });
 
 describe('adb parsing', () => {
+  it('finds the phone on a USB cable by its Wi-Fi address', async () => {
+    const { mkdtempSync, writeFileSync, chmodSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const bin = join(mkdtempSync(join(tmpdir(), 'adb-')), 'adb');
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+case "$*" in
+  "devices -l") printf 'List of devices attached\\nUSB1 device usb:1 model:A\\nUSB2 device usb:2 model:B\\n' ;;
+  "-s USB1 shell ip -o -4 addr") echo "3: wlan0    inet 192.168.1.20/24 brd 192.168.1.255" ;;
+  "-s USB2 shell ip -o -4 addr") echo "3: wlan0    inet 192.168.1.9/24 brd 192.168.1.255" ;;
+  *) exit 1 ;;
+esac
+`,
+    );
+    chmodSync(bin, 0o755);
+    expect(await new Adb(bin).connect('192.168.1.9')).toBe('USB2');
+    expect(await new Adb(bin).connect('192.168.1.7')).toBeNull();
+  });
+
   it('reads devices and mDNS services', () => {
     expect(parseDevices('List of devices attached\n192.168.1.9:41235 device product:x model:Redmi_Note_12 device:y\nR5CT unauthorized usb:1\n\n')).toEqual([
       { serial: '192.168.1.9:41235', state: 'device', model: 'Redmi Note 12' },
@@ -102,6 +123,25 @@ async function fakePhone() {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('Kvm', () => {
+  it('uses Accessibility when a Wireless debugging phone has no adb link', async () => {
+    const h = fakeHelper();
+    const phone = await fakePhone();
+    const settings: KvmSettings = { on: true, targets: [{ deviceId: PHONE, side: 'right', mode: 'adb' }], speed: 1, accel: 'off', rightClick: 'back' };
+    const kvm = new Kvm({ settings: () => settings, appSend: phone.appSend, lanHost: async () => '127.0.0.1', spawnCapture: () => h.p, adb: new Adb('/nonexistent-adb'), changed: () => {} });
+    h.say('z 1920 1080 0 0');
+    h.say('r');
+    await wait(100);
+    expect(phone.sent.find((m) => m.kind === 'kvm-start')?.mode).toBe('a11y');
+    h.say('a 2 1919.0 540.0');
+    await wait(50);
+    expect(kvm.view().driving).toBe(PHONE);
+    h.say('b 272 1');
+    await wait(80);
+    expect(phone.events).toContainEqual({ t: 'btn', b: 1, d: true, x: 0, y: 1000 });
+    kvm.dispose();
+    phone.sock.close();
+  });
+
   it('switches with Ctrl twice: this PC, the phone, this PC; no edges unless asked', async () => {
     const h = fakeHelper();
     const phone = await fakePhone();

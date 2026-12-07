@@ -832,7 +832,6 @@
   "Allow this PC on the phone first: MeshDrop on the phone › Remote › \"A PC's mouse and keyboard\".": "Önce telefonda bu bilgisayara izin verin: telefonda MeshDrop › Uzaktan › \"Bir bilgisayarın faresi ve klavyesi\".",
   "The phone did not answer. Update MeshDrop on the phone.": "Telefon yanıt vermedi. Telefondaki MeshDrop'u güncelleyin.",
   "Turn on \"MeshDrop: PC mouse and keyboard\" in the phone's Accessibility settings, or use Wireless debugging.": "Telefonun Erişilebilirlik ayarlarında \"MeshDrop: PC mouse and keyboard\" seçeneğini açın ya da Kablosuz hata ayıklamayı kullanın.",
-  "Wireless debugging is not connected for this phone. Pair it on the Keyboard and mouse page.": "Bu telefon için kablosuz hata ayıklama bağlı değil. Klavye ve fare bölümünde eşleştirin.",
   "Off": "Kapalı",
   "Left of this screen": "Bu ekranın solunda",
   "Right of this screen": "Bu ekranın sağında",
@@ -899,5 +898,6 @@
   "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "Hazır: Ctrl'ye iki kez basın ya da imleci seçtiğiniz kenarın ötesine itin.",
   "Ready: press Ctrl twice to switch.": "Hazır: geçmek için Ctrl'ye iki kez basın.",
   "Also switch by pushing the pointer past this screen's edge": "Ayrıca imleci bu ekranın kenarından iterek geç",
-  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "Varsayılan olarak kapalı: Ubuntu imlecin nerede olduğunu uygulamalara söylemez, MeshDrop tahmin eder; kayan bir tahmin siz yalnızca tıklarken geçiş yapabilir."
+  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "Varsayılan olarak kapalı: Ubuntu imlecin nerede olduğunu uygulamalara söylemez, MeshDrop tahmin eder; kayan bir tahmin siz yalnızca tıklarken geçiş yapabilir.",
+  "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "Bu telefona USB kablosu ya da kablosuz hata ayıklama yok. Telefonu takın, Kablosuz hata ayıklamayı açın ya da Erişilebilirlik ayarlarında \"MeshDrop: PC mouse and keyboard\" seçeneğini açın."
 }

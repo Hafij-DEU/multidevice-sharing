@@ -832,7 +832,6 @@
   "Allow this PC on the phone first: MeshDrop on the phone › Remote › \"A PC's mouse and keyboard\".": "پہلے فون پر اس پی سی کو اجازت دیں: فون پر MeshDrop › ریموٹ › \"پی سی کا ماؤس اور کی بورڈ\"۔",
   "The phone did not answer. Update MeshDrop on the phone.": "فون نے جواب نہیں دیا۔ فون پر MeshDrop اپ ڈیٹ کریں۔",
   "Turn on \"MeshDrop: PC mouse and keyboard\" in the phone's Accessibility settings, or use Wireless debugging.": "فون کی ایکسیسبلٹی سیٹنگز میں \"MeshDrop: PC mouse and keyboard\" آن کریں، یا وائرلیس ڈیبگنگ استعمال کریں۔",
-  "Wireless debugging is not connected for this phone. Pair it on the Keyboard and mouse page.": "اس فون کے لیے وائرلیس ڈیبگنگ جڑی نہیں ہے۔ کی بورڈ اور ماؤس والے حصے میں پیئر کریں۔",
   "Off": "بند",
   "Left of this screen": "اس اسکرین کے بائیں",
   "Right of this screen": "اس اسکرین کے دائیں",
@@ -899,5 +898,6 @@
   "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "تیار: دو بار Ctrl دبائیں، یا پوائنٹر کو چنے گئے کنارے سے آگے دھکیلیں۔",
   "Ready: press Ctrl twice to switch.": "تیار: بدلنے کے لیے دو بار Ctrl دبائیں۔",
   "Also switch by pushing the pointer past this screen's edge": "اس اسکرین کے کنارے سے پوائنٹر دھکیل کر بھی بدلیں",
-  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "ڈیفالٹ طور پر بند: Ubuntu ایپس کو نہیں بتاتا کہ پوائنٹر کہاں ہے، اس لیے MeshDrop اندازہ لگاتا ہے؛ اندازہ کھسک جائے تو صرف کلک کرتے ہوئے بھی ڈیوائس بدل سکتی ہے۔"
+  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "ڈیفالٹ طور پر بند: Ubuntu ایپس کو نہیں بتاتا کہ پوائنٹر کہاں ہے، اس لیے MeshDrop اندازہ لگاتا ہے؛ اندازہ کھسک جائے تو صرف کلک کرتے ہوئے بھی ڈیوائس بدل سکتی ہے۔",
+  "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "اس فون سے نہ USB کیبل ہے نہ وائرلیس ڈیبگنگ۔ کیبل لگائیں، وائرلیس ڈیبگنگ آن کریں، یا اس کی ایکسیسبلٹی سیٹنگز میں \"MeshDrop: PC mouse and keyboard\" آن کریں۔"
 }

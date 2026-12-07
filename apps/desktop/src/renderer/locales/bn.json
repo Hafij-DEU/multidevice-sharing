@@ -832,7 +832,6 @@
   "Allow this PC on the phone first: MeshDrop on the phone › Remote › \"A PC's mouse and keyboard\".": "আগে ফোনে এই পিসিকে অনুমতি দিন: ফোনে MeshDrop › রিমোট › \"পিসির মাউস ও কীবোর্ড\"।",
   "The phone did not answer. Update MeshDrop on the phone.": "ফোন সাড়া দেয়নি। ফোনে MeshDrop আপডেট করুন।",
   "Turn on \"MeshDrop: PC mouse and keyboard\" in the phone's Accessibility settings, or use Wireless debugging.": "ফোনের অ্যাক্সেসিবিলিটি সেটিংসে \"MeshDrop: PC mouse and keyboard\" চালু করুন, অথবা ওয়্যারলেস ডিবাগিং ব্যবহার করুন।",
-  "Wireless debugging is not connected for this phone. Pair it on the Keyboard and mouse page.": "এই ফোনের জন্য ওয়্যারলেস ডিবাগিং সংযুক্ত নয়। কীবোর্ড ও মাউস অংশে পেয়ার করুন।",
   "Off": "বন্ধ",
   "Left of this screen": "এই স্ক্রিনের বাঁয়ে",
   "Right of this screen": "এই স্ক্রিনের ডানে",
@@ -899,5 +898,6 @@
   "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "প্রস্তুত: দুবার Ctrl চাপুন, অথবা বেছে নেওয়া কিনারা পেরিয়ে পয়েন্টার ঠেলুন।",
   "Ready: press Ctrl twice to switch.": "প্রস্তুত: বদলাতে দুবার Ctrl চাপুন।",
   "Also switch by pushing the pointer past this screen's edge": "এই স্ক্রিনের কিনারা পেরিয়ে পয়েন্টার ঠেলেও বদলান",
-  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "ডিফল্টভাবে বন্ধ: পয়েন্টার কোথায় তা Ubuntu অ্যাপকে জানায় না, তাই MeshDrop অনুমান করে; অনুমান সরে গেলে শুধু ক্লিক করার সময়ও বদলে যেতে পারে।"
+  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "ডিফল্টভাবে বন্ধ: পয়েন্টার কোথায় তা Ubuntu অ্যাপকে জানায় না, তাই MeshDrop অনুমান করে; অনুমান সরে গেলে শুধু ক্লিক করার সময়ও বদলে যেতে পারে।",
+  "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "এই ফোনে USB কেবল বা ওয়্যারলেস ডিবাগিং নেই। কেবল লাগান, ওয়্যারলেস ডিবাগিং চালু করুন, অথবা এর অ্যাক্সেসিবিলিটি সেটিংসে \"MeshDrop: PC mouse and keyboard\" চালু করুন।"
 }
