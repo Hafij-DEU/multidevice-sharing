@@ -840,10 +840,8 @@
   "Below this screen": "Unter diesem Bildschirm",
   "a phone": "ein Telefon",
   "Keyboard and mouse": "Tastatur und Maus",
-  "Push the pointer past a screen edge to use a phone with this PC's mouse, touchpad and keyboard. Push it back, or press Scroll Lock or Ctrl+Alt+Esc, to come home.": "Schieben Sie den Zeiger über einen Bildschirmrand, um ein Telefon mit Maus, Touchpad und Tastatur dieses PCs zu bedienen. Zurück geht es, indem Sie ihn zurückschieben oder Rollen bzw. Strg+Alt+Esc drücken.",
   "Share my mouse and keyboard with phones": "Maus und Tastatur mit Telefonen teilen",
   "Now using {name}.": "Sie bedienen jetzt {name}.",
-  "Ready: push the pointer past the edge you picked.": "Bereit: Schieben Sie den Zeiger über den gewählten Rand.",
   "Bring it back": "Zurückholen",
   "Pair a phone first.": "Koppeln Sie zuerst ein Telefon.",
   "Where the phone is": "Wo das Telefon steht",
@@ -896,5 +894,10 @@
   "Nothing changed: the password was not given.": "Nichts geändert: Das Passwort wurde nicht eingegeben.",
   "Setting up failed.": "Einrichtung fehlgeschlagen.",
   "Set up once is done: MeshDrop and apps you run can read the keyboard.": "Einrichtung erledigt: MeshDrop und von Ihnen gestartete Apps können die Tastatur lesen.",
-  "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop darf Maus und Tastatur dieses PCs noch nicht lesen. Drücken Sie Einmal einrichten (fragt einmal nach Ihrem Passwort; auch von Ihnen gestartete Apps können dann die Tastatur lesen)."
+  "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop darf Maus und Tastatur dieses PCs noch nicht lesen. Drücken Sie Einmal einrichten (fragt einmal nach Ihrem Passwort; auch von Ihnen gestartete Apps können dann die Tastatur lesen).",
+  "Press Ctrl twice quickly to use the next phone with this PC's mouse, touchpad and keyboard; after the last phone it comes back to this PC. Pushing the pointer back past the phone's edge, Scroll Lock or Ctrl+Alt+Esc also come home.": "Drücken Sie zweimal schnell Strg, um das nächste Telefon mit Maus, Touchpad und Tastatur dieses PCs zu bedienen; nach dem letzten Telefon geht es zurück zu diesem PC. Den Zeiger über den Rand des Telefons zurückschieben, Rollen oder Strg+Alt+Esc holen ihn ebenfalls zurück.",
+  "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "Bereit: Drücken Sie zweimal Strg oder schieben Sie den Zeiger über den gewählten Rand.",
+  "Ready: press Ctrl twice to switch.": "Bereit: Zum Wechseln zweimal Strg drücken.",
+  "Also switch by pushing the pointer past this screen's edge": "Auch wechseln, wenn der Zeiger über den Rand dieses Bildschirms geschoben wird",
+  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "Standardmäßig aus: Ubuntu verrät Apps nicht, wo der Zeiger ist; MeshDrop schätzt das, und eine abdriftende Schätzung kann wechseln, während Sie nur klicken."
 }

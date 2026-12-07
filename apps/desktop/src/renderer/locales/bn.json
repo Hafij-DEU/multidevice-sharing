@@ -840,10 +840,8 @@
   "Below this screen": "এই স্ক্রিনের নিচে",
   "a phone": "একটি ফোন",
   "Keyboard and mouse": "কীবোর্ড ও মাউস",
-  "Push the pointer past a screen edge to use a phone with this PC's mouse, touchpad and keyboard. Push it back, or press Scroll Lock or Ctrl+Alt+Esc, to come home.": "এই পিসির মাউস, টাচপ্যাড ও কীবোর্ড দিয়ে একটি ফোন চালাতে পয়েন্টারটি স্ক্রিনের কিনারা পেরিয়ে ঠেলুন। ফিরে আসতে আবার ঠেলুন, অথবা Scroll Lock বা Ctrl+Alt+Esc চাপুন।",
   "Share my mouse and keyboard with phones": "আমার মাউস ও কীবোর্ড ফোনের সাথে শেয়ার করুন",
   "Now using {name}.": "এখন {name} ব্যবহার হচ্ছে।",
-  "Ready: push the pointer past the edge you picked.": "প্রস্তুত: বেছে নেওয়া কিনারা পেরিয়ে পয়েন্টার ঠেলুন।",
   "Bring it back": "ফিরিয়ে আনুন",
   "Pair a phone first.": "আগে একটি ফোন পেয়ার করুন।",
   "Where the phone is": "ফোনটি কোথায়",
@@ -896,5 +894,10 @@
   "Nothing changed: the password was not given.": "কিছু বদলায়নি: পাসওয়ার্ড দেওয়া হয়নি।",
   "Setting up failed.": "সেটআপ ব্যর্থ হয়েছে।",
   "Set up once is done: MeshDrop and apps you run can read the keyboard.": "একবারের সেটআপ হয়ে গেছে: MeshDrop ও আপনার চালানো অ্যাপগুলো কীবোর্ড পড়তে পারে।",
-  "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop এখনও এই পিসির মাউস ও কীবোর্ড পড়তে পারে না। একবার সেটআপ করুন চাপুন (একবার পাসওয়ার্ড চাইবে; আপনার চালানো অ্যাপগুলোও তখন কীবোর্ড পড়তে পারবে)।"
+  "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop এখনও এই পিসির মাউস ও কীবোর্ড পড়তে পারে না। একবার সেটআপ করুন চাপুন (একবার পাসওয়ার্ড চাইবে; আপনার চালানো অ্যাপগুলোও তখন কীবোর্ড পড়তে পারবে)।",
+  "Press Ctrl twice quickly to use the next phone with this PC's mouse, touchpad and keyboard; after the last phone it comes back to this PC. Pushing the pointer back past the phone's edge, Scroll Lock or Ctrl+Alt+Esc also come home.": "এই পিসির মাউস, টাচপ্যাড ও কীবোর্ড দিয়ে পরের ফোনটি চালাতে দ্রুত দুবার Ctrl চাপুন; শেষ ফোনের পরে এটি এই পিসিতে ফিরে আসে। ফোনের কিনারা পেরিয়ে পয়েন্টার ফিরিয়ে ঠেলা, Scroll Lock বা Ctrl+Alt+Esc চাপলেও ফিরে আসে।",
+  "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "প্রস্তুত: দুবার Ctrl চাপুন, অথবা বেছে নেওয়া কিনারা পেরিয়ে পয়েন্টার ঠেলুন।",
+  "Ready: press Ctrl twice to switch.": "প্রস্তুত: বদলাতে দুবার Ctrl চাপুন।",
+  "Also switch by pushing the pointer past this screen's edge": "এই স্ক্রিনের কিনারা পেরিয়ে পয়েন্টার ঠেলেও বদলান",
+  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "ডিফল্টভাবে বন্ধ: পয়েন্টার কোথায় তা Ubuntu অ্যাপকে জানায় না, তাই MeshDrop অনুমান করে; অনুমান সরে গেলে শুধু ক্লিক করার সময়ও বদলে যেতে পারে।"
 }

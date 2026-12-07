@@ -840,10 +840,8 @@
   "Below this screen": "Bu ekranın altında",
   "a phone": "bir telefon",
   "Keyboard and mouse": "Klavye ve fare",
-  "Push the pointer past a screen edge to use a phone with this PC's mouse, touchpad and keyboard. Push it back, or press Scroll Lock or Ctrl+Alt+Esc, to come home.": "Bir telefonu bu bilgisayarın faresi, dokunmatik yüzeyi ve klavyesiyle kullanmak için imleci ekran kenarının ötesine itin. Geri dönmek için imleci geri itin ya da Scroll Lock veya Ctrl+Alt+Esc tuşlarına basın.",
   "Share my mouse and keyboard with phones": "Faremi ve klavyemi telefonlarla paylaş",
   "Now using {name}.": "Şu an {name} kullanılıyor.",
-  "Ready: push the pointer past the edge you picked.": "Hazır: imleci seçtiğiniz kenarın ötesine itin.",
   "Bring it back": "Geri getir",
   "Pair a phone first.": "Önce bir telefon eşleştirin.",
   "Where the phone is": "Telefonun yeri",
@@ -896,5 +894,10 @@
   "Nothing changed: the password was not given.": "Hiçbir şey değişmedi: parola girilmedi.",
   "Setting up failed.": "Kurulum başarısız oldu.",
   "Set up once is done: MeshDrop and apps you run can read the keyboard.": "Tek seferlik kurulum yapıldı: MeshDrop ve çalıştırdığınız uygulamalar klavyeyi okuyabilir.",
-  "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop henüz bu bilgisayarın faresini ve klavyesini okuyamıyor. Bir kez kur'a basın (parolanızı bir kez sorar; çalıştırdığınız uygulamalar da klavyeyi okuyabilir)."
+  "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop henüz bu bilgisayarın faresini ve klavyesini okuyamıyor. Bir kez kur'a basın (parolanızı bir kez sorar; çalıştırdığınız uygulamalar da klavyeyi okuyabilir).",
+  "Press Ctrl twice quickly to use the next phone with this PC's mouse, touchpad and keyboard; after the last phone it comes back to this PC. Pushing the pointer back past the phone's edge, Scroll Lock or Ctrl+Alt+Esc also come home.": "Sıradaki telefonu bu bilgisayarın faresi, dokunmatik yüzeyi ve klavyesiyle kullanmak için Ctrl tuşuna hızlıca iki kez basın; son telefondan sonra bu bilgisayara döner. İmleci telefonun kenarından geri itmek, Scroll Lock veya Ctrl+Alt+Esc de geri getirir.",
+  "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "Hazır: Ctrl'ye iki kez basın ya da imleci seçtiğiniz kenarın ötesine itin.",
+  "Ready: press Ctrl twice to switch.": "Hazır: geçmek için Ctrl'ye iki kez basın.",
+  "Also switch by pushing the pointer past this screen's edge": "Ayrıca imleci bu ekranın kenarından iterek geç",
+  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "Varsayılan olarak kapalı: Ubuntu imlecin nerede olduğunu uygulamalara söylemez, MeshDrop tahmin eder; kayan bir tahmin siz yalnızca tıklarken geçiş yapabilir."
 }

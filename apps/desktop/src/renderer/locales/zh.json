@@ -840,10 +840,8 @@
   "Below this screen": "在此屏幕下方",
   "a phone": "一部手机",
   "Keyboard and mouse": "键盘和鼠标",
-  "Push the pointer past a screen edge to use a phone with this PC's mouse, touchpad and keyboard. Push it back, or press Scroll Lock or Ctrl+Alt+Esc, to come home.": "将指针推过屏幕边缘，即可用这台电脑的鼠标、触控板和键盘操作手机。把指针推回来，或按 Scroll Lock 或 Ctrl+Alt+Esc，即可返回。",
   "Share my mouse and keyboard with phones": "与手机共享我的鼠标和键盘",
   "Now using {name}.": "正在使用 {name}。",
-  "Ready: push the pointer past the edge you picked.": "就绪：把指针推过你选的边缘。",
   "Bring it back": "收回",
   "Pair a phone first.": "请先配对一部手机。",
   "Where the phone is": "手机的位置",
@@ -896,5 +894,10 @@
   "Nothing changed: the password was not given.": "未做更改：未输入密码。",
   "Setting up failed.": "设置失败。",
   "Set up once is done: MeshDrop and apps you run can read the keyboard.": "已完成一次性设置：MeshDrop 和你运行的应用可以读取键盘。",
-  "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop 还不能读取这台电脑的鼠标和键盘。请按“设置一次”（只需输入一次密码；之后你运行的应用也能读取键盘）。"
+  "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop 还不能读取这台电脑的鼠标和键盘。请按“设置一次”（只需输入一次密码；之后你运行的应用也能读取键盘）。",
+  "Press Ctrl twice quickly to use the next phone with this PC's mouse, touchpad and keyboard; after the last phone it comes back to this PC. Pushing the pointer back past the phone's edge, Scroll Lock or Ctrl+Alt+Esc also come home.": "快速按两次 Ctrl，即可用这台电脑的鼠标、触控板和键盘操作下一部手机；最后一部手机之后回到这台电脑。把指针推回手机边缘之外、按 Scroll Lock 或 Ctrl+Alt+Esc 也能返回。",
+  "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "就绪：按两次 Ctrl，或把指针推过你选的边缘。",
+  "Ready: press Ctrl twice to switch.": "就绪：按两次 Ctrl 切换。",
+  "Also switch by pushing the pointer past this screen's edge": "也可把指针推过此屏幕边缘来切换",
+  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "默认关闭：Ubuntu 不会告诉应用指针的位置，MeshDrop 只能估算；估算偏移时，你只是在点击也可能被切换。"
 }

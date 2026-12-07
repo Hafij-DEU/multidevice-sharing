@@ -2,7 +2,8 @@
 # MeshDrop shared keyboard and mouse (KVM) without the GNOME dialog: reads the mice, touchpads and
 # keyboards from /dev/input and places the pointer through /dev/uinput, like a KVM switch under the
 # compositor. Speaks the same lines as meshdrop-capture.py (see the top of that file):
-#   out: r, z, a ID X Y, x, m, b, s, d, k, e      in: barriers SIDES, release X Y, q
+#   out: r, z, a ID X Y, x, m, b, s, d, k, e, h   in: barriers SIDES, release X Y, go SIDE, q
+#   h: Ctrl was pressed twice quickly (the switch shortcut); the app answers with go SIDE or release
 #
 # Access comes either from this user (the `input` group) or from meshdrop-input-open (setgid input,
 # set up once with a password), which opened the devices, gave the group up and handed the
@@ -67,6 +68,8 @@ PUSH_PX = 28        # how far past the edge the pointer must be pushed to go to 
 PUSH_IDLE_S = 0.5   # a push pauses longer than this starts again
 TP_PX_PER_MM = 8.0  # touchpad millimetres to pointer pixels before acceleration
 TAP_S, TAP_MM = 0.22, 1.5
+CTRL_TAP_S = 0.35   # a Ctrl press shorter than this, with no other key, is a tap
+CTRL_TWICE_S = 0.45  # two taps within this make the shortcut
 
 
 def bits(fd, req, nbytes):
@@ -503,11 +506,32 @@ def release(x, y):
 # ---- events ----
 
 held = set()
+ctrl = {"down": 0.0, "clean": False, "last": 0.0}
+
+
+def watch_ctrl(code, value, now):
+    """Ctrl pressed twice quickly, alone (the switch shortcut): says h."""
+    if code in (KEY_LCTRL, KEY_RCTRL):
+        if value == 1:
+            ctrl["down"], ctrl["clean"] = now, not (held - {KEY_LCTRL, KEY_RCTRL})
+        elif value == 0 and ctrl["clean"] and now - ctrl["down"] < CTRL_TAP_S:
+            ctrl["clean"] = False
+            if now - ctrl["last"] < CTRL_TWICE_S:
+                ctrl["last"] = 0.0
+                out("h")
+            else:
+                ctrl["last"] = now
+        return
+    if value == 1:
+        ctrl["clean"] = False
+        ctrl["last"] = 0.0
 
 
 def on_key(d, code, value, now):
     if value == 2:
         return  # autorepeat: the phone repeats on its own
+    if d.kbd and code < 0x100:
+        watch_ctrl(code, value, now)
     if code in (BTN_LEFT, BTN_RIGHT, BTN_MIDDLE) or 0x113 <= code <= 0x117:
         if d.pad and code == BTN_LEFT:
             # a clickpad press with two fingers down is a right click, with three a middle one
@@ -694,7 +718,10 @@ def on_stdin():
         if a[0] == "q":
             cleanup()
             os._exit(0)
-        if a[0] == "barriers":
+        if a[0] == "go":
+            if len(a) > 1 and a[1] in SIDES and not grabbed:
+                activate(a[1])
+        elif a[0] == "barriers":
             sides.clear()
             sides.update(s for s in (a[1].split(",") if len(a) > 1 else []) if s in SIDES)
         elif a[0] == "release":

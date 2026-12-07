@@ -840,10 +840,8 @@
   "Below this screen": "اس اسکرین کے نیچے",
   "a phone": "ایک فون",
   "Keyboard and mouse": "کی بورڈ اور ماؤس",
-  "Push the pointer past a screen edge to use a phone with this PC's mouse, touchpad and keyboard. Push it back, or press Scroll Lock or Ctrl+Alt+Esc, to come home.": "اس پی سی کے ماؤس، ٹچ پیڈ اور کی بورڈ سے فون چلانے کے لیے پوائنٹر کو اسکرین کے کنارے سے آگے دھکیلیں۔ واپس آنے کے لیے اسے واپس دھکیلیں، یا Scroll Lock یا Ctrl+Alt+Esc دبائیں۔",
   "Share my mouse and keyboard with phones": "میرا ماؤس اور کی بورڈ فونز کے ساتھ شیئر کریں",
   "Now using {name}.": "ابھی {name} استعمال ہو رہا ہے۔",
-  "Ready: push the pointer past the edge you picked.": "تیار: پوائنٹر کو چنے گئے کنارے سے آگے دھکیلیں۔",
   "Bring it back": "واپس لائیں",
   "Pair a phone first.": "پہلے ایک فون پیئر کریں۔",
   "Where the phone is": "فون کہاں ہے",
@@ -896,5 +894,10 @@
   "Nothing changed: the password was not given.": "کچھ نہیں بدلا: پاس ورڈ نہیں دیا گیا۔",
   "Setting up failed.": "سیٹ اپ ناکام رہا۔",
   "Set up once is done: MeshDrop and apps you run can read the keyboard.": "ایک بار کا سیٹ اپ ہو گیا: MeshDrop اور آپ کی چلائی گئی ایپس کی بورڈ پڑھ سکتی ہیں۔",
-  "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop ابھی اس پی سی کا ماؤس اور کی بورڈ نہیں پڑھ سکتا۔ ایک بار سیٹ اپ کریں دبائیں (ایک بار پاس ورڈ مانگے گا؛ آپ کی چلائی گئی ایپس بھی تب کی بورڈ پڑھ سکیں گی)۔"
+  "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop ابھی اس پی سی کا ماؤس اور کی بورڈ نہیں پڑھ سکتا۔ ایک بار سیٹ اپ کریں دبائیں (ایک بار پاس ورڈ مانگے گا؛ آپ کی چلائی گئی ایپس بھی تب کی بورڈ پڑھ سکیں گی)۔",
+  "Press Ctrl twice quickly to use the next phone with this PC's mouse, touchpad and keyboard; after the last phone it comes back to this PC. Pushing the pointer back past the phone's edge, Scroll Lock or Ctrl+Alt+Esc also come home.": "اس پی سی کے ماؤس، ٹچ پیڈ اور کی بورڈ سے اگلا فون چلانے کے لیے Ctrl جلدی سے دو بار دبائیں؛ آخری فون کے بعد یہ اس پی سی پر واپس آ جاتا ہے۔ پوائنٹر کو فون کے کنارے سے واپس دھکیلنا، Scroll Lock یا Ctrl+Alt+Esc بھی واپس لاتے ہیں۔",
+  "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "تیار: دو بار Ctrl دبائیں، یا پوائنٹر کو چنے گئے کنارے سے آگے دھکیلیں۔",
+  "Ready: press Ctrl twice to switch.": "تیار: بدلنے کے لیے دو بار Ctrl دبائیں۔",
+  "Also switch by pushing the pointer past this screen's edge": "اس اسکرین کے کنارے سے پوائنٹر دھکیل کر بھی بدلیں",
+  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "ڈیفالٹ طور پر بند: Ubuntu ایپس کو نہیں بتاتا کہ پوائنٹر کہاں ہے، اس لیے MeshDrop اندازہ لگاتا ہے؛ اندازہ کھسک جائے تو صرف کلک کرتے ہوئے بھی ڈیوائس بدل سکتی ہے۔"
 }

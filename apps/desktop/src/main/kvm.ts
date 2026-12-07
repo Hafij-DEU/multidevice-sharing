@@ -444,7 +444,9 @@ export class Kvm {
   }
 
   #sendSides(): void {
-    const sides = [...new Set(this.#d.settings().targets.filter((t) => t.side !== 'off').map((t) => t.side))].join(',');
+    const set = this.#d.settings();
+    // the edges only when asked for: the PC's pointer is followed from its motion, which can drift
+    const sides = set.edges ? [...new Set(set.targets.filter((t) => t.side !== 'off').map((t) => t.side))].join(',') : '';
     if (!this.#helper || sides === this.#sidesSent) return;
     this.#sidesSent = sides;
     this.#helper.stdin?.write(`barriers ${sides}\n`);
@@ -476,6 +478,9 @@ export class Kvm {
         break;
       case 97: // a ID X Y
         void this.#onActivated(SIDE_IDS[a[0]!], Number(a[1]), Number(a[2]));
+        break;
+      case 104: // h: Ctrl twice
+        this.#onHotkey();
         break;
       case 120: // x
         if (this.#driving) this.#leave();
@@ -514,6 +519,26 @@ export class Kvm {
   }
 
   // ---- crossing ----
+
+  /** Ctrl twice: this PC, then each phone in the list, then this PC again. */
+  #onHotkey(): void {
+    if (this.#starting) return;
+    const order = this.#d.settings().targets.filter((t) => t.side !== 'off');
+    const at = this.#driving ? order.findIndex((t) => t.deviceId === this.#driving!.target.deviceId) : -1;
+    const next = order[at + 1];
+    if (!this.#driving) {
+      if (next) this.#helper?.stdin?.write(`go ${next.side}\n`);
+      return;
+    }
+    if (!next) {
+      this.#goHome(null);
+      return;
+    }
+    // phone to phone: the PC's devices stay with us
+    this.#leave();
+    const d = this.#desk;
+    void this.#onActivated(next.side, (d.left + d.right) / 2, (d.top + d.bottom) / 2);
+  }
 
   async #onActivated(side: KvmSide | undefined, x: number, y: number): Promise<void> {
     const t = this.#d.settings().targets.find((tt) => tt.side === side);

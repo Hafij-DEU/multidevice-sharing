@@ -102,10 +102,33 @@ async function fakePhone() {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('Kvm', () => {
-  it('starts the phone session ahead and sends at most one move per 8 ms', async () => {
+  it('switches with Ctrl twice: this PC, the phone, this PC; no edges unless asked', async () => {
     const h = fakeHelper();
     const phone = await fakePhone();
     const settings: KvmSettings = { on: true, targets: [{ deviceId: PHONE, side: 'right', mode: 'a11y' }], speed: 1, accel: 'off', rightClick: 'back' };
+    const kvm = new Kvm({ settings: () => settings, appSend: phone.appSend, lanHost: async () => '127.0.0.1', spawnCapture: () => h.p, adb: new Adb('/nonexistent-adb'), changed: () => {} });
+    h.say('z 1920 1080 0 0');
+    h.say('r');
+    await wait(30);
+    expect(h.written.some((l) => l.startsWith('barriers right'))).toBe(false);
+    h.say('h');
+    await wait(20);
+    expect(h.written).toContain('go right');
+    h.say('a 2 900.0 540.0');
+    await wait(50);
+    expect(kvm.view().driving).toBe(PHONE);
+    h.say('h');
+    await wait(20);
+    expect(kvm.view().driving).toBeUndefined();
+    expect(h.written.at(-1)).toBe('release');
+    kvm.dispose();
+    phone.sock.close();
+  });
+
+  it('starts the phone session ahead and sends at most one move per 8 ms', async () => {
+    const h = fakeHelper();
+    const phone = await fakePhone();
+    const settings: KvmSettings = { on: true, targets: [{ deviceId: PHONE, side: 'right', mode: 'a11y' }], speed: 1, accel: 'off', rightClick: 'back', edges: true };
     const kvm = new Kvm({ settings: () => settings, appSend: phone.appSend, lanHost: async () => '127.0.0.1', spawnCapture: () => h.p, adb: new Adb('/nonexistent-adb'), changed: () => {} });
     h.say('z 1920 1080 0 0');
     h.say('r');
@@ -128,7 +151,7 @@ describe('Kvm', () => {
   it('crosses to the phone, drives it over the lane, and comes home past the edge', async () => {
     const h = fakeHelper();
     const phone = await fakePhone();
-    const settings: KvmSettings = { on: true, targets: [{ deviceId: PHONE, side: 'right', mode: 'a11y' }], speed: 1, accel: 'off', rightClick: 'back' };
+    const settings: KvmSettings = { on: true, targets: [{ deviceId: PHONE, side: 'right', mode: 'a11y' }], speed: 1, accel: 'off', rightClick: 'back', edges: true };
     const kvm = new Kvm({
       settings: () => settings,
       appSend: phone.appSend,

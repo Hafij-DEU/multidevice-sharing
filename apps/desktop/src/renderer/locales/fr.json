@@ -840,10 +840,8 @@
   "Below this screen": "Sous cet écran",
   "a phone": "un téléphone",
   "Keyboard and mouse": "Clavier et souris",
-  "Push the pointer past a screen edge to use a phone with this PC's mouse, touchpad and keyboard. Push it back, or press Scroll Lock or Ctrl+Alt+Esc, to come home.": "Poussez le pointeur au-delà d'un bord de l'écran pour utiliser un téléphone avec la souris, le pavé tactile et le clavier de ce PC. Pour revenir, repoussez-le ou appuyez sur Arrêt défil ou Ctrl+Alt+Échap.",
   "Share my mouse and keyboard with phones": "Partager ma souris et mon clavier avec les téléphones",
   "Now using {name}.": "Vous utilisez maintenant {name}.",
-  "Ready: push the pointer past the edge you picked.": "Prêt : poussez le pointeur au-delà du bord choisi.",
   "Bring it back": "Le ramener",
   "Pair a phone first.": "Associez d'abord un téléphone.",
   "Where the phone is": "Où est le téléphone",
@@ -896,5 +894,10 @@
   "Nothing changed: the password was not given.": "Rien n'a changé : le mot de passe n'a pas été saisi.",
   "Setting up failed.": "La configuration a échoué.",
   "Set up once is done: MeshDrop and apps you run can read the keyboard.": "Configuration faite : MeshDrop et les applications que vous lancez peuvent lire le clavier.",
-  "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop ne peut pas encore lire la souris et le clavier de ce PC. Appuyez sur Configurer une fois (le mot de passe est demandé une seule fois ; les applications que vous lancez pourront aussi lire le clavier)."
+  "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop ne peut pas encore lire la souris et le clavier de ce PC. Appuyez sur Configurer une fois (le mot de passe est demandé une seule fois ; les applications que vous lancez pourront aussi lire le clavier).",
+  "Press Ctrl twice quickly to use the next phone with this PC's mouse, touchpad and keyboard; after the last phone it comes back to this PC. Pushing the pointer back past the phone's edge, Scroll Lock or Ctrl+Alt+Esc also come home.": "Appuyez deux fois rapidement sur Ctrl pour utiliser le téléphone suivant avec la souris, le pavé tactile et le clavier de ce PC ; après le dernier téléphone, on revient à ce PC. Repousser le pointeur au-delà du bord du téléphone, Arrêt défil ou Ctrl+Alt+Échap ramènent aussi ici.",
+  "Ready: press Ctrl twice, or push the pointer past the edge you picked.": "Prêt : appuyez deux fois sur Ctrl ou poussez le pointeur au-delà du bord choisi.",
+  "Ready: press Ctrl twice to switch.": "Prêt : appuyez deux fois sur Ctrl pour changer.",
+  "Also switch by pushing the pointer past this screen's edge": "Changer aussi en poussant le pointeur au-delà du bord de cet écran",
+  "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "Désactivé par défaut : Ubuntu n'indique pas aux applications où est le pointeur, MeshDrop l'estime donc, et une estimation qui dérive peut changer d'appareil pendant que vous cliquez simplement."
 }

@@ -544,6 +544,8 @@ export interface KvmSettings {
   speed: number;
   /** How much faster quick moves go on the phone, like the desktop's pointer acceleration (missing = 'medium'). */
   accel?: KvmAccel;
+  /** Pushing the pointer past a screen edge also goes to a phone (default no: Ctrl twice only). */
+  edges?: boolean;
   /** Wireless debugging: right click is Back ("back") or a real right click ("click"). */
   rightClick: 'back' | 'click';
 }

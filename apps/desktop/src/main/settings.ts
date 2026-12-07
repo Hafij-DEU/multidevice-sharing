@@ -91,7 +91,8 @@ function validate(s: Settings): void {
       (t.mode !== 'a11y' && t.mode !== 'adb') || (t.serial !== undefined && (typeof t.serial !== 'string' || !/^[\w.:-]{0,80}$/.test(t.serial)))) ||
     new Set(k.targets.filter((t) => t.side !== 'off').map((t) => t.side)).size !== k.targets.filter((t) => t.side !== 'off').length ||
     typeof k.speed !== 'number' || !(k.speed >= 0.25 && k.speed <= 8) || (k.rightClick !== 'back' && k.rightClick !== 'click') ||
-    (k.accel !== undefined && !['off', 'low', 'medium', 'high'].includes(k.accel))
+    (k.accel !== undefined && !['off', 'low', 'medium', 'high'].includes(k.accel)) ||
+    (k.edges !== undefined && typeof k.edges !== 'boolean')
   ) {
     throw new SettingsError('Invalid keyboard and mouse settings (one phone per screen edge).');
   }
