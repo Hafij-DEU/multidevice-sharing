@@ -6,7 +6,7 @@ import { accessSync, appendFileSync, constants, existsSync, readdirSync, readFil
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import type { DeviceStatus } from '../shared/api.ts';
+import type { CameraLook, DeviceStatus } from '../shared/api.ts';
 import type { InputPrim, MediaPipe, Platform } from './controller.ts';
 
 const run = promisify(execFile);
@@ -271,7 +271,12 @@ function writable(dev: string | null): string | null {
  * The gst-launch arguments that turn back-to-back JPEG frames into the PipeWire camera `node`, and also into the
  * V4L2 loopback `device` when there is one.
  */
-export function cameraArgs(name: string, node = 'meshdrop-camera', device: string | null = null): string[] {
+export function cameraArgs(name: string, node = 'meshdrop-camera', device: string | null = null, look?: CameraLook): string[] {
+  const turn = { 90: 'clockwise', 180: 'rotate-180', 270: 'counterclockwise' } as const;
+  const flip = [
+    ...(look?.rotate ? ['videoflip', `method=${turn[look.rotate]}`, '!'] : []),
+    ...(look?.mirror ? ['videoflip', 'method=horizontal-flip', '!'] : []),
+  ];
   const leaky = ['queue', 'leaky=downstream', 'max-size-buffers=2', 'max-size-bytes=0', 'max-size-time=0'];
   const pw = [
     // an app that closed the camera (or reopened it to pick a format) made the default sink fail with "all buffers
@@ -283,7 +288,7 @@ export function cameraArgs(name: string, node = 'meshdrop-camera', device: strin
     '-q', 'fdsrc', 'fd=0', 'do-timestamp=true', '!', 'jpegparse', '!',
     // pipewiresink takes no frames while no app shows the camera: drop the oldest instead of blocking, so the
     // phone's upload keeps flowing and its end arrives (a blocked one left a stale, frozen camera behind)
-    ...leaky, '!', 'jpegdec', '!', 'videoconvert', '!', 'video/x-raw,format=YUY2', '!',
+    ...leaky, '!', 'jpegdec', '!', ...flip, 'videoconvert', '!', 'video/x-raw,format=YUY2', '!',
     // each sink gets its own leaky queue: one that stops taking frames must not hold up the other
     ...(device ? ['tee', 'name=t', '!', ...leaky, '!', ...pw, 't.', '!', ...leaky, '!', 'v4l2sink', `device=${device}`, 'sync=false'] : pw),
   ];
@@ -298,7 +303,7 @@ export function mediaPlatform(): Required<Pick<Platform, 'captureAudio' | 'camer
     speakerSink: (name) =>
       mediaPipe('pw-cat', ['--playback', '--raw', '--latency', '20ms', '--format', 's16', '--rate', '48000', '--channels', '2', '-P', `{ node.name=meshdrop-sound media.name="Sound from ${label(name)}" }`, '-'], 'in', { stallMs: STALL_MS }),
     // back-to-back JPEG frames -> a PipeWire video source that browsers and call apps can pick
-    cameraSink: (name) => mediaPipe('gst-launch-1.0', cameraArgs(name, undefined, writable(loopbackDevice())), 'in'),
+    cameraSink: (name, look) => mediaPipe('gst-launch-1.0', cameraArgs(name, undefined, writable(loopbackDevice()), look), 'in'),
     // s16le 48 kHz mono -> a virtual microphone (a null-sink loopback whose source side apps record from)
     micSink: (name) => {
       const loop = spawn('pw-loopback', [

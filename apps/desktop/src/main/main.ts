@@ -359,6 +359,7 @@ const SETTING_TYPES: Record<keyof Settings, 'string' | 'number' | 'boolean' | 's
   guestMinutes: 'number', remoteFrom: 'string[]', openLinks: 'boolean', phoneNotifications: 'boolean', notifyTo: null,
   printFromDevices: 'boolean', sortInbox: 'boolean', sendReceipts: 'boolean', cleanupDays: 'number',
   bluetooth: 'boolean', allBluetooth: 'boolean', deviceLinks: 'links', tetherNoData: 'boolean', btSoundKbps: 'number', kvm: 'kvm',
+  webcam: 'kvm', phoneMic: 'kvm',
 };
 const settingsPatch = (x: unknown): Partial<Settings> => {
   if (typeof x !== 'object' || x === null || Array.isArray(x)) throw new ArgError('invalid argument');

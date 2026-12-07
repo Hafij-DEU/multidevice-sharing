@@ -21,7 +21,8 @@ import { a2dpStreams, holdA2dp, type BluezPlatform, type BtAudioSource } from '.
 import { BUTTONS, KEYSYMS, charKeysym } from './keys.ts';
 import { ensureDir, land } from '@meshdrop/core/src/guest/uploads.ts';
 import { cleanHandoff, handoffUrl, type HandoffState } from '@meshdrop/core/src/handoff.ts';
-import type { AppState, NoWifiView, StreamKind, DeviceStatus, ReceivedRecord, DeviceView, PhoneNote, RemoteEvent, ScheduledView, SendOptions, GuestView, LinkCreateInput, LinkView, ReachInput, ReachView, SendItemInput, Settings, SyncView, TransferView } from '../shared/api.ts';
+import type { AppState, CameraLook, NoWifiView, StreamKind, DeviceStatus, ReceivedRecord, DeviceView, PhoneNote, RemoteEvent, ScheduledView, SendOptions, GuestView, LinkCreateInput, LinkView, ReachInput, ReachView, SendItemInput, Settings, SyncView, TransferView } from '../shared/api.ts';
+import { PassThrough } from 'node:stream';
 import type { HistoryStore } from './history.ts';
 import { SettingsError, type SettingsStore } from './settings.ts';
 import { liveAudio, liveRtp } from './liveaudio.ts';
@@ -68,7 +69,7 @@ export interface Platform {
   /** M10b: this PC's sound as raw s16le 48 kHz stereo, until stop(). */
   captureAudio?(): MediaPipe;
   /** M10b: a virtual camera fed with JPEG frames (written back to back), until stop(). */
-  cameraSink?(name: string): MediaPipe;
+  cameraSink?(name: string, look?: CameraLook): MediaPipe;
   /** M10b: a virtual microphone fed with s16le 48 kHz mono, until stop(). */
   micSink?(name: string): MediaPipe;
   /** Another device's sound (s16le 48 kHz stereo) out of this PC's speakers, until stop(). */
@@ -182,6 +183,9 @@ const MAX_TRANSFERS = 100;
 const RATE_WINDOW_MS = 500;
 /** Shared clipboard: how often the clipboard is checked, and the most text it sends. */
 const CLIP_POLL_MS = 1000;
+/** Phone webcam / microphone switch: how often it checks the chosen phone, and waits before asking it again. */
+const FEED_TICK_MS = 5000;
+const FEED_RETRY_MS = 30_000;
 const MAX_CLIP_SYNC = 64 * 1024;
 /** Copied files are shared automatically only up to this much (Send clipboard sends any size). */
 const MAX_CLIP_FILES_SYNC = 100 * 1024 * 1024;
@@ -311,7 +315,11 @@ export class AppController extends EventEmitter {
   #scheduled: (ScheduledView & { items: SendItemInput[] })[] = [];
   #m11Timer: NodeJS.Timeout | null = null;
   /** M10b: live streams now (PC sound to a phone, a phone's camera or microphone here). */
-  #streams = new Map<string, { kind: StreamKind; peer: string; alias?: string; bt?: boolean; stop: () => void }>();
+  #streams = new Map<string, { kind: StreamKind; peer: string; alias?: string; bt?: boolean; camera?: 'front' | 'back'; restart?: () => void; stop: () => void }>();
+  #feedTimer: NodeJS.Timeout | null = null;
+  /** Phone webcam / microphone: when each was last asked for (device id + kind), and why it failed */
+  #feedAsked = new Map<string, number>();
+  #feedError: { webcam?: string; phoneMic?: string } = {};
   #linkTimer: NodeJS.Timeout | null = null;
 
   constructor(opts: ControllerOptions) {
@@ -404,6 +412,8 @@ export class AppController extends EventEmitter {
     this.#linkTimer = null;
     if (this.#clipTimer) clearInterval(this.#clipTimer);
     this.#clipTimer = null;
+    if (this.#feedTimer) clearInterval(this.#feedTimer);
+    this.#feedTimer = null;
     if (this.#statusTimer) clearInterval(this.#statusTimer);
     this.#statusTimer = null;
     if (this.#m11Timer) clearInterval(this.#m11Timer);
@@ -516,6 +526,10 @@ export class AppController extends EventEmitter {
       this.#clipTimer = setInterval(() => void this.#clipTick(), CLIP_POLL_MS);
       this.#clipTimer.unref();
     }
+    if (!this.#feedTimer) {
+      this.#feedTimer = setInterval(() => void this.#feedTick().catch(tickFailed), FEED_TICK_MS);
+      this.#feedTimer.unref();
+    }
     this.#changed();
   }
 
@@ -583,8 +597,16 @@ export class AppController extends EventEmitter {
         return r.active && this.#roomQr ? { ...r, qrSvg: this.#roomQr } : r;
       })(),
       scheduled: this.#scheduled.map(({ items: _i, ...v }) => ({ ...v, targets: [...v.targets], aliases: [...v.aliases], names: [...v.names] })),
+      ...(this.#feedError.webcam || this.#feedError.phoneMic ? { feedError: { ...this.#feedError } } : {}),
       streams: [
-        ...[...this.#streams].map(([id, s]) => ({ id, kind: s.kind, peer: s.peer, ...(s.alias ? { alias: s.alias } : {}) })),
+        ...[...this.#streams].map(([id, s]) => ({
+          id,
+          kind: s.kind,
+          peer: s.peer,
+          ...(s.alias ? { alias: s.alias } : {}),
+          ...(s.camera ? { camera: s.camera } : {}),
+          ...(s.kind === 'camera' ? { look: this.#look() } : {}),
+        })),
         ...a2dpStreams(this.#btAudio, (a) => e.btDevice(a), (id) => e.devices().find((d) => d.deviceId === id)?.alias),
       ],
       ...(this.#btScanning && [...this.#streams.values()].some((s) => s.bt) ? { btScanning: true } : {}),
@@ -1459,7 +1481,10 @@ export class AppController extends EventEmitter {
     if (!make) return deny(501, 'unsupported');
     let pipe: MediaPipe;
     try {
-      pipe = kind === 'audio' ? p.captureAudio!() : make.call(p, `${alias ?? 'Phone'}`);
+      pipe =
+        kind === 'audio' ? p.captureAudio!()
+        : kind === 'camera' ? swappable(() => p.cameraSink!(`${alias ?? 'Phone'}`, this.#look()))
+        : make.call(p, `${alias ?? 'Phone'}`);
     } catch (e) {
       return deny(503, e instanceof Error ? e.message : 'unavailable');
     }
@@ -1488,7 +1513,18 @@ export class AppController extends EventEmitter {
     codec?.on('error', end);
     // came over the Bluetooth link (its socket is one of the link's): a search for devices breaks it up
     const overBt = this.#e.btBacklog(s.peer, s.req.socket.remotePort) !== undefined;
-    this.#streams.set(id, { kind, peer: s.peer, ...(alias ? { alias } : {}), ...(overBt ? { bt: true } : {}), stop: end });
+    // the phone says which camera in the content type ("…; camera=back"); older ones do not
+    const facing = kind === 'camera' ? /camera=(front|back)/.exec(String(s.req.headers['content-type'] ?? ''))?.[1] : undefined;
+    const restart = 'swap' in pipe ? (pipe as Swappable).swap : undefined;
+    this.#streams.set(id, {
+      kind,
+      peer: s.peer,
+      ...(alias ? { alias } : {}),
+      ...(overBt ? { bt: true } : {}),
+      ...(facing === 'front' || facing === 'back' ? { camera: facing } : {}),
+      ...(restart ? { restart } : {}),
+      stop: end,
+    });
     pipe.onExit(end);
     // a finished Opus upload still has its tail in the decoder: that ends once the sink has it
     const flushing = () => opusIn !== null && s.req.complete;
@@ -1552,13 +1588,67 @@ export class AppController extends EventEmitter {
       for (const s of running) s.stop();
       return;
     }
-    if (running.length) return;
+    // already on, unless the other camera is asked for (the phone then switches)
+    if (running.length && !(kind === 'camera' && camera && running.some((s) => s.camera !== camera))) return;
     const name = this.#e.devices().find((d) => d.deviceId === deviceId)?.alias ?? t('That phone');
     const r = await this.#e.appSend(deviceId, { kind: 'cast-start', what: kind, ...(camera === 'back' ? { back: true } : {}) });
     if (r.status === 200) return;
     if (r.status === 403) throw new Error(t('{name} does not let this PC start it. On {name}, open MeshDrop and turn on "Allow this PC" on this PC\'s card.', { name }));
     if (r.status === 404 || r.status === 400) throw new Error(t('Update MeshDrop on {name} to start this from here.', { name }));
     throw new Error(t('{name} could not start it.', { name }));
+  }
+
+  #look(): CameraLook {
+    const w = this.#settings.get().webcam;
+    return { mirror: w?.mirror === true, rotate: w?.rotate ?? 0 };
+  }
+
+  /**
+   * Phone webcam / Phone microphone: keeps what is switched on running from the chosen phone, and stops
+   * what is switched off or comes from another phone. A phone that is away is asked again once it is back.
+   */
+  async #feedTick(): Promise<void> {
+    const s = this.#settings.get();
+    const e = this.#engine;
+    if (!e) return;
+    const feeds: { key: 'webcam' | 'phoneMic'; kind: 'camera' | 'mic'; on: boolean; deviceId?: string; camera?: 'front' | 'back' }[] = [
+      { key: 'webcam', kind: 'camera', on: s.webcam?.on === true, deviceId: s.webcam?.deviceId, camera: s.webcam?.camera },
+      { key: 'phoneMic', kind: 'mic', on: s.phoneMic?.on === true, deviceId: s.phoneMic?.deviceId },
+    ];
+    for (const f of feeds) {
+      for (const st of this.#streams.values()) {
+        if (st.kind === f.kind && (!f.on || (f.deviceId && st.peer !== f.deviceId))) st.stop();
+      }
+      if (!f.on || !f.deviceId) {
+        if (this.#feedError[f.key]) {
+          delete this.#feedError[f.key];
+          this.#changed();
+        }
+        continue;
+      }
+      const live = [...this.#streams.values()].some((st) => st.kind === f.kind && st.peer === f.deviceId && (!f.camera || !st.camera || st.camera === f.camera));
+      // the camera needs the Wi-Fi; the microphone also goes over a Bluetooth link
+      const online = e.devices().some((d) => d.deviceId === f.deviceId && (d.reach === 'lan' || (f.kind === 'mic' && d.reach === 'bt')));
+      const key = `${f.deviceId}/${f.kind}`;
+      if (live) {
+        this.#feedAsked.delete(key);
+        if (this.#feedError[f.key]) {
+          delete this.#feedError[f.key];
+          this.#changed();
+        }
+        continue;
+      }
+      // asked a moment ago: the phone is starting it (or showed a notification to tap)
+      if (!online || Date.now() - (this.#feedAsked.get(key) ?? 0) < FEED_RETRY_MS) continue;
+      this.#feedAsked.set(key, Date.now());
+      try {
+        await this.streamAsk(f.deviceId, f.kind, true, f.camera);
+        delete this.#feedError[f.key];
+      } catch (x) {
+        this.#feedError[f.key] = x instanceof Error ? x.message : String(x);
+      }
+      this.#changed();
+    }
   }
 
   /**
@@ -1734,6 +1824,14 @@ export class AppController extends EventEmitter {
     const hadError = this.#error !== undefined;
     this.#settings.set(patch);
     if (patch.kvm) this.#kvm?.apply();
+    if (patch.webcam || patch.phoneMic) {
+      const w = next.webcam;
+      const pw = prev.webcam;
+      // a new look: the virtual camera is built again; another camera or phone: asked for at once
+      if (w && pw && (w.mirror !== pw.mirror || w.rotate !== pw.rotate)) for (const st of this.#streams.values()) if (st.kind === 'camera') st.restart?.();
+      this.#feedAsked.clear();
+      void this.#feedTick().catch(tickFailed);
+    }
     this.#engine?.setLinkPolicy(linkPolicy(this.#settings.get()));
     if (next.tetherNoData !== prev.tetherNoData) void this.#net?.guard.setEnabled(next.tetherNoData);
     if (restart) {
@@ -2142,4 +2240,47 @@ export class AppController extends EventEmitter {
   async openConfigFolder(): Promise<void> {
     await this.#platform.openPath(this.#home);
   }
+}
+
+type Swappable = MediaPipe & { swap(): void };
+
+/**
+ * A camera sink that can be built again (a new look) while the phone's frames keep coming: they wait in
+ * a small buffer meanwhile, and the new pipeline picks up at the next whole frame.
+ */
+function swappable(make: () => MediaPipe): Swappable {
+  const feed = new PassThrough();
+  let cur = make();
+  let stopped = false;
+  let exit: (() => void) | undefined;
+  const watch = (m: MediaPipe) => m.onExit(() => {
+    if (m === cur && !stopped) exit?.();
+  });
+  feed.pipe(cur.in as NodeJS.WritableStream);
+  watch(cur);
+  return {
+    in: feed,
+    stop: () => {
+      stopped = true;
+      feed.unpipe();
+      cur.stop();
+    },
+    onExit: (cb) => {
+      exit = cb;
+    },
+    swap: () => {
+      if (stopped) return;
+      const old = cur;
+      feed.unpipe(old.in as NodeJS.WritableStream);
+      old.stop(); // the virtual camera takes one writer at a time
+      try {
+        cur = make();
+      } catch {
+        exit?.();
+        return;
+      }
+      feed.pipe(cur.in as NodeJS.WritableStream);
+      watch(cur);
+    },
+  };
 }

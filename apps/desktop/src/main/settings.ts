@@ -30,6 +30,8 @@ export function defaultSettings(over: Partial<Settings> = {}): Settings {
     notifications: true,
     guestMinutes: 60,
     remoteFrom: [],
+    webcam: { on: false, camera: 'front', mirror: false, rotate: 0 },
+    phoneMic: { on: false },
     kvm: { on: false, targets: [], speed: 1, accel: 'medium', rightClick: 'back' },
     openLinks: true,
     phoneNotifications: true,
@@ -83,6 +85,19 @@ function validate(s: Settings): void {
   }
   if (!Array.isArray(s.remoteFrom) || s.remoteFrom.length > 64 || s.remoteFrom.some((d) => typeof d !== 'string' || !/^[0-9a-f]{64}$/.test(d))) {
     throw new SettingsError('Invalid list of devices that may control this PC.');
+  }
+  const id = (d: unknown) => d === undefined || (typeof d === 'string' && /^[0-9a-f]{64}$/.test(d));
+  const w = s.webcam;
+  if (
+    w !== undefined &&
+    (typeof w !== 'object' || w === null || typeof w.on !== 'boolean' || !id(w.deviceId) || (w.camera !== 'front' && w.camera !== 'back') ||
+      typeof w.mirror !== 'boolean' || ![0, 90, 180, 270].includes(w.rotate))
+  ) {
+    throw new SettingsError('Invalid phone webcam setting.');
+  }
+  const pm = s.phoneMic;
+  if (pm !== undefined && (typeof pm !== 'object' || pm === null || typeof pm.on !== 'boolean' || !id(pm.deviceId))) {
+    throw new SettingsError('Invalid phone microphone setting.');
   }
   const k = s.kvm;
   if (

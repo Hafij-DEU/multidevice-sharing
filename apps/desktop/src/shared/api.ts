@@ -130,6 +130,10 @@ export interface Settings {
   guestMinutes: number;
   /** Devices allowed to control this device (pointer, keyboard, PC actions); empty: none (M10). */
   remoteFrom: string[];
+  /** Desktop: the phone camera used as this PC's webcam (absent on phones). */
+  webcam?: WebcamSettings;
+  /** Desktop: the phone microphone used as this PC's microphone (absent on phones). */
+  phoneMic?: PhoneMicSettings;
   /** Shared keyboard and mouse: this PC's mouse, touchpad and keyboard drive phones past its screen edges. */
   kvm: KvmSettings;
   /** Links sent from your own devices with "Open on device" open in the browser. */
@@ -302,7 +306,18 @@ export interface AppState {
   /** Android: what a PC's mouse and keyboard need here (Accessibility service, overlay), and who drives it now. */
   kvmPhone?: { a11y: boolean; overlay: boolean; drivenBy?: string; /** switched on in Settings, but Android stopped it */ a11yStopped?: boolean };
   /** M10b: live streams (PC sound to a phone; a phone's camera or microphone used here; sound between devices). */
-  streams?: { id: string; kind: StreamKind; peer: string; alias?: string }[];
+  streams?: {
+    id: string;
+    kind: StreamKind;
+    peer: string;
+    alias?: string;
+    /** camera: which of the phone's cameras (absent: an older phone did not say) */
+    camera?: 'front' | 'back';
+    /** camera: its look here (settings.webcam) */
+    look?: CameraLook;
+  }[];
+  /** Desktop: why the Phone webcam / Phone microphone switch is on but nothing runs (a message to show). */
+  feedError?: { webcam?: string; phoneMic?: string };
   /** M14: this PC searches for Bluetooth devices while a stream goes over the Bluetooth link, which breaks it up. */
   btScanning?: boolean;
   /** M13 handoff: the PC's browser extension is connected, and the page it last saw. */
@@ -335,6 +350,30 @@ export interface NoWifiView {
  */
 /** bt-audio: a phone plays its sound here as Bluetooth audio (A2DP), like earbuds. */
 export type StreamKind = 'audio' | 'camera' | 'mic' | 'sound' | 'sound-out' | 'bt-audio';
+
+/** How a phone's camera shows on this PC: in the app's preview and in the camera other apps pick. */
+export interface CameraLook {
+  mirror: boolean;
+  /** clockwise, in degrees */
+  rotate: 0 | 90 | 180 | 270;
+}
+
+/**
+ * Desktop "Phone webcam": while `on`, this PC keeps the chosen phone's camera running here (it asks the
+ * phone, and asks again when the phone comes back). Off stops it.
+ */
+export interface WebcamSettings extends CameraLook {
+  on: boolean;
+  /** the phone; absent: none picked yet */
+  deviceId?: string;
+  camera: 'front' | 'back';
+}
+
+/** Desktop "Phone microphone": while `on`, this PC keeps the chosen phone's microphone running here. */
+export interface PhoneMicSettings {
+  on: boolean;
+  deviceId?: string;
+}
 
 /** A notification forwarded from a phone (M10). */
 export interface PhoneNote {

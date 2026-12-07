@@ -1619,7 +1619,7 @@ public final class AppController {
             String pcm = "audio/L16; rate=48000; channels=" + ch;
             String type = codec != null ? io.github.hafijbge.meshdrop.engine.bt.OpusRtp.contentType(ch) : pcm;
             s = kind.equals("audio") ? e().streamFrom(deviceId, codec != null ? "audio?codec=opus" : "audio")
-                    : e().streamTo(deviceId, kind, kind.equals("camera") ? "multipart/x-mixed-replace" : type);
+                    : e().streamTo(deviceId, kind, kind.equals("camera") ? "multipart/x-mixed-replace; camera=" + (back ? "back" : "front") : type);
         } catch (IOException | RuntimeException x) {
             java.util.logging.Logger.getLogger("MeshDropBt").info("stream " + kind + " start failed (bt=" + (codec != null) + "): " + x);
             if (codec != null) codec.close();
