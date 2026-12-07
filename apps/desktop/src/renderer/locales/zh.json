@@ -917,7 +917,7 @@
   "Requests from your devices": "来自你的设备的请求",
   "Tap to allow it.": "点按以允许。",
   "That phone": "那部手机",
-  "{name} does not let this PC start it. On {name}, open MeshDrop, go to Remote and turn on \"Let my other devices start this\" for this PC.": "{name} 不允许这台电脑启动它。在 {name} 上打开 MeshDrop，进入“远程”，为这台电脑打开“允许我的其他设备启动”。",
+  "{name} does not let this PC start it. On {name}, open MeshDrop and turn on \"Allow this PC\" on this PC's card.": "{name} 不允许这台电脑启动它。在 {name} 上打开 MeshDrop，在这台电脑的卡片上打开“允许这台电脑”。",
   "Update MeshDrop on {name} to start this from here.": "请更新 {name} 上的 MeshDrop，才能从这里启动。",
   "{name} could not start it.": "{name} 无法启动它。"
 }

@@ -1556,7 +1556,7 @@ export class AppController extends EventEmitter {
     const name = this.#e.devices().find((d) => d.deviceId === deviceId)?.alias ?? t('That phone');
     const r = await this.#e.appSend(deviceId, { kind: 'cast-start', what: kind, ...(camera === 'back' ? { back: true } : {}) });
     if (r.status === 200) return;
-    if (r.status === 403) throw new Error(t('{name} does not let this PC start it. On {name}, open MeshDrop, go to Remote and turn on "Let my other devices start this" for this PC.', { name }));
+    if (r.status === 403) throw new Error(t('{name} does not let this PC start it. On {name}, open MeshDrop and turn on "Allow this PC" on this PC\'s card.', { name }));
     if (r.status === 404 || r.status === 400) throw new Error(t('Update MeshDrop on {name} to start this from here.', { name }));
     throw new Error(t('{name} could not start it.', { name }));
   }

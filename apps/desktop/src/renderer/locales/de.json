@@ -917,7 +917,7 @@
   "Requests from your devices": "Anfragen deiner Geräte",
   "Tap to allow it.": "Zum Erlauben tippen.",
   "That phone": "Dieses Telefon",
-  "{name} does not let this PC start it. On {name}, open MeshDrop, go to Remote and turn on \"Let my other devices start this\" for this PC.": "{name} erlaubt diesem PC nicht, das zu starten. Öffne auf {name} MeshDrop, gehe zu Fernsteuerung und schalte „Meine anderen Geräte dürfen das starten“ für diesen PC ein.",
+  "{name} does not let this PC start it. On {name}, open MeshDrop and turn on \"Allow this PC\" on this PC's card.": "{name} erlaubt diesem PC nicht, das zu starten. Öffne auf {name} MeshDrop und schalte „Diesen PC erlauben“ auf der Karte dieses PCs ein.",
   "Update MeshDrop on {name} to start this from here.": "Aktualisiere MeshDrop auf {name}, um das von hier zu starten.",
   "{name} could not start it.": "{name} konnte es nicht starten."
 }

@@ -917,7 +917,7 @@
   "Requests from your devices": "Cihazlarınızdan gelen istekler",
   "Tap to allow it.": "İzin vermek için dokunun.",
   "That phone": "O telefon",
-  "{name} does not let this PC start it. On {name}, open MeshDrop, go to Remote and turn on \"Let my other devices start this\" for this PC.": "{name} bu bilgisayarın bunu başlatmasına izin vermiyor. {name} üzerinde MeshDrop'u açın, Uzaktan'a gidin ve bu bilgisayar için \"Diğer cihazlarım bunu başlatabilsin\" seçeneğini açın.",
+  "{name} does not let this PC start it. On {name}, open MeshDrop and turn on \"Allow this PC\" on this PC's card.": "{name} bu bilgisayarın bunu başlatmasına izin vermiyor. {name} üzerinde MeshDrop'u açın ve bu bilgisayarın kartında \"Bu bilgisayara izin ver\" seçeneğini açın.",
   "Update MeshDrop on {name} to start this from here.": "Bunu buradan başlatmak için {name} üzerindeki MeshDrop'u güncelleyin.",
   "{name} could not start it.": "{name} bunu başlatamadı."
 }

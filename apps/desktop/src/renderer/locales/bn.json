@@ -917,7 +917,7 @@
   "Requests from your devices": "আপনার ডিভাইসগুলোর অনুরোধ",
   "Tap to allow it.": "অনুমতি দিতে ট্যাপ করুন।",
   "That phone": "সেই ফোন",
-  "{name} does not let this PC start it. On {name}, open MeshDrop, go to Remote and turn on \"Let my other devices start this\" for this PC.": "{name} এই পিসিকে এটি চালু করতে দেয় না। {name}-এ MeshDrop খুলুন, রিমোটে যান এবং এই পিসির জন্য \"আমার অন্য ডিভাইসগুলো এটি চালু করতে পারবে\" চালু করুন।",
+  "{name} does not let this PC start it. On {name}, open MeshDrop and turn on \"Allow this PC\" on this PC's card.": "{name} এই পিসিকে এটি চালু করতে দেয় না। {name}-এ MeshDrop খুলুন এবং এই পিসির কার্ডে \"এই পিসিকে অনুমতি দিন\" চালু করুন।",
   "Update MeshDrop on {name} to start this from here.": "এখান থেকে চালু করতে {name}-এ MeshDrop আপডেট করুন।",
   "{name} could not start it.": "{name} এটি চালু করতে পারেনি।"
 }
