@@ -844,7 +844,6 @@
   "Share my mouse and keyboard with phones": "Maus und Tastatur mit Telefonen teilen",
   "Now using {name}.": "Sie bedienen jetzt {name}.",
   "Ready: push the pointer past the edge you picked.": "Bereit: Schieben Sie den Zeiger über den gewählten Rand.",
-  "Starting… GNOME asks once to allow input capture.": "Startet… GNOME fragt einmal, ob die Eingabeerfassung erlaubt ist.",
   "Bring it back": "Zurückholen",
   "Pair a phone first.": "Koppeln Sie zuerst ein Telefon.",
   "Where the phone is": "Wo das Telefon steht",
@@ -891,12 +890,11 @@
   "Android on the phone stopped \"MeshDrop: PC mouse and keyboard\" although it is switched on. On the phone, turn it off and on again in Accessibility; on Xiaomi, also allow Autostart for MeshDrop.": "Android auf dem Telefon hat \"MeshDrop: PC mouse and keyboard\" beendet, obwohl es eingeschaltet ist. Schalten Sie es auf dem Telefon in den Bedienungshilfen aus und wieder ein; erlauben Sie auf Xiaomi außerdem Autostart für MeshDrop.",
   "{name} wants to use this phone. Android stopped \"MeshDrop: PC mouse and keyboard\": in Settings › Accessibility, turn it off and on again. On Xiaomi, also allow Autostart for MeshDrop.": "{name} möchte dieses Telefon bedienen. Android hat \"MeshDrop: PC mouse and keyboard\" beendet: Schalten Sie es unter Einstellungen › Bedienungshilfen aus und wieder ein. Erlauben Sie auf Xiaomi außerdem Autostart für MeshDrop.",
   "Try again": "Erneut versuchen",
-  "GNOME did not allow input capture. Press Try again, switch on \"Allow Remote Input Capturing\", then press Share.": "GNOME hat die Eingabeerfassung nicht erlaubt. Drücken Sie Erneut versuchen, schalten Sie \"Allow Remote Input Capturing\" ein und drücken Sie dann Share.",
-  "Reads the mouse and keyboard directly: GNOME does not ask each time.": "Maus und Tastatur werden direkt gelesen: GNOME fragt nicht jedes Mal.",
   "Undo set up": "Einrichtung rückgängig machen",
-  "GNOME asks each time MeshDrop starts. Set it up once (asks for your password) and it reads the mouse and keyboard directly instead; apps you run can then read the keyboard too.": "GNOME fragt bei jedem Start von MeshDrop. Einmal einrichten (fragt nach Ihrem Passwort), dann werden Maus und Tastatur direkt gelesen; auch von Ihnen gestartete Apps können dann die Tastatur lesen.",
   "Set up once": "Einmal einrichten",
   "The mouse and keyboard reader stopped.": "Der Maus- und Tastaturleser wurde beendet.",
   "Nothing changed: the password was not given.": "Nichts geändert: Das Passwort wurde nicht eingegeben.",
-  "Setting up failed.": "Einrichtung fehlgeschlagen."
+  "Setting up failed.": "Einrichtung fehlgeschlagen.",
+  "Set up once is done: MeshDrop and apps you run can read the keyboard.": "Einrichtung erledigt: MeshDrop und von Ihnen gestartete Apps können die Tastatur lesen.",
+  "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop darf Maus und Tastatur dieses PCs noch nicht lesen. Drücken Sie Einmal einrichten (fragt einmal nach Ihrem Passwort; auch von Ihnen gestartete Apps können dann die Tastatur lesen)."
 }

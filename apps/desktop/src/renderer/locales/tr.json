@@ -844,7 +844,6 @@
   "Share my mouse and keyboard with phones": "Faremi ve klavyemi telefonlarla paylaş",
   "Now using {name}.": "Şu an {name} kullanılıyor.",
   "Ready: push the pointer past the edge you picked.": "Hazır: imleci seçtiğiniz kenarın ötesine itin.",
-  "Starting… GNOME asks once to allow input capture.": "Başlıyor… GNOME girdi yakalamaya izin vermenizi bir kez sorar.",
   "Bring it back": "Geri getir",
   "Pair a phone first.": "Önce bir telefon eşleştirin.",
   "Where the phone is": "Telefonun yeri",
@@ -891,12 +890,11 @@
   "Android on the phone stopped \"MeshDrop: PC mouse and keyboard\" although it is switched on. On the phone, turn it off and on again in Accessibility; on Xiaomi, also allow Autostart for MeshDrop.": "Telefondaki Android, açık olmasına rağmen \"MeshDrop: PC mouse and keyboard\" hizmetini durdurdu. Telefonda Erişilebilirlik'te kapatıp yeniden açın; Xiaomi'de ayrıca MeshDrop için Otomatik başlatmaya izin verin.",
   "{name} wants to use this phone. Android stopped \"MeshDrop: PC mouse and keyboard\": in Settings › Accessibility, turn it off and on again. On Xiaomi, also allow Autostart for MeshDrop.": "{name} bu telefonu kullanmak istiyor. Android \"MeshDrop: PC mouse and keyboard\" hizmetini durdurdu: Ayarlar › Erişilebilirlik bölümünde kapatıp yeniden açın. Xiaomi'de ayrıca MeshDrop için Otomatik başlatmaya izin verin.",
   "Try again": "Tekrar dene",
-  "GNOME did not allow input capture. Press Try again, switch on \"Allow Remote Input Capturing\", then press Share.": "GNOME girdi yakalamaya izin vermedi. Tekrar dene'ye basın, \"Allow Remote Input Capturing\" seçeneğini açın, sonra Share'e basın.",
-  "Reads the mouse and keyboard directly: GNOME does not ask each time.": "Fare ve klavye doğrudan okunuyor: GNOME her seferinde sormaz.",
   "Undo set up": "Kurulumu geri al",
-  "GNOME asks each time MeshDrop starts. Set it up once (asks for your password) and it reads the mouse and keyboard directly instead; apps you run can then read the keyboard too.": "GNOME, MeshDrop her başladığında sorar. Bir kez kurun (parolanızı sorar), bunun yerine fare ve klavye doğrudan okunur; çalıştırdığınız uygulamalar da klavyeyi okuyabilir.",
   "Set up once": "Bir kez kur",
   "The mouse and keyboard reader stopped.": "Fare ve klavye okuyucu durdu.",
   "Nothing changed: the password was not given.": "Hiçbir şey değişmedi: parola girilmedi.",
-  "Setting up failed.": "Kurulum başarısız oldu."
+  "Setting up failed.": "Kurulum başarısız oldu.",
+  "Set up once is done: MeshDrop and apps you run can read the keyboard.": "Tek seferlik kurulum yapıldı: MeshDrop ve çalıştırdığınız uygulamalar klavyeyi okuyabilir.",
+  "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop henüz bu bilgisayarın faresini ve klavyesini okuyamıyor. Bir kez kur'a basın (parolanızı bir kez sorar; çalıştırdığınız uygulamalar da klavyeyi okuyabilir)."
 }

@@ -844,7 +844,6 @@
   "Share my mouse and keyboard with phones": "میرا ماؤس اور کی بورڈ فونز کے ساتھ شیئر کریں",
   "Now using {name}.": "ابھی {name} استعمال ہو رہا ہے۔",
   "Ready: push the pointer past the edge you picked.": "تیار: پوائنٹر کو چنے گئے کنارے سے آگے دھکیلیں۔",
-  "Starting… GNOME asks once to allow input capture.": "شروع ہو رہا ہے… GNOME ایک بار ان پٹ کیپچر کی اجازت پوچھے گا۔",
   "Bring it back": "واپس لائیں",
   "Pair a phone first.": "پہلے ایک فون پیئر کریں۔",
   "Where the phone is": "فون کہاں ہے",
@@ -891,12 +890,11 @@
   "Android on the phone stopped \"MeshDrop: PC mouse and keyboard\" although it is switched on. On the phone, turn it off and on again in Accessibility; on Xiaomi, also allow Autostart for MeshDrop.": "آن ہونے کے باوجود فون کے Android نے \"MeshDrop: PC mouse and keyboard\" روک دیا ہے۔ فون پر ایکسیسبلٹی میں اسے بند کر کے دوبارہ آن کریں؛ Xiaomi پر MeshDrop کے لیے آٹو اسٹارٹ کی اجازت بھی دیں۔",
   "{name} wants to use this phone. Android stopped \"MeshDrop: PC mouse and keyboard\": in Settings › Accessibility, turn it off and on again. On Xiaomi, also allow Autostart for MeshDrop.": "{name} یہ فون چلانا چاہتا ہے۔ Android نے \"MeshDrop: PC mouse and keyboard\" روک دیا ہے: سیٹنگز › ایکسیسبلٹی میں اسے بند کر کے دوبارہ آن کریں۔ Xiaomi پر MeshDrop کے لیے آٹو اسٹارٹ کی اجازت بھی دیں۔",
   "Try again": "دوبارہ کوشش کریں",
-  "GNOME did not allow input capture. Press Try again, switch on \"Allow Remote Input Capturing\", then press Share.": "GNOME نے ان پٹ کیپچر کی اجازت نہیں دی۔ دوبارہ کوشش کریں دبائیں، \"Allow Remote Input Capturing\" آن کریں، پھر Share دبائیں۔",
-  "Reads the mouse and keyboard directly: GNOME does not ask each time.": "ماؤس اور کی بورڈ براہِ راست پڑھے جا رہے ہیں: GNOME ہر بار نہیں پوچھے گا۔",
   "Undo set up": "سیٹ اپ واپس لیں",
-  "GNOME asks each time MeshDrop starts. Set it up once (asks for your password) and it reads the mouse and keyboard directly instead; apps you run can then read the keyboard too.": "MeshDrop ہر بار شروع ہونے پر GNOME پوچھتا ہے۔ ایک بار سیٹ اپ کریں (پاس ورڈ مانگے گا)، پھر ماؤس اور کی بورڈ براہِ راست پڑھے جائیں گے؛ آپ کی چلائی گئی ایپس بھی تب کی بورڈ پڑھ سکیں گی۔",
   "Set up once": "ایک بار سیٹ اپ کریں",
   "The mouse and keyboard reader stopped.": "ماؤس اور کی بورڈ ریڈر رک گیا۔",
   "Nothing changed: the password was not given.": "کچھ نہیں بدلا: پاس ورڈ نہیں دیا گیا۔",
-  "Setting up failed.": "سیٹ اپ ناکام رہا۔"
+  "Setting up failed.": "سیٹ اپ ناکام رہا۔",
+  "Set up once is done: MeshDrop and apps you run can read the keyboard.": "ایک بار کا سیٹ اپ ہو گیا: MeshDrop اور آپ کی چلائی گئی ایپس کی بورڈ پڑھ سکتی ہیں۔",
+  "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop ابھی اس پی سی کا ماؤس اور کی بورڈ نہیں پڑھ سکتا۔ ایک بار سیٹ اپ کریں دبائیں (ایک بار پاس ورڈ مانگے گا؛ آپ کی چلائی گئی ایپس بھی تب کی بورڈ پڑھ سکیں گی)۔"
 }

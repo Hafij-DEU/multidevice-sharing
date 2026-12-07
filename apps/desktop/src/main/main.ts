@@ -288,8 +288,8 @@ const platform: Platform = {
       })),
   // sound, camera and microphone go through PipeWire: Linux only for now (absent: the UI says so)
   ...(WIN ? {} : mediaPlatform()),
-  // shared keyboard and mouse: GNOME's InputCapture portal (Linux; packaged: resources/meshdrop-capture.py)
-  ...(WIN || TEST ? {} : { kvmCaptureScript: app.isPackaged ? join(process.resourcesPath, 'meshdrop-capture.py') : join(__dirname, '../../build/meshdrop-capture.py') }),
+  // shared keyboard and mouse: reads /dev/input (Linux; packaged: resources/meshdrop-evdev.py)
+  ...(WIN || TEST ? {} : { kvmCaptureScript: app.isPackaged ? join(process.resourcesPath, 'meshdrop-evdev.py') : join(__dirname, '../../build/meshdrop-evdev.py') }),
   openWindow: (url) => {
     // the watch-party player: an ordinary web page in its own window (no app powers)
     const w = new BrowserWindow({ width: 1280, height: 800, title: t('Watch party'), autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });

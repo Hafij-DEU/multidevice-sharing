@@ -34,6 +34,7 @@ BTN_TOOL_FINGER, BTN_TOUCH = 0x145, 0x14A
 BTN_TOOL_DOUBLETAP, BTN_TOOL_TRIPLETAP, BTN_TOOL_QUADTAP = 0x14D, 0x14E, 0x14F
 KEY_ESC, KEY_A, KEY_Z = 1, 30, 44
 KEY_LCTRL, KEY_RCTRL, KEY_LALT, KEY_RALT = 29, 97, 56, 100
+KEY_LCTRL_TAP = KEY_LCTRL  # a lone Ctrl tap: GNOME's "Locate pointer" ripple
 INPUT_PROP_DIRECT = 1
 FMT = "llHHi"
 EVSZ = struct.calcsize(FMT)
@@ -77,11 +78,28 @@ def bits(fd, req, nbytes):
     return {i for i in range(nbytes * 8) if buf[i >> 3] >> (i & 7) & 1}
 
 
+motion = [0.0, 0.0]  # pointer motion for the phone, sent once per batch of device events
+
+
 def out(line):
+    if motion[0] or motion[1]:
+        m = "m %.2f %.2f\n" % (motion[0], motion[1])
+        motion[0] = motion[1] = 0.0
+        line = m + line
     try:
         os.write(1, (line + "\n").encode())
     except OSError:
         os._exit(0)
+
+
+def flush_motion():
+    if motion[0] or motion[1]:
+        dx, dy = motion
+        motion[0] = motion[1] = 0.0
+        try:
+            os.write(1, ("m %.2f %.2f\n" % (dx, dy)).encode())
+        except OSError:
+            os._exit(0)
 
 
 def fail(msg):
@@ -103,17 +121,27 @@ except Exception:  # noqa: BLE001 - runs without GI too, with defaults
 prefs = {"mouse_speed": 0.0, "mouse_flat": False, "mouse_natural": False, "tp_speed": 0.0, "tp_natural": True}
 
 
-def read_prefs():
+_settings = {}
+
+
+def gsettings(schema):
+    """One Gio.Settings per schema (absent: None), kept so its change signals arrive."""
+    if schema not in _settings:
+        src = Gio.SettingsSchemaSource.get_default() if Gio else None
+        _settings[schema] = Gio.Settings.new(schema) if src and src.lookup(schema, True) else None
+    return _settings[schema]
+
+
+def read_prefs(*_args):
     if not Gio:
         return
-    src = Gio.SettingsSchemaSource.get_default()
     for schema, keys in (
         ("org.gnome.desktop.peripherals.mouse", (("speed", "mouse_speed"), ("natural-scroll", "mouse_natural"), ("accel-profile", "mouse_flat"))),
         ("org.gnome.desktop.peripherals.touchpad", (("speed", "tp_speed"), ("natural-scroll", "tp_natural"))),
     ):
-        if not src or not src.lookup(schema, True):
+        s = gsettings(schema)
+        if s is None:
             continue
-        s = Gio.Settings.new(schema)
         for key, name in keys:
             try:
                 v = s.get_value(key).unpack()
@@ -122,12 +150,51 @@ def read_prefs():
             prefs[name] = (v == "flat") if key == "accel-profile" else v
 
 
+_bus = None
+zones_dirty = True
+
+
+def session_bus():
+    global _bus
+    if _bus is None and Gio:
+        try:
+            _bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        except Exception:  # noqa: BLE001
+            _bus = None
+    return _bus
+
+
+def watch_changes():
+    """Monitors and pointer settings are read again only when GNOME says they changed."""
+    global zones_dirty
+    bus = session_bus()
+    if bus:
+
+        def changed(*_a):
+            global zones_dirty
+            zones_dirty = True
+
+        bus.signal_subscribe("org.gnome.Mutter.DisplayConfig", "org.gnome.Mutter.DisplayConfig", "MonitorsChanged", "/org/gnome/Mutter/DisplayConfig", None, Gio.DBusSignalFlags.NONE, changed)
+    for schema in ("org.gnome.desktop.peripherals.mouse", "org.gnome.desktop.peripherals.touchpad"):
+        st = gsettings(schema)
+        if st is not None:
+            st.connect("changed", read_prefs)
+
+
+def pump_glib():
+    """Delivers the GLib signals (monitor and settings changes) without a GLib main loop."""
+    if GLib:
+        ctx = GLib.MainContext.default()
+        while ctx.pending():
+            ctx.iteration(False)
+
+
 def read_zones():
     """Logical monitors as (w, h, x, y), from Mutter's DisplayConfig."""
-    if not Gio:
+    bus = session_bus()
+    if not bus:
         return []
     try:
-        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         v = bus.call_sync("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig", "GetCurrentState", None, None, Gio.DBusCallFlags.NONE, 3000, None)
     except Exception:  # noqa: BLE001
         return []
@@ -253,7 +320,7 @@ def open_uinput():
             return
     try:
         fcntl.ioctl(fd, UI_SET_EVBIT, EV_KEY)
-        for b in (BTN_LEFT, BTN_RIGHT, BTN_MIDDLE):
+        for b in (BTN_LEFT, BTN_RIGHT, BTN_MIDDLE, KEY_LCTRL_TAP):
             fcntl.ioctl(fd, UI_SET_KEYBIT, b)
         fcntl.ioctl(fd, UI_SET_EVBIT, EV_ABS)
         for a in (ABS_X, ABS_Y):
@@ -266,7 +333,50 @@ def open_uinput():
         os.close(fd)
 
 
+# ---- "you are back": GNOME's Locate pointer ripple ----
+
+LOCATE = ("org.gnome.desktop.interface", "locate-pointer")
+locate = {"was": None, "until": 0.0}
+
+
+def arm_locate():
+    """Going to a phone: switch GNOME's Locate pointer on (it is put back after the return)."""
+    st = gsettings(LOCATE[0]) if Gio else None
+    if st is None or locate["was"] is not None:
+        return
+    try:
+        if not st.get_boolean(LOCATE[1]):
+            st.set_boolean(LOCATE[1], True)
+            locate["was"] = False
+            Gio.Settings.sync()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def show_return():
+    """Back on this PC: a lone Ctrl tap on the virtual device draws the ripple around the pointer."""
+    if uinput is None or not Gio or gsettings(LOCATE[0]) is None:
+        return
+    try:
+        os.write(uinput, b"".join(struct.pack(FMT, 0, 0, t, c, v) for t, c, v in ((EV_KEY, KEY_LCTRL_TAP, 1), (EV_SYN, SYN_REPORT, 0), (EV_KEY, KEY_LCTRL_TAP, 0), (EV_SYN, SYN_REPORT, 0))))
+    except OSError:
+        pass
+    locate["until"] = time.monotonic() + 1.5
+
+
+def restore_locate():
+    if locate["was"] is None:
+        return
+    try:
+        gsettings(LOCATE[0]).set_boolean(LOCATE[1], locate["was"])
+        Gio.Settings.sync()
+    except Exception:  # noqa: BLE001
+        pass
+    locate["was"] = None
+
+
 def cleanup():
+    restore_locate()
     for d in devs.values():
         d.grab(False)
     if uinput is not None:
@@ -368,6 +478,7 @@ def activate(side):
         if d.mouse or d.pad or not d.keys_down():
             d.grab(True)
     held.clear()
+    arm_locate()
     out("a %d %.1f %.1f" % (SIDES[side], pos[0], pos[1]))
 
 
@@ -375,6 +486,7 @@ def release(x, y):
     global grabbed
     if not grabbed:
         return
+    motion[0] = motion[1] = 0.0
     grabbed = False
     for d in devs.values():
         d.grab(False)
@@ -384,6 +496,7 @@ def release(x, y):
         x, y = pos
     z = zone_at(x, y) or zones[0]
     warp(max(z[2], min(z[2] + z[0] - 1, x)), max(z[3], min(z[3] + z[1] - 1, y)))
+    show_return()
     out("x")
 
 
@@ -459,7 +572,8 @@ def pad_frame(d, now):
     d.last_t = now
     if n == 1:
         if grabbed:
-            out("m %.2f %.2f" % (mx * TP_PX_PER_MM, my * TP_PX_PER_MM))
+            motion[0] += mx * TP_PX_PER_MM
+            motion[1] += my * TP_PX_PER_MM
         else:
             f = accel(math.hypot(mx, my) / dt, prefs["tp_speed"], False, 0.8, 2.5, 4.0)
             home_motion(mx * TP_PX_PER_MM * f, my * TP_PX_PER_MM * f, now)
@@ -473,7 +587,8 @@ def mouse_frame(d, now):
         dx, dy = d.rx, d.ry
         d.rx = d.ry = 0
         if grabbed:
-            out("m %d %d" % (dx, dy))
+            motion[0] += dx
+            motion[1] += dy
         else:
             dt = max(4.0, (now - getattr(d, "last_t", now - 0.01)) * 1000)
             d.last_t = now
@@ -595,6 +710,7 @@ def main():
         fail("no mouse or touchpad can be read (input access is not set up)")
     open_uinput()
     read_prefs()
+    watch_changes()
     set_zones(read_zones())
     start = os.environ.get("MESHDROP_EVDEV_POS", "")
     try:
@@ -604,23 +720,33 @@ def main():
         x, y = z[2] + z[0] / 2, z[3] + z[1] / 2
     warp(x, y)
     out("r")
+    global zones_dirty
+    zones_dirty = False
     known = set(glob.glob("/dev/input/event*"))
     checked = time.monotonic()
     while True:
-        r, _, _ = select.select([0] + list(devs), [], [], 2.0)
+        r, _, _ = select.select([0] + list(devs), [], [], 0.5)
         now = time.monotonic()
         for fd in r:
             if fd == 0:
                 on_stdin()
             elif fd in devs:
                 read_dev(devs[fd], now)
-        if not grabbed and now - checked > 2.0:
+        flush_motion()
+        if grabbed:
+            continue
+        if locate["until"] and now > locate["until"]:
+            locate["until"] = 0.0
+            restore_locate()
+        if now - checked > 2.0:
             checked = now
+            pump_glib()
             known = rescan(known)
-            z = read_zones()
-            if z and z != zones:
-                set_zones(z)
-            read_prefs()
+            if zones_dirty:
+                zones_dirty = False
+                z = read_zones()
+                if z and z != zones:
+                    set_zones(z)
 
 
 if __name__ == "__main__":

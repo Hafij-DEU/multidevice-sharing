@@ -102,6 +102,29 @@ async function fakePhone() {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('Kvm', () => {
+  it('starts the phone session ahead and sends at most one move per 8 ms', async () => {
+    const h = fakeHelper();
+    const phone = await fakePhone();
+    const settings: KvmSettings = { on: true, targets: [{ deviceId: PHONE, side: 'right', mode: 'a11y' }], speed: 1, accel: 'off', rightClick: 'back' };
+    const kvm = new Kvm({ settings: () => settings, appSend: phone.appSend, lanHost: async () => '127.0.0.1', spawnCapture: () => h.p, adb: new Adb('/nonexistent-adb'), changed: () => {} });
+    h.say('z 1920 1080 0 0');
+    h.say('r');
+    await wait(30);
+    // ready before any crossing
+    expect(phone.sent.filter((m) => m.kind === 'kvm-start')).toHaveLength(1);
+    h.say('a 2 1919.0 540.0');
+    await wait(30);
+    expect(phone.sent.filter((m) => m.kind === 'kvm-start')).toHaveLength(1);
+    const before = phone.moves.length;
+    for (let i = 0; i < 50; i++) h.say('m 1 0');
+    await wait(60);
+    // 50 mouse reports in one burst: a few moves (each repeated twice by the lane), ending where the pointer is
+    expect(phone.moves.length - before).toBeLessThan(15);
+    expect(phone.moves.at(-1)).toEqual([100, 1000]);
+    kvm.dispose();
+    phone.sock.close();
+  });
+
   it('crosses to the phone, drives it over the lane, and comes home past the edge', async () => {
     const h = fakeHelper();
     const phone = await fakePhone();

@@ -549,14 +549,14 @@ export interface KvmSettings {
 }
 
 export interface KvmView {
-  /** The capture runs (GNOME allowed it). */
+  /** The helper reads the mouse and keyboard. */
   running: boolean;
   error?: string;
   /** The phone the mouse and keyboard drive now. */
   driving?: string;
   /** Phones adb sees (wireless debugging or USB). */
   adb: { serial: string; state: string; model?: string }[];
-  /** The mouse and keyboard are read directly (no GNOME question each start). */
+  /** This user may read the mouse and keyboard (false: "Set up once" is needed). */
   direct?: boolean;
   /** "Set up once" was done (its rule is in place). */
   directRule?: boolean;

@@ -4,7 +4,6 @@
 //
 //   capture   build/meshdrop-evdev.py: the mice and keyboards straight from /dev/input, the pointer
 //             placed through /dev/uinput (needs that access: the `input` group, or "Set up once")
-//             build/meshdrop-capture.py otherwise: GNOME's InputCapture portal + libei (GNOME asks each start)
 //   lane      packages/core/src/kvm/lane.ts: pointer and events over encrypted UDP; app messages
 //             (`kvm`) when UDP does not get through or the phone is only reachable over Bluetooth
 //   phone     "Normal": the phone's Accessibility service taps, swipes and types (KvmService);
@@ -25,7 +24,7 @@ export const PACKAGE = 'io.github.hafijbge.meshdrop';
 /** "Set up once": lets the signed-in user read the mice and keyboards and make a virtual pointer. */
 export const DIRECT_RULE = '/etc/udev/rules.d/70-meshdrop-input.rules';
 
-/** This user may read /dev/input and write /dev/uinput: the helper can do without GNOME's question. */
+/** This user may read /dev/input and write /dev/uinput (else "Set up once" is needed). */
 export function directInputAccess(): boolean {
   const ok = (path: string, mode: number): boolean => {
     try {
@@ -55,7 +54,9 @@ export function directSetupScript(on: boolean): string {
   return `set -e; ${write}; udevadm control --reload; udevadm trigger --action=change --subsystem-match=input --subsystem-match=misc; udevadm settle --timeout=5 || true`;
 }
 /** A session stays up this long after the pointer came home, so the next crossing is instant. */
-const WARM_MS = 120_000;
+const WARM_MS = 600_000;
+/** The pointer goes to the phone at most this often (a 1000 Hz mouse would flood the phone). */
+const MOVE_MS = 8;
 const RESTART_MS = 5000;
 const BTN: Record<number, number> = { 272: 1, 273: 3, 274: 2 };
 const KEY_SCROLL_LOCK = 70;
@@ -97,7 +98,7 @@ export function entryPoint(side: KvmSide, desk: Rect, x: number, y: number, w: n
 const ACCEL: Record<KvmAccel, [number, number]> = { off: [0, 1], low: [2, 2.5], medium: [4, 4], high: [7, 7] };
 
 /**
- * GNOME hands input capture the raw (unaccelerated) motion, so slow touchpad strokes crawl on a
+ * The helper hands over raw (unaccelerated) motion, so slow touchpad strokes would crawl on a
  * phone. This puts back a desktop-like curve: slow moves stay precise, quick ones go further.
  * dx, dy are the raw deltas since the last motion, dtMs the time between them.
  */
@@ -262,9 +263,9 @@ export interface KvmDeps {
   settings(): KvmSettings;
   appSend(deviceId: string, msg: Record<string, unknown>): Promise<{ status: number; body: unknown }>;
   lanHost(deviceId: string): Promise<string | null>;
-  /** Starts the capture helper (python3 build/meshdrop-capture.py). */
+  /** Starts the capture helper (python3 build/meshdrop-evdev.py). */
   spawnCapture(): ChildProcess;
-  /** The helper reads the devices directly (no GNOME question), and whether "Set up once" was done. */
+  /** This user may read the mice and keyboards (absent: yes), and whether "Set up once" was done. */
   direct?(): { on: boolean; rule: boolean };
   adb: Adb;
   changed(): void;
@@ -283,6 +284,9 @@ interface Session {
   fbEvents: KvmEvent[];
   fbBusy: boolean;
   fbMoved: boolean;
+  /** when the pointer last went out, and the timer that sends the latest one */
+  movedAt: number;
+  moveTimer: NodeJS.Timeout | null;
 }
 
 export class Kvm {
@@ -302,9 +306,9 @@ export class Kvm {
   #error: string | undefined;
   #running = false;
   #restart: NodeJS.Timeout | null = null;
-  /** The running helper got as far as capturing (GNOME said yes this time). */
+  /** The running helper got as far as reading the devices. */
   #helperReady = false;
-  #direct = { on: false, rule: false };
+  #direct = { on: true, rule: false };
   #warm: NodeJS.Timeout;
   #adbDevices: AdbDevice[] = [];
   #sidesSent = '';
@@ -326,7 +330,7 @@ export class Kvm {
     };
   }
 
-  /** Input access changed ("Set up once"): start the helper again, now the other kind. */
+  /** Input access changed ("Set up once"): start the helper again. */
   restart(): void {
     this.#stopHelper();
     this.#error = undefined;
@@ -352,6 +356,7 @@ export class Kvm {
       const t = s.targets.find((x) => x.deviceId === id);
       if (!t || t.side === 'off' || t.mode !== this.#sessions.get(id)!.target.mode) this.#endSession(id);
     }
+    if (this.#running) this.#prewarm();
   }
 
   /** Back home now (the Remote page's button, the tray). */
@@ -385,6 +390,10 @@ export class Kvm {
     this.#restart = null;
     let p: ChildProcess;
     this.#direct = this.#d.direct?.() ?? this.#direct;
+    if (!this.#direct.on) {
+      this.#fail(t('MeshDrop may not read this PC\'s mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).'));
+      return;
+    }
     try {
       p = this.#d.spawnCapture();
     } catch (e) {
@@ -412,12 +421,10 @@ export class Kvm {
       this.#running = false;
       if (this.#driving) this.#leave();
       const s = this.#d.settings();
-      // Come back on its own only after a crash of a helper GNOME had allowed. Asking again right
-      // after a no (or a closed dialog) would put the GNOME dialog up every few seconds.
+      // come back on its own after a crash; a helper that never got going would only fail again
       if (!this.#helperReady) {
-        if (s.on && this.#direct.on) this.#error ??= t('The mouse and keyboard reader stopped.');
-        else if (s.on) this.#error ??= t('GNOME did not allow input capture. Press Try again, switch on "Allow Remote Input Capturing", then press Share.');
-      } else if (s.on && !/declined|no InputCapture|cannot share/.test(this.#error ?? '')) this.#restart = setTimeout(() => this.#startHelper(), RESTART_MS);
+        if (s.on) this.#error ??= t('The mouse and keyboard reader stopped.');
+      } else if (s.on) this.#restart = setTimeout(() => this.#startHelper(), RESTART_MS);
       this.#d.changed();
     });
     p.on('error', (e) => this.#fail(e.message));
@@ -481,6 +488,7 @@ export class Kvm {
         this.#helperReady = true;
         this.#error = undefined;
         this.#sendSides();
+        this.#prewarm();
         this.#d.changed();
         break;
       case 101: // e
@@ -532,7 +540,24 @@ export class Kvm {
     }
   }
 
-  async #session(target: KvmTarget): Promise<Session> {
+  /** Starts each phone's session ahead, so the first crossing does not wait for it. */
+  #prewarm(): void {
+    this.#warmedAt = Date.now();
+    for (const t of this.#d.settings().targets) if (t.side !== 'off') void this.#session(t).catch(() => undefined);
+  }
+
+  #opening = new Map<string, Promise<Session>>();
+
+  /** One session per phone; two calls at once share the start. */
+  #session(target: KvmTarget): Promise<Session> {
+    const going = this.#opening.get(target.deviceId);
+    if (going) return going;
+    const p = this.#openSession(target).finally(() => this.#opening.delete(target.deviceId));
+    this.#opening.set(target.deviceId, p);
+    return p;
+  }
+
+  async #openSession(target: KvmTarget): Promise<Session> {
     const have = this.#sessions.get(target.deviceId);
     if (have && (target.mode !== 'adb' || (have.injector && !have.injector.dead))) return have;
     if (have) this.#endSession(target.deviceId);
@@ -553,6 +578,8 @@ export class Kvm {
       fbEvents: [],
       fbBusy: false,
       fbMoved: false,
+      movedAt: 0,
+      moveTimer: null,
     };
     if (target.mode === 'a11y' && !s.inject && b.a11yStopped === true)
       throw new Error(t('Android on the phone stopped "MeshDrop: PC mouse and keyboard" although it is switched on. On the phone, turn it off and on again in Accessibility; on Xiaomi, also allow Autostart for MeshDrop.'));
@@ -576,6 +603,11 @@ export class Kvm {
           if (typeof i.inject === 'boolean') s.inject = i.inject;
         },
         onDead: () => {
+          // not in use: start afresh at the next crossing (the phone may be back by then)
+          if (this.#driving !== s) {
+            if (this.#sessions.get(target.deviceId) === s) this.#endSession(target.deviceId);
+            return;
+          }
           // UDP blocked or the phone left the Wi-Fi: the rest goes as app messages
           const left = s.lane?.pending() ?? [];
           s.lane = null;
@@ -593,17 +625,23 @@ export class Kvm {
     if (!s) return;
     this.#sessions.delete(id);
     if (this.#driving === s) this.#driving = null;
+    if (s.moveTimer) clearTimeout(s.moveTimer);
     s.lane?.close();
     s.injector?.stop();
     void this.#d.appSend(id, { kind: 'kvm-stop' }).catch(() => undefined);
   }
 
+  #warmedAt = 0;
+
+  /** Phones still in use keep their session ready; others close after WARM_MS idle. */
   #coolDown(): void {
     const now = Date.now();
-    for (const [id, s] of this.#sessions) if (s !== this.#driving && now - s.lastUsed > WARM_MS) this.#endSession(id);
+    const live = new Set(this.#d.settings().targets.filter((t) => t.side !== 'off').map((t) => t.deviceId));
+    for (const [id, s] of this.#sessions) if (s !== this.#driving && !live.has(id) && now - s.lastUsed > WARM_MS) this.#endSession(id);
+    if (this.#running && now - this.#warmedAt > 60_000) this.#prewarm();
   }
 
-  /** Give the pointer back to the PC at (x, y) (null: where GNOME left it). */
+  /** Give the pointer back to the PC at (x, y) (null: where the helper last had it). */
   #goHome(at: [number, number] | null): void {
     this.#helper?.stdin?.write(at ? `release ${at[0].toFixed(1)} ${at[1].toFixed(1)}\n` : 'release\n');
     this.#leave();
@@ -640,7 +678,22 @@ export class Kvm {
     this.#move(s);
   }
 
+  /** Sends the pointer now, or at most MOVE_MS after the last time (always the latest position). */
   #move(s: Session): void {
+    if (s.moveTimer) return;
+    const wait = s.movedAt + MOVE_MS - performance.now();
+    if (wait > 0) {
+      s.moveTimer = setTimeout(() => {
+        s.moveTimer = null;
+        if (this.#driving === s) this.#moveNow(s);
+      }, wait);
+      return;
+    }
+    this.#moveNow(s);
+  }
+
+  #moveNow(s: Session): void {
+    s.movedAt = performance.now();
     if (s.lane) s.lane.move(this.#x, this.#y);
     else {
       s.fbMoved = true;

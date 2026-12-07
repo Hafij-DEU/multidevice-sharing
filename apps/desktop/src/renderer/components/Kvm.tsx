@@ -48,12 +48,17 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
       {k.on && view.error && (
         <p className="error-text">
           {view.error}{' '}
-          {!view.running && <button onClick={() => void save({})}>{t('Try again')}</button>}
+          {!view.running &&
+            (view.direct === false ? (
+              <button onClick={() => void run(() => window.meshdrop.kvmDirect(true))}>{t('Set up once')}</button>
+            ) : (
+              <button onClick={() => void save({})}>{t('Try again')}</button>
+            ))}
         </p>
       )}
       {k.on && !view.error && (
         <p className="muted">
-          {driving ? t('Now using {name}.', { name: driving }) : view.running ? t('Ready: push the pointer past the edge you picked.') : view.direct ? t('Starting…') : t('Starting… GNOME asks once to allow input capture.')}
+          {driving ? t('Now using {name}.', { name: driving }) : view.running ? t('Ready: push the pointer past the edge you picked.') : t('Starting…')}
           {driving && (
             <>
               {' '}
@@ -62,18 +67,12 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
           )}
         </p>
       )}
-      {k.on &&
-        (view.direct ? (
-          <p className="muted">
-            {t('Reads the mouse and keyboard directly: GNOME does not ask each time.')}{' '}
-            {view.directRule && <button onClick={() => void run(() => window.meshdrop.kvmDirect(false))}>{t('Undo set up')}</button>}
-          </p>
-        ) : (
-          <p className="muted">
-            {t('GNOME asks each time MeshDrop starts. Set it up once (asks for your password) and it reads the mouse and keyboard directly instead; apps you run can then read the keyboard too.')}{' '}
-            <button onClick={() => void run(() => window.meshdrop.kvmDirect(true))}>{t('Set up once')}</button>
-          </p>
-        ))}
+      {k.on && view.directRule && (
+        <p className="muted">
+          {t('Set up once is done: MeshDrop and apps you run can read the keyboard.')}{' '}
+          <button onClick={() => void run(() => window.meshdrop.kvmDirect(false))}>{t('Undo set up')}</button>
+        </p>
+      )}
       {(
         <>
           <h3>{t('Which phones')}</h3>

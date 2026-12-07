@@ -38,8 +38,6 @@ linux:
       to: meshdrop-input.py
     - from: build/meshdrop-bt.py
       to: meshdrop-bt.py
-    - from: build/meshdrop-capture.py
-      to: meshdrop-capture.py
     - from: build/meshdrop-evdev.py
       to: meshdrop-evdev.py
   category: Network;FileTransfer

@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { lstat, readdir } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { homedir, networkInterfaces } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import QRCode from 'qrcode';
 import { CHUNK_SIZE } from '@meshdrop/core/src/chunk.ts';
 import { Engine, liveListener, type EngineEvent, type EngineOptions, type SendItem } from '@meshdrop/core/src/engine.ts';
@@ -75,7 +75,7 @@ export interface Platform {
   speakerSink?(name: string): MediaPipe;
   /** Ends helpers the platform started (remote-input helper, laser window): called by stop(). */
   dispose?(): void;
-  /** Shared keyboard and mouse: the capture helper (build/meshdrop-capture.py); absent: not here. */
+  /** Shared keyboard and mouse: the capture helper (build/meshdrop-evdev.py); absent: not here. */
   kvmCaptureScript?: string;
 }
 
@@ -381,12 +381,8 @@ export class AppController extends EventEmitter {
         settings: () => this.#settings.get().kvm,
         appSend: (id, msg) => this.#e.appSend(id, msg, 5000),
         lanHost: (id) => this.#e.lanHost(id),
-        // straight from /dev/input when this user may (no GNOME question), else GNOME's portal
-        spawnCapture: () => {
-          const direct = join(dirname(script), 'meshdrop-evdev.py');
-          return spawnChild('python3', [existsSync(direct) && directInputAccess() ? direct : script], { stdio: ['pipe', 'pipe', 'ignore'] });
-        },
-        direct: () => ({ on: existsSync(join(dirname(script), 'meshdrop-evdev.py')) && directInputAccess(), rule: existsSync(DIRECT_RULE) }),
+        spawnCapture: () => spawnChild('python3', [script], { stdio: ['pipe', 'pipe', 'ignore'] }),
+        direct: () => ({ on: directInputAccess(), rule: existsSync(DIRECT_RULE) }),
         adb: new Adb(),
         changed: () => this.#changed(),
       });
