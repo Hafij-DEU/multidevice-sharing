@@ -78,6 +78,30 @@ const SCENES: Partial<Record<PageId, string>> = {
     `<rect class="pa-pad" x="58" y="70" width="40" height="56" rx="4"/>` +
     at(70, 108, `<circle class="pa-finger" r="5"/>`) +
     pc(220, 40) + at(252, 62, `<g class="pa-move">${cursor}</g>`),
+  'Keyboard and mouse':
+    pc(40, 40) + phone(300, 56) +
+    `<rect class="pa-pad" x="70" y="150" width="60" height="16" rx="3"/>` +
+    at(120, 70, fly(190, 14, cursor, { dur: 3.2 })) +
+    dash('M170 80H290'),
+  'Android Desk':
+    phone(50, 60) + pc(190, 30, 170, 104) +
+    at(73, 100, fly(150, -20, `<rect class="pa-fill" x="-10" y="-10" width="20" height="20" rx="5"/>`)) +
+    at(250, 66, pop(`<rect class="pa-pill" x="-26" y="-18" width="52" height="40" rx="4"/><rect class="pa-fill2" x="-26" y="-18" width="52" height="8" rx="3"/>`, 1.5)) +
+    at(312, 72, pop(`<rect class="pa-pill" x="-22" y="-16" width="44" height="34" rx="4"/><rect class="pa-fill" x="-22" y="-16" width="44" height="7" rx="3"/>`, 2)),
+  Extendo:
+    pc(40, 40) + `<rect class="pa-dev" x="230" y="44" width="130" height="86" rx="10"/><rect class="pa-scr" x="237" y="51" width="116" height="72" rx="5"/>` +
+    at(120, 70, fly(170, 6, `<rect class="pa-fill" x="-18" y="-12" width="36" height="24" rx="3"/>`, { dur: 3.4 })) +
+    dash('M165 80H226'),
+  Webcam:
+    phone(60, 56) + pc(220, 40) +
+    at(83, 78, `<g class="pa-beat"><circle class="pa-fill" r="9"/><circle class="pa-scr" r="4"/></g>`) +
+    at(110, 98, fly(150, -18, `<path class="pa-fill" d="M-12 -8h16v16h-16zM4 -3l8-5v16l-8-5z"/>`)) +
+    at(280, 80, pop(`<circle class="pa-fill2" r="14"/><path class="pa-tick" d="M-6 6a8 8 0 0 1 12 0M0 -2a4 4 0 1 0 0 .01"/>`, 1.6)),
+  Sound:
+    pc(40, 40) + phone(300, 56) +
+    at(100, 79, `<path class="pa-fill" d="M-4 -6h4l6-6v24l-6-6h-4z"/>`) +
+    ring(120, 79, 18, 0) + ring(120, 79, 18, 0.8) +
+    at(150, 79, fly(150, 20, `<path class="pa-fill" d="M-2 -10v14a5 5 0 1 1-3-4.6V-12l12 3v4z"/>`, { dur: 2.6 })),
   Continue:
     pc(40, 40) + phone(300, 56) +
     `<path class="pa-lines2" d="M58 58h80M58 68h80M58 98h60"/><rect class="pa-mark" x="56" y="76" width="86" height="12" rx="3"/>` +

@@ -8,6 +8,11 @@ export type PageId =
   | 'Send'
   | 'Received'
   | 'Remote'
+  | 'Keyboard and mouse'
+  | 'Webcam'
+  | 'Sound'
+  | 'Android Desk'
+  | 'Extendo'
   | 'Continue'
   | 'Watch party'
   | 'Share to Xiaomi'
@@ -51,6 +56,11 @@ export const PAGES: PageInfo[] = [
   { id: 'Received', name: mark('Received'), hint: mark('Your inbox'), icon: 'M12 4v11M7 10l5 5 5-5M5 20h14', colors: ['#06b6d4', '#3b82f6'], group: 'main' },
 
   { id: 'Remote', name: mark('Remote'), hint: mark('Touchpad, keyboard, slides and media for your PC; find a device; notifications'), icon: 'M7 3h10v18H7zM12 17h.01M10 7h4M9 11h6', colors: ['#f43f5e', '#f97316'], group: 'tools' },
+  { id: 'Keyboard and mouse', name: mark('Keyboard and mouse'), hint: mark("Move this PC's mouse and keyboard on to your phones, like one big desk"), icon: 'M3 6h12v8H3zM6 10h6M17 8a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM20 8v3', colors: ['#8b5cf6', '#6366f1'], group: 'tools' },
+  { id: 'Webcam', name: mark('Webcam'), hint: mark("Use a phone's camera and microphone on the PC, for video calls"), icon: 'M23 7l-7 5 7 5V7zM1 5h15v14H1z', colors: ['#ec4899', '#f43f5e'], group: 'tools' },
+  { id: 'Sound', name: mark('Sound'), hint: mark("Play this PC's sound on a phone, or a phone's sound on the PC"), icon: 'M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14', colors: ['#f59e0b', '#ef4444'], group: 'tools' },
+  { id: 'Android Desk', name: mark('Android Desk'), hint: mark('Run phone apps in their own windows on this PC'), icon: 'M2 4h20v13H2zM8 21h8M12 17v4M14 7h4v7h-4z', colors: ['#22c55e', '#14b8a6'], group: 'tools' },
+  { id: 'Extendo', name: mark('Extendo'), hint: mark('Use this phone or tablet as a second monitor for the PC'), icon: 'M3 5h12v9H3zM17 8h4v11h-9v-3', colors: ['#84cc16', '#22c55e'], group: 'tools' },
   { id: 'Continue', name: mark('Continue'), hint: mark('Carry on with a page on another device, at the same spot'), icon: 'M4 6h10v12H4zM17 9h3v9h-6M14 12h6M17 9l3 3-3 3', colors: ['#0ea5e9', '#8b5cf6'], group: 'tools' },
   { id: 'Watch party', name: mark('Watch party'), hint: mark('Watch YouTube or any video together, in step: share a 6-character code'), icon: 'M3 5h18v12H3zM8 21h8M10 9l5 3-5 3z', colors: ['#e11d48', '#a855f7'], group: 'tools' },
   { id: 'Share to Xiaomi', name: mark('Share to Xiaomi'), hint: mark('Send to and receive from Xiaomi phones (ShareMe)'), icon: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4', colors: ['#f97316', '#f59e0b'], group: 'tools' },
@@ -115,10 +125,13 @@ export const FINDABLE: [PageId, string, string][] = [
 /** Things on the feature pages the search box also finds (picking one opens the page). */
 export const FEATURE_FIND: [PageId, string, string][] = [
   ['General', mark('Keep MeshDrop alive'), 'battery background killed stops sleep xiaomi autostart'],
-  ['Remote', mark('Keyboard and mouse'), 'kvm share mouse keyboard cursor edge synergy control phone'],
+  ['Keyboard and mouse', mark('Keyboard and mouse'), 'kvm share mouse keyboard cursor edge synergy control phone switch shortcut hotkey super z ctrl shift push past the edge'],
+  ['Webcam', mark('Microphone'), 'mic camera video call zoom meet teams back camera front camera'],
+  ['Sound', mark('Bluetooth audio'), 'speaker music audio earbuds a2dp volume'],
   ['Remote', mark('Find My Device'), 'ring lost phone locate'],
   ['Remote', mark('Touchpad'), 'trackpad mouse remote control'],
-  ['Remote', mark('Phone as a desktop'), 'android desk dex big screen'],
+  ['Android Desk', mark('Phone as a desktop'), 'android desk dex big screen phone apps windows scrcpy'],
+  ['Extendo', mark('Second screen'), 'extendo second monitor display tablet extend'],
   ['Sync', mark('Photo backup'), 'camera gallery pictures backup'],
   ['Guests', mark('Show a guest QR code'), 'guest browser visitor friend share qr'],
   ['Mesh', mark('Internet access'), 'remote anywhere tailscale cloudflare tunnel internet relay'],

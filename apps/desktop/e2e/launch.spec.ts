@@ -21,7 +21,7 @@ test('the app starts on Home; its tiles and tabs lead to every page', async () =
     const nav = win.getByRole('navigation', { name: 'Pages' });
     for (const tab of ['Home', 'Send', 'Received']) await expect(nav.getByRole('button', { name: tab, exact: true })).toBeVisible();
     // every page sits in the sidebar, the settings split into pages of their own
-    for (const page of ['Remote', 'Transfers', 'Mesh', 'General', 'Clipboard', 'No Wi-Fi', 'About']) await expect(nav.getByRole('button', { name: page, exact: true })).toBeVisible();
+    for (const page of ['Remote', 'Keyboard and mouse', 'Webcam', 'Sound', 'Android Desk', 'Transfers', 'Mesh', 'General', 'Clipboard', 'No Wi-Fi', 'About']) await expect(nav.getByRole('button', { name: page, exact: true })).toBeVisible();
     // Android's back button: a page → the More list → Home → not handled (the app goes to the background).
     await openPage(win, 'General');
     await expect(win.getByRole('heading', { name: 'General', exact: true })).toBeVisible();
@@ -52,7 +52,7 @@ test('More has no Wi-Fi page: saved networks live in the Band Lock app now', asy
   }
 });
 
-test('the PC offers Android Desk (phone desktop) on Home and on the Remote page', async () => {
+test('the PC offers Android Desk (phone desktop) on Home and on its own page', async () => {
   const home = mkdtempSync(join(tmpdir(), 'md-e2e-'));
   const app = await electron.launch({ args: [MAIN], env: appEnv(home) });
   try {
@@ -61,7 +61,7 @@ test('the PC offers Android Desk (phone desktop) on Home and on the Remote page'
     await expect(tile).toBeVisible();
     await expect(tile).toContainText('Phone Desktop');
     await expect(tile).toContainText('Android Desk');
-    await win.locator('[data-tile="remote"]').click();
+    await openPage(win, 'Android Desk');
     await expect(win.getByRole('heading', { name: 'Phone as a desktop' })).toBeVisible();
     await expect(win.getByRole('button', { name: 'Open Android Desk' })).toBeVisible();
   } finally {

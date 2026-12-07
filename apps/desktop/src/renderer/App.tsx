@@ -16,7 +16,7 @@ import { Home } from './pages/Home.tsx';
 import { Inbox } from './pages/Inbox.tsx';
 import { Mesh } from './pages/Mesh.tsx';
 import { PairedDevices } from './pages/PairedDevices.tsx';
-import { Remote } from './pages/Remote.tsx';
+import { AndroidDeskPage, ExtendoPage, KvmPage, Remote, SoundPage, WebcamPage } from './pages/Remote.tsx';
 import { WatchParty } from './pages/WatchParty.tsx';
 import { Handoff } from './pages/Handoff.tsx';
 import { About, AppearancePage, ClipboardPage, FilesPage, GeneralPage, MAIN_SWITCH, NetworkPage, NoWifiPage, NotificationsPage } from './pages/Settings.tsx';
@@ -96,6 +96,16 @@ function SubPage({ sub, state, run, back, onBack, go }: { sub: Sub; state: AppSt
       <Intro id={sub} />
       {sub === 'Remote' ? (
         <Remote state={state} run={run} />
+      ) : sub === 'Keyboard and mouse' ? (
+        <KvmPage state={state} run={run} />
+      ) : sub === 'Android Desk' ? (
+        <AndroidDeskPage run={run} />
+      ) : sub === 'Extendo' ? (
+        <ExtendoPage run={run} />
+      ) : sub === 'Webcam' ? (
+        <WebcamPage state={state} run={run} />
+      ) : sub === 'Sound' ? (
+        <SoundPage state={state} run={run} />
       ) : sub === 'Continue' ? (
         <Handoff state={state} run={run} />
       ) : sub === 'Watch party' ? (
@@ -258,7 +268,10 @@ export function App() {
     !(p.id === 'Guests' && !state?.guest) &&
     !(p.id === 'Sync' && !state?.sync) &&
     !(p.id === 'Watch party' && !window.meshdrop.watchCreate) &&
-    !(p.id === 'Share to Xiaomi' && !window.meshdrop.qrShareStatus);
+    !(p.id === 'Share to Xiaomi' && !window.meshdrop.qrShareStatus) &&
+    // Android Desk runs on a Linux PC; Extendo on the phone or tablet that becomes the second screen
+    !(p.id === 'Android Desk' && (!window.meshdrop.openAndroidDesk || /Windows NT/.test(navigator.userAgent))) &&
+    !(p.id === 'Extendo' && state?.platform !== 'android');
   const pages = PAGES.filter(has);
   const status = !state
     ? ''

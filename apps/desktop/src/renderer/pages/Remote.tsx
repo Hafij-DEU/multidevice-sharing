@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import type { AppState, DeviceView, RemoteEvent } from '../../shared/api.ts';
+import type { AppState, DeviceView, RemoteEvent, StreamKind } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { KvmPc, KvmPhone } from '../components/Kvm.tsx';
 import { Peer } from '../components/Peer.tsx';
@@ -339,7 +339,6 @@ function Control({ state, run, targets }: { state: AppState; run: Run; targets: 
             </option>
           ))}
         </select>
-        {target && state.platform !== 'android' && <SoundTo state={state} run={run} to={target} label={t("Play this PC's sound there")} />}
       </div>
       {away && <p className="muted">{t('This PC is away right now: clicks and keys reach it again once it is back.')}</p>}
       <div className="segmented" role="tablist">
@@ -401,33 +400,6 @@ export function Remote({ state, run }: { state: AppState; run: Run }) {
           </button>
         </div>
       )}
-
-      {!android && (state.streams ?? []).length > 0 && (
-        <>
-          <h2>{t('Live now')}</h2>
-          {state.btScanning && (
-            <div className="banner warn" role="alert">
-              {t('This PC is searching for Bluetooth devices, so sound over Bluetooth breaks up. Close the Bluetooth settings window on this PC (the search stops with it).')}
-            </div>
-          )}
-          <ul className="list">
-            {(state.streams ?? []).map((st) => (
-              <li key={st.id} className="row space">
-                <span>
-                  {st.kind === 'audio' || st.kind === 'sound-out' ? t("This PC's sound plays on ") : st.kind === 'sound' || st.kind === 'bt-audio' ? t('Playing the sound of ') : st.kind === 'camera' ? t('Camera of ') : t('Microphone of ')}
-                  <Peer text={st.alias ?? t('a device')} />
-                  {st.kind === 'bt-audio' && <span className="muted"> {t('· Bluetooth audio, like earbuds')}</span>}
-                  {st.kind === 'camera' && <span className="muted"> {t('· pick "{name} camera (MeshDrop)" in your video app', { name: st.alias ?? '' })}</span>}
-                  {st.kind === 'mic' && <span className="muted"> {t('· pick "{name} microphone (MeshDrop)" as input', { name: st.alias ?? '' })}</span>}
-                </span>
-                <button onClick={() => void run(() => window.meshdrop.streamStop(st.id))}>{t('Stop')}</button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-
-      {android && <QuickMedia state={state} run={run} pcs={trusted.filter((d) => d.deviceType !== 'mobile')} />}
 
       <h2>{t('Control a device')}</h2>
       <Control state={state} run={run} targets={trusted.filter((d) => d.deviceType !== 'mobile')} />
@@ -522,19 +494,9 @@ export function Remote({ state, run }: { state: AppState; run: Run }) {
           <label className="toggle">
             <input type="checkbox" checked={s.openLinks} onChange={(e) => void run(() => window.meshdrop.setSettings({ openLinks: e.target.checked }))} /> {t('Open links my devices send with "Open on device"')}
           </label>
-          {/* the type is known only while a device announces itself on Wi-Fi, so anything not known to be a PC or server counts */}
-          <KvmPc state={state} run={run} phones={trusted.filter((d) => d.role !== 'hub' && d.deviceType !== 'desktop' && d.deviceType !== 'headless')} />
-          {!WINDOWS && window.meshdrop.openAndroidDesk && (
-            <>
-              <h2>{t('Phone as a desktop')}</h2>
-              <p className="muted">{t('Run phone apps in their own windows on this PC with Android Desk, over USB or Wi-Fi.')}</p>
-              <button onClick={() => void run(openAndroidDesk)}>{t('Open Android Desk')}</button>
-            </>
-          )}
         </>
       )}
       {android && <AndroidExtras state={state} run={run} trusted={trusted} />}
-      {android && <KvmPhone state={state} run={run} pcs={trusted.filter((d) => d.deviceType !== 'mobile')} />}
     </section>
   );
 }
@@ -562,11 +524,11 @@ function MediaTile({ icon, title, hint, on, disabled, why, onClick }: { icon: ke
  * Phone only, first on the Remote page: one-tap tiles per nearby PC for PC sound here, webcam,
  * microphone and phone sound on the PC. Rarer options (back camera, Bluetooth audio) sit under them.
  */
-function QuickMedia({ state, run, pcs }: { state: AppState; run: Run; pcs: DeviceView[] }) {
+function QuickMedia({ state, run, pcs, only }: { state: AppState; run: Run; pcs: DeviceView[]; only: 'cam' | 'sound' }) {
+  const cam = only === 'cam';
   const near = pcs.filter((d) => d.reach === 'lan' || d.reach === 'bt');
   return (
     <div className="quick-media">
-      <h2>{t('Sound, camera and microphone')}</h2>
       {near.length === 0 && <p className="muted">{t("No PC nearby. Join the same Wi-Fi, a hotspot or a Bluetooth link to use the phone's camera, microphone or sound.")}</p>}
       {near.map((d) => {
         const c = state.casting ?? {};
@@ -582,10 +544,10 @@ function QuickMedia({ state, run, pcs }: { state: AppState; run: Run; pcs: Devic
               <Peer text={bt ? t('{name} (Bluetooth)', { name: d.alias }) : d.alias} />
             </div>
             <div className="media-tiles">
-              <MediaTile icon="audio" title={t('PC sound')} hint={t('Play it here')} on={on('audio')} onClick={() => toggle('audio')} />
-              <MediaTile icon="camera" title={t('Webcam')} hint={t('Phone camera on the PC')} on={on('camera')} disabled={bt && !on('camera')} why={bt ? t(CAMERA_NEEDS_WIFI) : undefined} onClick={() => toggle('camera')} />
-              <MediaTile icon="mic" title={t('Microphone')} hint={t('Phone mic on the PC')} on={on('mic')} onClick={() => toggle('mic')} />
-              {(!a2dp || soundOn) && (
+              {!cam && <MediaTile icon="audio" title={t('PC sound')} hint={t('Play it here')} on={on('audio')} onClick={() => toggle('audio')} />}
+              {cam && <MediaTile icon="camera" title={t('Webcam')} hint={t('Phone camera on the PC')} on={on('camera')} disabled={bt && !on('camera')} why={bt ? t(CAMERA_NEEDS_WIFI) : undefined} onClick={() => toggle('camera')} />}
+              {cam && <MediaTile icon="mic" title={t('Microphone')} hint={t('Phone mic on the PC')} on={on('mic')} onClick={() => toggle('mic')} />}
+              {!cam && (!a2dp || soundOn) && (
                 <MediaTile
                   icon="sound"
                   title={t('Phone sound')}
@@ -596,14 +558,14 @@ function QuickMedia({ state, run, pcs }: { state: AppState; run: Run; pcs: Devic
               )}
             </div>
             <div className="row wrap quick-more">
-              {on('camera') ? (
+              {cam && (on('camera') ? (
                 <button onClick={() => void run(() => window.meshdrop.streamStart!(d.deviceId, 'camera', c.cameraBack ? 'front' : 'back'))}>
                   {c.cameraBack ? t('Switch to front camera') : t('Switch to back camera')}
                 </button>
               ) : (
                 !bt && <button onClick={() => void run(() => window.meshdrop.streamStart!(d.deviceId, 'camera', 'back'))}>{t('Webcam with the back camera')}</button>
-              )}
-              {a2dp ? (
+              ))}
+              {!cam && (a2dp ? (
                 <>
                   <button className="primary" onClick={() => void run(async () => {
                     const err = problem(await window.meshdrop.appSend(d.deviceId, { kind: 'bt-audio-stop' }));
@@ -622,10 +584,10 @@ function QuickMedia({ state, run, pcs }: { state: AppState; run: Run; pcs: Devic
                     <button onClick={() => void run(() => window.meshdrop.keepAliveAction!('bluetooth-settings'))}>{t('Bluetooth settings')}</button>
                   </>
                 )
-              )}
+              ))}
             </div>
-            {a2dp && <p className="muted">{t("This phone's sound plays on the PC as Bluetooth audio, like earbuds.")}</p>}
-            {bt && !a2dp && <p className="muted">{t('Bluetooth: sound works, the camera needs Wi-Fi or a hotspot. Still on the phone speaker? Pick {name} as the audio output.', { name: d.alias })}</p>}
+            {!cam && a2dp && <p className="muted">{t("This phone's sound plays on the PC as Bluetooth audio, like earbuds.")}</p>}
+            {bt && (cam ? !on('camera') : !a2dp) && <p className="muted">{t('Bluetooth: sound works, the camera needs Wi-Fi or a hotspot. Still on the phone speaker? Pick {name} as the audio output.', { name: d.alias })}</p>}
           </div>
         );
       })}
@@ -634,7 +596,7 @@ function QuickMedia({ state, run, pcs }: { state: AppState; run: Run; pcs: Devic
   );
 }
 
-/** Phone only: forward notifications to PCs; launch Extendo for a second screen. */
+/** Phone only: forward notifications to PCs. */
 function AndroidExtras({ state, run, trusted }: { state: AppState; run: Run; trusted: DeviceView[] }) {
   const to = state.settings.notifyTo ?? [];
   const pcs = trusted.filter((d) => d.deviceType !== 'mobile');
@@ -661,9 +623,135 @@ function AndroidExtras({ state, run, trusted }: { state: AppState; run: Run; tru
           {t('Allow notification access')}
         </button>
       )}
+    </>
+  );
+}
+
+/** The streams running now on this PC, of the given kinds, each with a Stop button. */
+function LiveStreams({ state, run, kinds }: { state: AppState; run: Run; kinds: StreamKind[] }) {
+  const streams = (state.streams ?? []).filter((st) => kinds.includes(st.kind));
+  if (streams.length === 0) return null;
+  return (
+    <>
+          <h2>{t('Live now')}</h2>
+          {kinds.includes('sound') && state.btScanning && (
+            <div className="banner warn" role="alert">
+              {t('This PC is searching for Bluetooth devices, so sound over Bluetooth breaks up. Close the Bluetooth settings window on this PC (the search stops with it).')}
+            </div>
+          )}
+          <ul className="list">
+            {streams.map((st) => (
+              <li key={st.id} className="row space">
+                <span>
+                  {st.kind === 'audio' || st.kind === 'sound-out' ? t("This PC's sound plays on ") : st.kind === 'sound' || st.kind === 'bt-audio' ? t('Playing the sound of ') : st.kind === 'camera' ? t('Camera of ') : t('Microphone of ')}
+                  <Peer text={st.alias ?? t('a device')} />
+                  {st.kind === 'bt-audio' && <span className="muted"> {t('· Bluetooth audio, like earbuds')}</span>}
+                  {st.kind === 'camera' && <span className="muted"> {t('· pick "{name} camera (MeshDrop)" in your video app', { name: st.alias ?? '' })}</span>}
+                  {st.kind === 'mic' && <span className="muted"> {t('· pick "{name} microphone (MeshDrop)" as input', { name: st.alias ?? '' })}</span>}
+                </span>
+                <button onClick={() => void run(() => window.meshdrop.streamStop(st.id))}>{t('Stop')}</button>
+              </li>
+            ))}
+          </ul>
+        </>
+  );
+}
+
+const pcsOf = (state: AppState) => state.devices.filter((d) => d.trusted && d.role !== 'localsend' && d.deviceType !== 'mobile');
+const phonesOf = (state: AppState) =>
+  // the type is known only while a device announces itself on Wi-Fi, so anything not known to be a PC or server counts
+  state.devices.filter((d) => d.trusted && d.role !== 'localsend' && d.role !== 'hub' && d.deviceType !== 'desktop' && d.deviceType !== 'headless');
+
+/** Keyboard and mouse: this PC's mouse and keyboard move on to a phone (PC), or the phone side of it. */
+export function KvmPage({ state, run }: { state: AppState; run: Run }) {
+  if (state.platform === 'android') return <section><KvmPhone state={state} run={run} pcs={pcsOf(state)} /></section>;
+  return (
+    <section>
+      {phonesOf(state).length === 0 && <p className="muted">{t('No paired phone yet.')}</p>}
+      {state.settings.kvm && state.kvm ? <KvmPc state={state} run={run} phones={phonesOf(state)} /> : <p className="muted">{t('Keyboard and mouse sharing is not available on this PC.')}</p>}
+    </section>
+  );
+}
+
+/** Webcam: a phone's camera and microphone as a webcam and a microphone on the PC. */
+export function WebcamPage({ state, run }: { state: AppState; run: Run }) {
+  if (state.platform === 'android')
+    return (
+      <section>
+        <QuickMedia state={state} run={run} pcs={pcsOf(state)} only="cam" />
+      </section>
+    );
+  const live = (state.streams ?? []).some((st) => st.kind === 'camera' || st.kind === 'mic');
+  return (
+    <section>
+      <LiveStreams state={state} run={run} kinds={['camera', 'mic']} />
+      {WINDOWS && <p className="muted">{t(ERRORS.unsupported!)}</p>}
+      {!live && (
+        <div className="sgroup-card sgroup-pad">
+          <p>{t('Start it on the phone: open MeshDrop there, go to Webcam and tap Webcam or Microphone next to this PC.')}</p>
+          <p className="muted">{t('Then pick the MeshDrop camera or microphone in your video call app.')}</p>
+        </div>
+      )}
+      <h2>{t('Your phones')}</h2>
+      {phonesOf(state).length === 0 && <p className="muted">{t('No paired phone yet.')}</p>}
+      <ul className="list">
+        {phonesOf(state).map((d) => (
+          <li key={d.deviceId} className="row space">
+            <Peer text={d.alias} />
+            <span className="muted">{d.reach === 'offline' ? t('away') : d.reach === 'bt' ? t('Bluetooth: the camera needs Wi-Fi or a hotspot') : t('ready')}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Sound: this PC's sound on another device, or a phone's sound on this PC. */
+export function SoundPage({ state, run }: { state: AppState; run: Run }) {
+  if (state.platform === 'android')
+    return (
+      <section>
+        <QuickMedia state={state} run={run} pcs={pcsOf(state)} only="sound" />
+      </section>
+    );
+  const others = state.devices.filter((d) => d.trusted && d.role !== 'localsend' && d.role !== 'hub');
+  return (
+    <section>
+      <LiveStreams state={state} run={run} kinds={['audio', 'sound', 'sound-out', 'bt-audio']} />
+      <h2>{t("Play this PC's sound on")}</h2>
+      {others.length === 0 && <p className="muted">{t('No paired device yet.')}</p>}
+      <ul className="list">
+        {others.map((d) => (
+          <li key={d.deviceId} className="row space">
+            <Peer text={d.alias} />
+            <SoundTo state={state} run={run} to={d.deviceId} label={t("Play this PC's sound there")} />
+          </li>
+        ))}
+      </ul>
+      {WINDOWS && <p className="muted">{t(ERRORS.unsupported!)}</p>}
+      <p className="muted hint">{t("A phone's own sound on this PC: start it on the phone, on its Sound page.")}</p>
+    </section>
+  );
+}
+
+/** Linux PC: Android Desk runs phone apps in their own windows here. */
+export function AndroidDeskPage({ run }: { run: Run }) {
+  return (
+    <section>
+      <h2>{t('Phone as a desktop')}</h2>
+      <p className="muted">{t('Run phone apps in their own windows on this PC with Android Desk, over USB or Wi-Fi.')}</p>
+      <button className="primary" onClick={() => void run(openAndroidDesk)}>{t('Open Android Desk')}</button>
+    </section>
+  );
+}
+
+/** Phone or tablet: Extendo makes it a second monitor for the PC. */
+export function ExtendoPage({ run }: { run: Run }) {
+  return (
+    <section>
       <h2>{t('Second screen')}</h2>
       <p className="muted">{t('Use this phone or tablet as a second monitor for the PC with Extendo.')}</p>
-      <button onClick={() => void run(() => window.meshdrop.keepAliveAction!('extendo'))}>{t('Open Extendo')}</button>
-    </>
+      <button className="primary" onClick={() => void run(() => window.meshdrop.keepAliveAction!('extendo'))}>{t('Open Extendo')}</button>
+    </section>
   );
 }
