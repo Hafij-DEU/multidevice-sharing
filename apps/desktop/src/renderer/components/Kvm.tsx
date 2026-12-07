@@ -45,7 +45,12 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
         </button>
       </div>
       {!k.on && <p className="muted">{t('Off: your mouse and keyboard stay on this PC.')}</p>}
-      {k.on && view.error && <p className="error-text">{view.error}</p>}
+      {k.on && view.error && (
+        <p className="error-text">
+          {view.error}{' '}
+          {!view.running && <button onClick={() => void save({})}>{t('Try again')}</button>}
+        </p>
+      )}
       {k.on && !view.error && (
         <p className="muted">
           {driving ? t('Now using {name}.', { name: driving }) : view.running ? t('Ready: push the pointer past the edge you picked.') : t('Starting… GNOME asks once to allow input capture.')}

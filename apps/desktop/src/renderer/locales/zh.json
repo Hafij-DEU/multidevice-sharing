@@ -889,5 +889,7 @@
   "Turn PC mouse and keyboard off and on": "关闭再打开电脑鼠标和键盘",
   "Android stopped \"MeshDrop: PC mouse and keyboard\" although it is switched on. Turn it off and on again in Accessibility. On Xiaomi, also allow Autostart for MeshDrop.": "虽然已打开，Android 仍停止了\"MeshDrop: PC mouse and keyboard\"。请在无障碍中关闭再打开它。在小米设备上，还需允许 MeshDrop 自启动。",
   "Android on the phone stopped \"MeshDrop: PC mouse and keyboard\" although it is switched on. On the phone, turn it off and on again in Accessibility; on Xiaomi, also allow Autostart for MeshDrop.": "虽然已打开，手机上的 Android 仍停止了\"MeshDrop: PC mouse and keyboard\"。请在手机的无障碍中关闭再打开它；在小米设备上，还需允许 MeshDrop 自启动。",
-  "{name} wants to use this phone. Android stopped \"MeshDrop: PC mouse and keyboard\": in Settings › Accessibility, turn it off and on again. On Xiaomi, also allow Autostart for MeshDrop.": "{name} 想使用这部手机。Android 停止了\"MeshDrop: PC mouse and keyboard\"：请在 设置 › 无障碍 中关闭再打开它。在小米设备上，还需允许 MeshDrop 自启动。"
+  "{name} wants to use this phone. Android stopped \"MeshDrop: PC mouse and keyboard\": in Settings › Accessibility, turn it off and on again. On Xiaomi, also allow Autostart for MeshDrop.": "{name} 想使用这部手机。Android 停止了\"MeshDrop: PC mouse and keyboard\"：请在 设置 › 无障碍 中关闭再打开它。在小米设备上，还需允许 MeshDrop 自启动。",
+  "Try again": "重试",
+  "GNOME did not allow input capture. Press Try again, switch on \"Allow Remote Input Capturing\", then press Share.": "GNOME 未允许输入捕获。请按“重试”，打开 \"Allow Remote Input Capturing\"，然后按 Share。"
 }

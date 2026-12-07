@@ -265,6 +265,8 @@ export class Kvm {
   #error: string | undefined;
   #running = false;
   #restart: NodeJS.Timeout | null = null;
+  /** The running helper got as far as capturing (GNOME said yes this time). */
+  #helperReady = false;
   #warm: NodeJS.Timeout;
   #adbDevices: AdbDevice[] = [];
   #sidesSent = '';
@@ -340,6 +342,8 @@ export class Kvm {
       return;
     }
     this.#helper = p;
+    this.#helperReady = false;
+    this.#error = undefined;
     this.#helperBuf = '';
     this.#sidesSent = '';
     p.stdout!.setEncoding('utf8');
@@ -358,8 +362,11 @@ export class Kvm {
       this.#running = false;
       if (this.#driving) this.#leave();
       const s = this.#d.settings();
-      // declined or unsupported: wait for the user to change something; else come back
-      if (s.on && !/declined|no InputCapture|cannot share/.test(this.#error ?? '')) this.#restart = setTimeout(() => this.#startHelper(), RESTART_MS);
+      // Come back on its own only after a crash of a helper GNOME had allowed. Asking again right
+      // after a no (or a closed dialog) would put the GNOME dialog up every few seconds.
+      if (!this.#helperReady) {
+        if (s.on) this.#error ??= t('GNOME did not allow input capture. Press Try again, switch on "Allow Remote Input Capturing", then press Share.');
+      } else if (s.on && !/declined|no InputCapture|cannot share/.test(this.#error ?? '')) this.#restart = setTimeout(() => this.#startHelper(), RESTART_MS);
       this.#d.changed();
     });
     p.on('error', (e) => this.#fail(e.message));
@@ -420,6 +427,7 @@ export class Kvm {
         break;
       case 114: // r
         this.#running = true;
+        this.#helperReady = true;
         this.#error = undefined;
         this.#sendSides();
         this.#d.changed();
