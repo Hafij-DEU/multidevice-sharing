@@ -902,5 +902,12 @@
   "Ready: press the shortcut, then push the pointer toward a phone.": "Listo: pulsa el atajo y luego empuja el puntero hacia un teléfono.",
   "Both Shift keys together": "Las dos teclas Mayús a la vez",
   "Ctrl twice quickly": "Ctrl dos veces rápido",
-  "Switch by pushing past the edge without the shortcut": "Cambiar empujando más allá del borde sin atajo"
+  "Switch by pushing past the edge without the shortcut": "Cambiar empujando más allá del borde sin atajo",
+  "Ctrl+Shift, pressed and let go together": "Ctrl+Mayús, pulsadas y soltadas a la vez",
+  "Super (Windows key) + Z": "Super (tecla Windows) + Z",
+  "Change": "Cambiar",
+  "Not available on this PC.": "No disponible en este PC.",
+  "Turn sharing on first.": "Activa primero el uso compartido.",
+  "Press two or three keys together, then let them go.": "Pulsa dos o tres teclas a la vez y luego suéltalas.",
+  "Press your new shortcut now: two or three keys together, then let them go.": "Pulsa ahora tu nuevo atajo: dos o tres teclas a la vez y luego suéltalas."
 }

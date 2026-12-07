@@ -902,5 +902,12 @@
   "Ready: press the shortcut, then push the pointer toward a phone.": "Pronto: premi la scorciatoia, poi spingi il puntatore verso un telefono.",
   "Both Shift keys together": "Entrambi i tasti Maiusc insieme",
   "Ctrl twice quickly": "Ctrl due volte rapidamente",
-  "Switch by pushing past the edge without the shortcut": "Passa spingendo oltre il bordo senza scorciatoia"
+  "Switch by pushing past the edge without the shortcut": "Passa spingendo oltre il bordo senza scorciatoia",
+  "Ctrl+Shift, pressed and let go together": "Ctrl+Maiusc, premuti e rilasciati insieme",
+  "Super (Windows key) + Z": "Super (tasto Windows) + Z",
+  "Change": "Cambia",
+  "Not available on this PC.": "Non disponibile su questo PC.",
+  "Turn sharing on first.": "Prima attiva la condivisione.",
+  "Press two or three keys together, then let them go.": "Premi due o tre tasti insieme, poi rilasciali.",
+  "Press your new shortcut now: two or three keys together, then let them go.": "Premi ora la nuova scorciatoia: due o tre tasti insieme, poi rilasciali."
 }

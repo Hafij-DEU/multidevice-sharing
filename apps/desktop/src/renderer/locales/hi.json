@@ -902,5 +902,12 @@
   "Ready: press the shortcut, then push the pointer toward a phone.": "तैयार: शॉर्टकट दबाएँ, फिर पॉइंटर को किसी फ़ोन की ओर धकेलें।",
   "Both Shift keys together": "दोनों Shift एक साथ",
   "Ctrl twice quickly": "जल्दी से दो बार Ctrl",
-  "Switch by pushing past the edge without the shortcut": "शॉर्टकट के बिना किनारे से धकेलकर बदलें"
+  "Switch by pushing past the edge without the shortcut": "शॉर्टकट के बिना किनारे से धकेलकर बदलें",
+  "Ctrl+Shift, pressed and let go together": "Ctrl+Shift, साथ दबाकर छोड़ें",
+  "Super (Windows key) + Z": "Super (Windows की) + Z",
+  "Change": "बदलें",
+  "Not available on this PC.": "इस पीसी पर उपलब्ध नहीं।",
+  "Turn sharing on first.": "पहले शेयरिंग चालू करें।",
+  "Press two or three keys together, then let them go.": "दो या तीन कुंजियाँ एक साथ दबाएँ, फिर छोड़ दें।",
+  "Press your new shortcut now: two or three keys together, then let them go.": "अब अपना नया शॉर्टकट दबाएँ: दो या तीन कुंजियाँ एक साथ, फिर छोड़ दें।"
 }

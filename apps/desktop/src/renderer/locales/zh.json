@@ -902,5 +902,12 @@
   "Ready: press the shortcut, then push the pointer toward a phone.": "就绪：按下快捷键，然后把指针推向一部手机。",
   "Both Shift keys together": "同时按两个 Shift",
   "Ctrl twice quickly": "快速按两次 Ctrl",
-  "Switch by pushing past the edge without the shortcut": "无需快捷键，推过边缘即切换"
+  "Switch by pushing past the edge without the shortcut": "无需快捷键，推过边缘即切换",
+  "Ctrl+Shift, pressed and let go together": "Ctrl+Shift，一起按下再松开",
+  "Super (Windows key) + Z": "Super（Windows 键）+ Z",
+  "Change": "更改",
+  "Not available on this PC.": "此电脑上不可用。",
+  "Turn sharing on first.": "请先打开共享。",
+  "Press two or three keys together, then let them go.": "同时按下两到三个键，然后松开。",
+  "Press your new shortcut now: two or three keys together, then let them go.": "现在按下新的快捷键：同时按两到三个键，然后松开。"
 }

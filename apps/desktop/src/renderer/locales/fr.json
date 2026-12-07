@@ -902,5 +902,12 @@
   "Ready: press the shortcut, then push the pointer toward a phone.": "Prêt : appuyez sur le raccourci, puis poussez le pointeur vers un téléphone.",
   "Both Shift keys together": "Les deux touches Maj ensemble",
   "Ctrl twice quickly": "Ctrl deux fois rapidement",
-  "Switch by pushing past the edge without the shortcut": "Changer en poussant au-delà du bord sans raccourci"
+  "Switch by pushing past the edge without the shortcut": "Changer en poussant au-delà du bord sans raccourci",
+  "Ctrl+Shift, pressed and let go together": "Ctrl+Maj, appuyées et relâchées ensemble",
+  "Super (Windows key) + Z": "Super (touche Windows) + Z",
+  "Change": "Modifier",
+  "Not available on this PC.": "Indisponible sur ce PC.",
+  "Turn sharing on first.": "Activez d'abord le partage.",
+  "Press two or three keys together, then let them go.": "Appuyez sur deux ou trois touches ensemble, puis relâchez-les.",
+  "Press your new shortcut now: two or three keys together, then let them go.": "Appuyez maintenant sur votre nouveau raccourci : deux ou trois touches ensemble, puis relâchez-les."
 }

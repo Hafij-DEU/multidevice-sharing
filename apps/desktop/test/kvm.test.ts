@@ -150,7 +150,7 @@ describe('Kvm', () => {
     h.say('z 1920 1080 0 0');
     h.say('r');
     await wait(30);
-    expect(h.written).toEqual(expect.arrayContaining(['barriers right', 'edges armed', 'hotkey shifts']));
+    expect(h.written).toEqual(expect.arrayContaining(['barriers right', 'edges armed', 'hotkey superz']));
     h.say('w 1');
     await wait(10);
     expect(kvm.view().armed).toBe(true);
@@ -164,6 +164,15 @@ describe('Kvm', () => {
     h.say('x');
     await wait(10);
     expect(kvm.view().armed).toBeUndefined();
+    // a new shortcut, recorded by the helper
+    const rec = kvm.record();
+    await wait(10);
+    expect(h.written.at(-1)).toBe('record');
+    h.say('c alt+45');
+    await expect(rec).resolves.toBe('alt+45');
+    const bad = kvm.record();
+    h.say('c -');
+    await expect(bad).rejects.toThrow();
     kvm.dispose();
     phone.sock.close();
   });

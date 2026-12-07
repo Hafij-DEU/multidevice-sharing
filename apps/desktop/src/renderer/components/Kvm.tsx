@@ -8,6 +8,27 @@ import { t } from '../i18n.ts';
 
 const SIDES: KvmSide[] = ['off', 'left', 'right', 'top', 'bottom'];
 
+/** Names of evdev key codes for a recorded shortcut. */
+const KEY_NAMES: Record<number, string> = {
+  1: 'Esc', 14: 'Backspace', 15: 'Tab', 28: 'Enter', 41: '`', 57: 'Space', 58: 'Caps Lock', 12: '-', 13: '=', 26: '[', 27: ']', 39: ';', 40: "'", 43: '\\', 51: ',', 52: '.', 53: '/',
+  102: 'Home', 103: 'Up', 104: 'Page Up', 105: 'Left', 106: 'Right', 107: 'End', 108: 'Down', 109: 'Page Down', 110: 'Insert', 111: 'Delete', 119: 'Pause', 70: 'Scroll Lock', 87: 'F11', 88: 'F12',
+};
+'QWERTYUIOP'.split('').forEach((c, i) => (KEY_NAMES[16 + i] = c));
+'ASDFGHJKL'.split('').forEach((c, i) => (KEY_NAMES[30 + i] = c));
+'ZXCVBNM'.split('').forEach((c, i) => (KEY_NAMES[44 + i] = c));
+'1234567890'.split('').forEach((c, i) => (KEY_NAMES[2 + i] = c));
+for (let i = 0; i < 10; i++) KEY_NAMES[59 + i] = `F${i + 1}`;
+
+/** combo:super+44 -> Super+Z */
+function comboLabel(spec: string): string {
+  const mods: Record<string, string> = { ctrl: 'Ctrl', shift: 'Shift', alt: 'Alt', super: 'Super' };
+  return spec
+    .replace(/^combo:/, '')
+    .split('+')
+    .map((p) => mods[p] ?? KEY_NAMES[Number(p)] ?? `#${p}`)
+    .join('+');
+}
+
 function sideLabel(s: KvmSide): string {
   return { off: t('Off'), left: t('Left of this screen'), right: t('Right of this screen'), top: t('Above this screen'), bottom: t('Below this screen') }[s];
 }
@@ -18,6 +39,7 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
   const view = state.kvm;
   const [hostPort, setHostPort] = useState('');
   const [code, setCode] = useState('');
+  const [recording, setRecording] = useState(false);
   if (!k || !view) return null;
   const save = (patch: Partial<KvmSettings>) => run(() => window.meshdrop.setSettings({ kvm: { ...k, ...patch } }));
   const target = (id: string): KvmTarget => k.targets.find((x) => x.deviceId === id) ?? { deviceId: id, side: 'off', mode: 'a11y' };
@@ -114,11 +136,24 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
           </label>
           <label className="kvm-field">
             {t('Shortcut')}
-            <select value={k.hotkey ?? 'shifts'} onChange={(e) => void save({ hotkey: e.target.value as 'shifts' | 'ctrl2' })}>
+            <select value={k.hotkey ?? 'superz'} onChange={(e) => void save({ hotkey: e.target.value as NonNullable<KvmSettings['hotkey']> })}>
+              {k.hotkey?.startsWith('combo:') && <option value={k.hotkey}>{comboLabel(k.hotkey)}</option>}
+              <option value="superz">{t('Super (Windows key) + Z')}</option>
+              <option value="ctrlshift">{t('Ctrl+Shift, pressed and let go together')}</option>
               <option value="shifts">{t('Both Shift keys together')}</option>
               <option value="ctrl2">{t('Ctrl twice quickly')}</option>
             </select>
+            <button
+              disabled={recording || !view.running}
+              onClick={() => {
+                setRecording(true);
+                void run(() => window.meshdrop.kvmRecordHotkey()).finally(() => setRecording(false));
+              }}
+            >
+              {t('Change')}
+            </button>
           </label>
+          {recording && <p className="muted">{t('Press your new shortcut now: two or three keys together, then let them go.')}</p>}
           <label className="kvm-use">
             <input type="checkbox" checked={k.edges === true} onChange={(e) => void save({ edges: e.target.checked })} />
             {t('Switch by pushing past the edge without the shortcut')}

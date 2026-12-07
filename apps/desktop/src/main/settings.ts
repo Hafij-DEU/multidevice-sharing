@@ -93,7 +93,7 @@ function validate(s: Settings): void {
     typeof k.speed !== 'number' || !(k.speed >= 0.25 && k.speed <= 8) || (k.rightClick !== 'back' && k.rightClick !== 'click') ||
     (k.accel !== undefined && !['off', 'low', 'medium', 'high'].includes(k.accel)) ||
     (k.edges !== undefined && typeof k.edges !== 'boolean') ||
-    (k.hotkey !== undefined && k.hotkey !== 'shifts' && k.hotkey !== 'ctrl2')
+    (k.hotkey !== undefined && !['superz', 'ctrlshift', 'shifts', 'ctrl2'].includes(k.hotkey) && !/^combo:(?:(?:ctrl|shift|alt|super|\d{1,3})\+){1,2}(?:ctrl|shift|alt|super|\d{1,3})$/.test(k.hotkey))
   ) {
     throw new SettingsError('Invalid keyboard and mouse settings (one phone per screen edge).');
   }

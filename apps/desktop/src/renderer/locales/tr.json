@@ -902,5 +902,12 @@
   "Ready: press the shortcut, then push the pointer toward a phone.": "Hazır: kısayola basın, sonra imleci bir telefona doğru itin.",
   "Both Shift keys together": "İki Shift tuşu birlikte",
   "Ctrl twice quickly": "Ctrl'ye hızlıca iki kez",
-  "Switch by pushing past the edge without the shortcut": "Kısayol olmadan kenardan iterek geç"
+  "Switch by pushing past the edge without the shortcut": "Kısayol olmadan kenardan iterek geç",
+  "Ctrl+Shift, pressed and let go together": "Ctrl+Shift, birlikte basıp bırakın",
+  "Super (Windows key) + Z": "Super (Windows tuşu) + Z",
+  "Change": "Değiştir",
+  "Not available on this PC.": "Bu bilgisayarda yok.",
+  "Turn sharing on first.": "Önce paylaşımı açın.",
+  "Press two or three keys together, then let them go.": "İki ya da üç tuşa birlikte basın, sonra bırakın.",
+  "Press your new shortcut now: two or three keys together, then let them go.": "Yeni kısayolunuza şimdi basın: iki ya da üç tuş birlikte, sonra bırakın."
 }

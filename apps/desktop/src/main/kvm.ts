@@ -326,6 +326,7 @@ export class Kvm {
   #helperReady = false;
   #direct = { on: true, rule: false };
   #armed = false;
+  #recording: { done(combo: string | null): void } | null = null;
   /** keys the phone holds down now (let go when the pointer leaves it) */
   #keysDown = new Set<number>();
   #warm: NodeJS.Timeout;
@@ -377,6 +378,25 @@ export class Kvm {
       if (!t || t.side === 'off' || t.mode !== this.#sessions.get(id)!.asked) this.#endSession(id);
     }
     if (this.#running) this.#prewarm();
+  }
+
+  /** Waits for the next keys pressed together on this PC (the new switch shortcut): e.g. "super+44". */
+  record(): Promise<string> {
+    const helper = this.#helper;
+    if (!helper || !this.#running) return Promise.reject(new Error(t('Turn sharing on first.')));
+    this.#recording?.done(null);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => this.#recording?.done(null), 15_000);
+      this.#recording = {
+        done: (combo) => {
+          clearTimeout(timer);
+          this.#recording = null;
+          if (combo) resolve(combo);
+          else reject(new Error(t('Press two or three keys together, then let them go.')));
+        },
+      };
+      helper.stdin?.write('record\n');
+    });
   }
 
   /** Back home now (the Remote page's button, the tray). */
@@ -468,7 +488,7 @@ export class Kvm {
     const sides = [...new Set(set.targets.filter((t) => t.side !== 'off').map((t) => t.side))].join(',');
     // the edges only after the shortcut, unless asked for always: the PC's pointer is followed from
     // its motion, which can drift
-    const lines = `barriers ${sides}\nedges ${set.edges ? 'always' : 'armed'}\nhotkey ${set.hotkey ?? 'shifts'}\n`;
+    const lines = `barriers ${sides}\nedges ${set.edges ? 'always' : 'armed'}\nhotkey ${set.hotkey ?? 'superz'}\n`;
     if (!this.#helper || lines === this.#sidesSent) return;
     this.#sidesSent = lines;
     this.#helper.stdin?.write(lines);
@@ -503,6 +523,9 @@ export class Kvm {
         break;
       case 104: // h: the shortcut while a phone has the pointer
         if (this.#driving) this.#goHome(null);
+        break;
+      case 99: // c COMBO: the recorded shortcut ("-": too few keys)
+        this.#recording?.done(a[0] && a[0] !== '-' ? a[0] : null);
         break;
       case 119: // w 1|0: the edges are armed
         this.#armed = a[0] === '1';

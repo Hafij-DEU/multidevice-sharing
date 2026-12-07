@@ -382,6 +382,8 @@ export interface DesktopApi {
   kvmRelease(): Promise<void>;
   /** Keyboard and mouse: let this user read the mice and keyboards directly (asks for the password), or undo it. */
   kvmDirect(on: boolean): Promise<void>;
+  /** Keyboard and mouse: the next keys pressed together on the PC become the switch shortcut. */
+  kvmRecordHotkey(): Promise<void>;
   /** M10b: ends a live stream (desktop: by id from state.streams; Android: 'audio' | 'camera' | 'mic'). */
   streamStop(id: string): Promise<void>;
   /** M10b: 'audio' plays a PC's sound here (Android); 'camera' / 'mic' send this phone's to a PC; 'sound' sends this device's sound to another device. */
@@ -546,8 +548,12 @@ export interface KvmSettings {
   accel?: KvmAccel;
   /** Pushing past a screen edge goes to a phone without the shortcut first (default no). */
   edges?: boolean;
-  /** The switch shortcut: both Shift keys together (default), or Ctrl pressed twice quickly. */
-  hotkey?: 'shifts' | 'ctrl2';
+  /**
+   * The switch shortcut: Super+Z (default), Ctrl+Shift or both Shift keys, pressed and let go alone;
+   * Ctrl twice quickly; or one recorded on the PC, `combo:` + 2-3 keys joined by + (ctrl, shift,
+   * alt, super or an evdev key code), e.g. combo:alt+45.
+   */
+  hotkey?: 'superz' | 'ctrlshift' | 'shifts' | 'ctrl2' | `combo:${string}`;
   /** Wireless debugging: right click is Back ("back") or a real right click ("click"). */
   rightClick: 'back' | 'click';
 }

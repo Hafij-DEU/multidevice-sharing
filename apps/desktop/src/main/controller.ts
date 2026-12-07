@@ -360,6 +360,14 @@ export class AppController extends EventEmitter {
     this.#kvm?.release();
   }
 
+  /** The next keys pressed together on this PC become the switch shortcut. */
+  async kvmRecordHotkey(): Promise<void> {
+    if (!this.#kvm) throw new Error(t('Not available on this PC.'));
+    const combo = await this.#kvm.record();
+    const kvm = this.#settings.get().kvm;
+    await this.setSettings({ kvm: { ...kvm, hotkey: `combo:${combo}` } });
+  }
+
   /** "Set up once" (on) or undo it: a udev rule, through pkexec (the system asks for the password). */
   async kvmDirect(on: boolean): Promise<void> {
     const code = await new Promise<number>((done) => {

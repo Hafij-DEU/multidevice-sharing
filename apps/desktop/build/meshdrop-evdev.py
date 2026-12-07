@@ -3,8 +3,12 @@
 # keyboards from /dev/input and places the pointer through /dev/uinput, like a KVM switch under the
 # compositor. Speaks the same lines as meshdrop-capture.py (see the top of that file):
 #   out: r, z, a ID X Y, x, m, b, s, d, k, e, h, w 0|1
-#   in:  barriers SIDES, edges always|armed, hotkey shifts|ctrl2, release X Y, go SIDE, q
-#   The switch shortcut (both Shift keys together, or Ctrl twice) on this PC arms the edges: the next
+#   in:  barriers SIDES, edges always|armed, hotkey superz|ctrlshift|shifts|ctrl2|combo:K+K[+K],
+#        record, release X Y, go SIDE, q
+#   record: the next keys pressed together, once all are let go, come out as c K+K (c - for fewer
+#   than two); K is ctrl, shift, alt, super or an evdev key code.
+#   The switch shortcut (Super+Z, Ctrl+Shift or both Shift keys, pressed and let go alone; or Ctrl twice) on
+#   this PC arms the edges: the next
 #   push past a phone's edge goes there (w 1 armed, w 0 not). Coming home disarms them. Pressed while
 #   a phone has the pointer, it says h (the app brings the pointer home).
 #
@@ -75,7 +79,7 @@ CTRL_TAP_S = 0.35   # a Ctrl press shorter than this, with no other key, is a ta
 CTRL_TWICE_S = 0.45  # two taps within this make the shortcut
 ARM_S = 15.0  # the shortcut arms the edges for this long
 KEY_LSHIFT, KEY_RSHIFT = 42, 54
-mode = {"hotkey": "shifts", "always": False, "armed_until": 0.0}
+mode = {"hotkey": "superz", "always": False, "armed_until": 0.0}
 
 
 def bits(fd, req, nbytes):
@@ -541,13 +545,72 @@ def shortcut(now):
         show_return()
 
 
-def watch_shifts(code, value, now):
-    """Both Shift keys down together, and nothing else: the switch shortcut."""
-    if mode["hotkey"] != "shifts" or value != 1 or code not in (KEY_LSHIFT, KEY_RSHIFT):
+MODS = {"ctrl": {KEY_LCTRL, KEY_RCTRL}, "shift": {KEY_LSHIFT, KEY_RSHIFT}, "alt": {KEY_LALT, KEY_RALT}, "super": {125, 126}}
+PRESETS = {"superz": "super+%d" % KEY_Z, "ctrlshift": "ctrl+shift", "shifts": "%d+%d" % (KEY_LSHIFT, KEY_RSHIFT)}
+
+
+def parse_combo(spec):
+    """ctrl+44 -> [{29, 97}, {44}] (each group: one of its keys must be down); None if not valid."""
+    groups = []
+    for part in spec.split("+"):
+        if part in MODS:
+            groups.append(MODS[part])
+        elif part.isdigit() and 0 < int(part) < 0x100:
+            groups.append({int(part)})
+        else:
+            return None
+    return groups if 1 < len(groups) <= 3 else None
+
+
+def combo_name(keys):
+    out_, seen = [], set()
+    for name in ("ctrl", "shift", "alt", "super"):
+        if keys & MODS[name]:
+            out_.append(name)
+            seen |= MODS[name]
+    out_ += [str(k) for k in sorted(keys - seen)]
+    return "+".join(out_)
+
+
+chords = parse_combo(PRESETS["superz"])
+record = {"on": False, "keys": set(), "down": set()}
+
+
+chord = {"ok": False, "at": 0.0}
+
+
+def watch_record(code, value):
+    """Recording a new shortcut: True while it takes the keys."""
+    if not record["on"] or value == 2:
+        return record["on"]
+    if value == 1:
+        record["keys"].add(code)
+        record["down"].add(code)
+    else:
+        record["down"].discard(code)
+        if not record["down"] and record["keys"]:
+            name = combo_name(record["keys"])
+            record["on"] = False
+            out("c " + (name if parse_combo(name) else "-"))
+    return True
+
+
+def watch_chord(code, value, now):
+    """The two keys of the shortcut down together, nothing else, then both let go: the shortcut.
+    On release, so Ctrl+Shift+T and the like stay what they are."""
+    if not chords or value == 2:
         return
-    other = KEY_RSHIFT if code == KEY_LSHIFT else KEY_LSHIFT
-    if other in held and not (held - {KEY_LSHIFT, KEY_RSHIFT}):
-        shortcut(now)
+    after = (held | {code}) if value else (held - {code})
+    keys = set().union(*chords)
+    if value == 1:
+        if code in keys and all(after & g for g in chords) and not (after - keys):
+            chord["ok"], chord["at"] = True, now
+        elif code not in keys:
+            chord["ok"] = False
+    elif chord["ok"] and not (after & keys):
+        chord["ok"] = False
+        if now - chord["at"] < 0.8:
+            shortcut(now)
 
 
 def watch_ctrl(code, value, now):
@@ -572,9 +635,9 @@ def watch_ctrl(code, value, now):
 def on_key(d, code, value, now):
     if value == 2:
         return  # autorepeat: the phone repeats on its own
-    if d.kbd and code < 0x100:
+    if d.kbd and code < 0x100 and not watch_record(code, value):
         watch_ctrl(code, value, now)
-        watch_shifts(code, value, now)
+        watch_chord(code, value, now)
     if code in (BTN_LEFT, BTN_RIGHT, BTN_MIDDLE) or 0x113 <= code <= 0x117:
         if d.pad and code == BTN_LEFT:
             # a clickpad press with two fingers down is a right click, with three a middle one
@@ -767,8 +830,17 @@ def on_stdin():
         elif a[0] == "edges":
             mode["always"] = len(a) > 1 and a[1] == "always"
         elif a[0] == "hotkey":
-            if len(a) > 1 and a[1] in ("shifts", "ctrl2"):
-                mode["hotkey"] = a[1]
+            global chords
+            spec = a[1] if len(a) > 1 else ""
+            if spec == "ctrl2":
+                mode["hotkey"], chords = "ctrl2", None
+            else:
+                spec = PRESETS.get(spec, spec[6:] if spec.startswith("combo:") else "")
+                if parse_combo(spec):
+                    mode["hotkey"], chords = "chord", parse_combo(spec)
+        elif a[0] == "record":
+            if not grabbed:
+                record.update(on=True, keys=set(), down=set())
         elif a[0] == "barriers":
             sides.clear()
             sides.update(s for s in (a[1].split(",") if len(a) > 1 else []) if s in SIDES)
