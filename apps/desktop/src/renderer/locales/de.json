@@ -879,5 +879,10 @@
   "Low": "Niedrig",
   "Medium": "Mittel",
   "High": "Hoch",
-  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "Schnelle Bewegungen gehen weiter, langsame bleiben genau. Änderungen gelten sofort, auch während Sie das Telefon bedienen."
+  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "Schnelle Bewegungen gehen weiter, langsame bleiben genau. Änderungen gelten sofort, auch während Sie das Telefon bedienen.",
+  "Turn on": "Einschalten",
+  "Off: your mouse and keyboard stay on this PC.": "Aus: Maus und Tastatur bleiben an diesem PC.",
+  "Which phones": "Welche Telefone",
+  "Tick each phone to use, and pick where it sits next to this screen.": "Haken Sie jedes Telefon an, das Sie nutzen wollen, und wählen Sie, wo es neben diesem Bildschirm steht.",
+  "Not used": "Nicht verwendet"
 }

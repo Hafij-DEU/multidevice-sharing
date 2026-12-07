@@ -879,5 +879,10 @@
   "Low": "कम",
   "Medium": "मध्यम",
   "High": "अधिक",
-  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "तेज़ हलचल ज़्यादा दूर जाती है, धीमी हलचल सटीक रहती है। बदलाव तुरंत लागू होते हैं, फ़ोन चलाते समय भी।"
+  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "तेज़ हलचल ज़्यादा दूर जाती है, धीमी हलचल सटीक रहती है। बदलाव तुरंत लागू होते हैं, फ़ोन चलाते समय भी।",
+  "Turn on": "चालू करें",
+  "Off: your mouse and keyboard stay on this PC.": "बंद: आपका माउस और कीबोर्ड इसी पीसी पर रहेंगे।",
+  "Which phones": "कौन से फ़ोन",
+  "Tick each phone to use, and pick where it sits next to this screen.": "जिन फ़ोन को इस्तेमाल करना है उन पर टिक करें, और चुनें कि वह इस स्क्रीन के किस ओर है।",
+  "Not used": "इस्तेमाल नहीं"
 }

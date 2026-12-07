@@ -135,6 +135,19 @@ function rebuildTray(): void {
         enabled: st?.mode === 'serving' && st.error === undefined,
         click: () => void controller?.setReceiving(!receiving).finally(rebuildTray),
       },
+      ...(st?.settings.kvm && st.settings.kvm.targets.some((x) => x.side !== 'off')
+        ? [
+            {
+              label: t('Share my mouse and keyboard with phones'),
+              type: 'checkbox' as const,
+              checked: st.settings.kvm.on,
+              click: () => {
+                const kvm = st?.settings.kvm;
+                if (kvm) void controller?.setSettings({ kvm: { ...kvm, on: !kvm.on } }).catch(() => undefined).finally(rebuildTray);
+              },
+            },
+          ]
+        : []),
       { type: 'separator' },
       { label: t('Quit'), click: quit },
     ]),

@@ -879,5 +879,10 @@
   "Low": "低",
   "Medium": "中",
   "High": "高",
-  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "快速移动走得更远，慢速移动保持精准。更改立即生效，使用手机时也一样。"
+  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "快速移动走得更远，慢速移动保持精准。更改立即生效，使用手机时也一样。",
+  "Turn on": "打开",
+  "Off: your mouse and keyboard stay on this PC.": "已关闭：鼠标和键盘只用于这台电脑。",
+  "Which phones": "哪些手机",
+  "Tick each phone to use, and pick where it sits next to this screen.": "勾选要使用的手机，并选择它在此屏幕的哪一侧。",
+  "Not used": "未使用"
 }

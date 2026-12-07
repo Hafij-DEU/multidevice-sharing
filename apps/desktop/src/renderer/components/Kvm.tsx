@@ -27,6 +27,9 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
     const others = k.targets.filter((x) => x.deviceId !== id).map((x) => (next.side !== 'off' && x.side === next.side ? { ...x, side: 'off' as const } : x));
     return save({ targets: [...others, next].filter((x) => x.side !== 'off' || x.mode === 'adb') });
   };
+  // a newly ticked phone takes the first edge no other phone uses
+  const freeSide = (id: string): KvmSide =>
+    (['right', 'left', 'top', 'bottom'] as KvmSide[]).find((e) => !k.targets.some((x) => x.deviceId !== id && x.side === e)) ?? 'right';
   const anyAdb = k.targets.some((x) => x.mode === 'adb' && x.side !== 'off');
   const driving = view.driving ? phones.find((d) => d.deviceId === view.driving)?.alias ?? t('a phone') : undefined;
   return (
@@ -35,9 +38,13 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
       <p className="muted">
         {t("Push the pointer past a screen edge to use a phone with this PC's mouse, touchpad and keyboard. Push it back, or press Scroll Lock or Ctrl+Alt+Esc, to come home.")}
       </p>
-      <label className="toggle">
-        <input type="checkbox" checked={k.on} onChange={(e) => void save({ on: e.target.checked })} /> {t('Share my mouse and keyboard with phones')}
-      </label>
+      <div className="kvm-switch">
+        <strong>{t('Share my mouse and keyboard with phones')}</strong>
+        <button className={k.on ? '' : 'primary'} aria-pressed={k.on} onClick={() => void save({ on: !k.on })}>
+          {k.on ? t('Turn off') : t('Turn on')}
+        </button>
+      </div>
+      {!k.on && <p className="muted">{t('Off: your mouse and keyboard stay on this PC.')}</p>}
       {k.on && view.error && <p className="error-text">{view.error}</p>}
       {k.on && !view.error && (
         <p className="muted">
@@ -50,17 +57,28 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
           )}
         </p>
       )}
-      {k.on && (
+      {(
         <>
+          <h3>{t('Which phones')}</h3>
+          <p className="muted">{t('Tick each phone to use, and pick where it sits next to this screen.')}</p>
           {phones.length === 0 && <p className="muted">{t('Pair a phone first.')}</p>}
           <ul className="list">
             {phones.map((d) => {
               const tg = target(d.deviceId);
               return (
                 <li key={d.deviceId} className="kvm-row">
-                  <Peer text={d.alias} />
-                  <select aria-label={t('Where the phone is')} value={tg.side} onChange={(e) => void setTarget(d.deviceId, { side: e.target.value as KvmSide })}>
-                    {SIDES.map((s) => (
+                  <label className="kvm-use">
+                    <input
+                      type="checkbox"
+                      aria-label={t('Use {name}', { name: d.alias })}
+                      checked={tg.side !== 'off'}
+                      onChange={(e) => void setTarget(d.deviceId, { side: e.target.checked ? freeSide(d.deviceId) : 'off' })}
+                    />
+                    <Peer text={d.alias} />
+                  </label>
+                  <select aria-label={t('Where the phone is')} disabled={tg.side === 'off'} value={tg.side === 'off' ? '' : tg.side} onChange={(e) => void setTarget(d.deviceId, { side: e.target.value as KvmSide })}>
+                    {tg.side === 'off' && <option value="">{t('Not used')}</option>}
+                    {SIDES.filter((s) => s !== 'off').map((s) => (
                       <option key={s} value={s}>
                         {sideLabel(s)}
                       </option>

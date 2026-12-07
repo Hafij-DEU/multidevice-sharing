@@ -879,5 +879,10 @@
   "Low": "কম",
   "Medium": "মাঝারি",
   "High": "বেশি",
-  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "দ্রুত নড়াচড়ায় পয়েন্টার বেশি দূর যায়, ধীরে নড়ালে নিখুঁত থাকে। পরিবর্তন সঙ্গে সঙ্গে কাজ করে, ফোন ব্যবহারের সময়ও।"
+  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "দ্রুত নড়াচড়ায় পয়েন্টার বেশি দূর যায়, ধীরে নড়ালে নিখুঁত থাকে। পরিবর্তন সঙ্গে সঙ্গে কাজ করে, ফোন ব্যবহারের সময়ও।",
+  "Turn on": "চালু করুন",
+  "Off: your mouse and keyboard stay on this PC.": "বন্ধ: আপনার মাউস ও কীবোর্ড এই পিসিতেই থাকবে।",
+  "Which phones": "কোন ফোন",
+  "Tick each phone to use, and pick where it sits next to this screen.": "যে ফোনগুলো ব্যবহার করবেন সেগুলোতে টিক দিন, আর এই স্ক্রিনের কোন পাশে আছে তা বেছে নিন।",
+  "Not used": "ব্যবহার হচ্ছে না"
 }

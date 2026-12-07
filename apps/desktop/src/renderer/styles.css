@@ -625,3 +625,6 @@ body { background: var(--bg); }
 .kvm-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .kvm-row > :first-child { flex: 1 1 140px; min-width: 0; }
 .kvm-field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; max-width: 420px; }
+
+.kvm-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 8px 0; }
+.kvm-use { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }

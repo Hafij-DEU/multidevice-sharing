@@ -879,5 +879,10 @@
   "Low": "Düşük",
   "Medium": "Orta",
   "High": "Yüksek",
-  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "Hızlı hareketler daha uzağa gider, yavaş olanlar hassas kalır. Değişiklikler telefonu kullanırken bile hemen uygulanır."
+  "Quick moves go further, slow ones stay precise. Changes apply at once, even while you use the phone.": "Hızlı hareketler daha uzağa gider, yavaş olanlar hassas kalır. Değişiklikler telefonu kullanırken bile hemen uygulanır.",
+  "Turn on": "Aç",
+  "Off: your mouse and keyboard stay on this PC.": "Kapalı: fareniz ve klavyeniz bu bilgisayarda kalır.",
+  "Which phones": "Hangi telefonlar",
+  "Tick each phone to use, and pick where it sits next to this screen.": "Kullanılacak her telefonu işaretleyin ve bu ekranın neresinde durduğunu seçin.",
+  "Not used": "Kullanılmıyor"
 }
