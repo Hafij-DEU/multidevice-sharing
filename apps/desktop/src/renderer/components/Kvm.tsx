@@ -1,0 +1,165 @@
+// Shared keyboard and mouse: on the PC, which phone sits past which screen edge and how it is driven;
+// on the phone, which PCs may drive it and what Android needs for that.
+import { useState } from 'react';
+import type { AppState, DeviceView, KvmSettings, KvmSide, KvmTarget } from '../../shared/api.ts';
+import type { Run } from '../App.tsx';
+import { Peer } from './Peer.tsx';
+import { t } from '../i18n.ts';
+
+const SIDES: KvmSide[] = ['off', 'left', 'right', 'top', 'bottom'];
+
+function sideLabel(s: KvmSide): string {
+  return { off: t('Off'), left: t('Left of this screen'), right: t('Right of this screen'), top: t('Above this screen'), bottom: t('Below this screen') }[s];
+}
+
+/** The PC: Remote page section. */
+export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phones: DeviceView[] }) {
+  const k = state.settings.kvm;
+  const view = state.kvm;
+  const [hostPort, setHostPort] = useState('');
+  const [code, setCode] = useState('');
+  if (!k || !view) return null;
+  const save = (patch: Partial<KvmSettings>) => run(() => window.meshdrop.setSettings({ kvm: { ...k, ...patch } }));
+  const target = (id: string): KvmTarget => k.targets.find((x) => x.deviceId === id) ?? { deviceId: id, side: 'off', mode: 'a11y' };
+  const setTarget = (id: string, patch: Partial<KvmTarget>) => {
+    const next = { ...target(id), ...patch };
+    // one phone per edge: a phone moved onto a taken edge takes it over
+    const others = k.targets.filter((x) => x.deviceId !== id).map((x) => (next.side !== 'off' && x.side === next.side ? { ...x, side: 'off' as const } : x));
+    return save({ targets: [...others, next].filter((x) => x.side !== 'off' || x.mode === 'adb') });
+  };
+  const anyAdb = k.targets.some((x) => x.mode === 'adb' && x.side !== 'off');
+  const driving = view.driving ? phones.find((d) => d.deviceId === view.driving)?.alias ?? t('a phone') : undefined;
+  return (
+    <>
+      <h2>{t('Keyboard and mouse')}</h2>
+      <p className="muted">
+        {t("Push the pointer past a screen edge to use a phone with this PC's mouse, touchpad and keyboard. Push it back, or press Scroll Lock or Ctrl+Alt+Esc, to come home.")}
+      </p>
+      <label className="toggle">
+        <input type="checkbox" checked={k.on} onChange={(e) => void save({ on: e.target.checked })} /> {t('Share my mouse and keyboard with phones')}
+      </label>
+      {k.on && view.error && <p className="error-text">{view.error}</p>}
+      {k.on && !view.error && (
+        <p className="muted">
+          {driving ? t('Now using {name}.', { name: driving }) : view.running ? t('Ready: push the pointer past the edge you picked.') : t('Starting… GNOME asks once to allow input capture.')}
+          {driving && (
+            <>
+              {' '}
+              <button onClick={() => void run(() => window.meshdrop.kvmRelease())}>{t('Bring it back')}</button>
+            </>
+          )}
+        </p>
+      )}
+      {k.on && (
+        <>
+          {phones.length === 0 && <p className="muted">{t('Pair a phone first.')}</p>}
+          <ul className="list">
+            {phones.map((d) => {
+              const tg = target(d.deviceId);
+              return (
+                <li key={d.deviceId} className="kvm-row">
+                  <Peer text={d.alias} />
+                  <select aria-label={t('Where the phone is')} value={tg.side} onChange={(e) => void setTarget(d.deviceId, { side: e.target.value as KvmSide })}>
+                    {SIDES.map((s) => (
+                      <option key={s} value={s}>
+                        {sideLabel(s)}
+                      </option>
+                    ))}
+                  </select>
+                  <select aria-label={t('How the phone is driven')} value={tg.mode} onChange={(e) => void setTarget(d.deviceId, { mode: e.target.value as KvmTarget['mode'] })}>
+                    <option value="a11y">{t('Normal (Accessibility)')}</option>
+                    <option value="adb">{t('Wireless debugging (real mouse)')}</option>
+                  </select>
+                </li>
+              );
+            })}
+          </ul>
+          <label className="kvm-field">
+            {t('Pointer speed on the phone')} ({k.speed.toFixed(2)}×)
+            <input type="range" min={0.25} max={4} step={0.25} value={k.speed} onChange={(e) => void save({ speed: Number(e.target.value) })} />
+          </label>
+          <p className="muted">
+            {t('Normal works on every phone: turn on "MeshDrop: PC mouse and keyboard" in its Accessibility settings. Clicks become taps, the wheel scrolls, and typing goes into the field you tap.')}{' '}
+            {t('Wireless debugging is a real mouse and keyboard (hover, right click, live drags, every key), but the phone needs Developer options and pairing once; after a phone restart, turn wireless debugging on again.')}
+          </p>
+          {anyAdb && (
+            <>
+              <h3>{t('Wireless debugging')}</h3>
+              <p className="muted">{t('On the phone: Settings › Developer options › Wireless debugging › Pair device with pairing code. Enter what it shows here.')}</p>
+              <div className="row">
+                <input placeholder={t('IP address:port')} value={hostPort} onChange={(e) => setHostPort(e.target.value.trim())} />
+                <input placeholder={t('6-digit code')} inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+                <button
+                  className="primary"
+                  disabled={!hostPort || code.length !== 6}
+                  onClick={() =>
+                    void run(async () => {
+                      await window.meshdrop.kvmPair(hostPort, code);
+                      setCode('');
+                    })
+                  }
+                >
+                  {t('Pair')}
+                </button>
+              </div>
+              <label className="kvm-field">
+                {t('Right click')}
+                <select value={k.rightClick} onChange={(e) => void save({ rightClick: e.target.value as KvmSettings['rightClick'] })}>
+                  <option value="back">{t('Back, like a phone')}</option>
+                  <option value="click">{t('Right click, like a PC')}</option>
+                </select>
+              </label>
+              <p className="muted">
+                {view.adb.length === 0
+                  ? t('No phone with wireless debugging found yet.')
+                  : t('Found: {list}', { list: view.adb.map((a) => `${a.model ?? a.serial} (${a.state === 'device' ? t('ready') : a.state})`).join(', ') })}{' '}
+                <button onClick={() => void run(() => window.meshdrop.kvmAdbRefresh())}>{t('Look again')}</button>
+              </p>
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+/** The phone: which PCs may drive it, and the Android switches that needs. */
+export function KvmPhone({ state, run, pcs }: { state: AppState; run: Run; pcs: DeviceView[] }) {
+  const s = state.settings;
+  const p = state.kvmPhone;
+  if (!p || pcs.length === 0) return null;
+  const allow = (id: string, on: boolean) =>
+    run(() => window.meshdrop.setSettings({ remoteFrom: on ? [...s.remoteFrom.filter((x) => x !== id), id] : s.remoteFrom.filter((x) => x !== id) }));
+  const some = pcs.some((d) => s.remoteFrom.includes(d.deviceId));
+  const by = p.drivenBy ? pcs.find((d) => d.deviceId === p.drivenBy)?.alias : undefined;
+  return (
+    <>
+      <h2>{t("A PC's mouse and keyboard")}</h2>
+      <p className="muted">{t("Let a PC use this phone with its mouse, touchpad and keyboard: on the PC, push the pointer past the screen edge you picked for this phone.")}</p>
+      {by && <p>{t('{name} is using this phone now.', { name: by })}</p>}
+      <ul className="list">
+        {pcs.map((d) => (
+          <li key={d.deviceId}>
+            <label className="toggle">
+              <input type="checkbox" checked={s.remoteFrom.includes(d.deviceId)} onChange={(e) => void allow(d.deviceId, e.target.checked)} /> {t('Let {name} control this phone', { name: d.alias })}
+            </label>
+          </li>
+        ))}
+      </ul>
+      {some && (
+        <div className="row wrap">
+          {!p.a11y && (
+            <button className="primary" onClick={() => void run(() => window.meshdrop.keepAliveAction!('kvm-accessibility'))}>
+              {t('Turn on in Accessibility')}
+            </button>
+          )}
+          {p.a11y && <span className="muted">{t('Accessibility: on.')}</span>}
+          {!p.a11y && !p.overlay && (
+            <button onClick={() => void run(() => window.meshdrop.keepAliveAction!('kvm-overlay'))}>{t('Show the pointer over other apps')}</button>
+          )}
+          <button onClick={() => void run(() => window.meshdrop.keepAliveAction!('kvm-developer'))}>{t('Wireless debugging settings')}</button>
+        </div>
+      )}
+    </>
+  );
+}

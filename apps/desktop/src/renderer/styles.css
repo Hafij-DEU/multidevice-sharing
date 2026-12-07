@@ -620,3 +620,8 @@ body { background: var(--bg); }
   .appbar .qp svg { inset-inline-start: auto; left: 50%; translate: -50% 0; }
 }
 
+
+/* Keyboard and mouse (components/Kvm.tsx) */
+.kvm-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.kvm-row > :first-child { flex: 1 1 140px; min-width: 0; }
+.kvm-field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; max-width: 420px; }

@@ -13,6 +13,7 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import { LaneDrive, type KvmEvent, type LaneInfo } from '@meshdrop/core/src/kvm/lane.ts';
+import { t } from './i18n.ts';
 import type { KvmSettings, KvmSide, KvmTarget, KvmView } from '../shared/api.ts';
 
 const run = promisify(execFile);
@@ -113,9 +114,9 @@ export class Adb {
 
   /** Pairs with the phone's "Pair device with pairing code" (Android 11+). */
   async pair(hostPort: string, code: string): Promise<string> {
-    if (!/^[\w.:[\]-]{3,80}$/.test(hostPort) || !/^\d{6}$/.test(code)) throw new Error('Enter the IP address and port, and the 6-digit code the phone shows.');
+    if (!/^[\w.:[\]-]{3,80}$/.test(hostPort) || !/^\d{6}$/.test(code)) throw new Error(t('Enter the IP address and port, and the 6-digit code the phone shows.'));
     const out = await this.#adb(['pair', hostPort, code], 20_000);
-    if (!/Successfully paired/i.test(out)) throw new Error(out.trim() || 'Pairing failed.');
+    if (!/Successfully paired/i.test(out)) throw new Error(out.trim() || t('Pairing failed.'));
     return out.trim();
   }
 
@@ -176,7 +177,7 @@ export class Injector {
       let err = '';
       const timer = setTimeout(() => {
         p.kill();
-        reject(new Error('The phone did not start MeshDrop over wireless debugging.'));
+        reject(new Error(t('The phone did not start MeshDrop over wireless debugging.')));
       }, 10_000);
       p.stderr!.on('data', (c: Buffer) => (err += c.toString()));
       p.stdout!.on('data', (c: Buffer) => {
@@ -190,7 +191,7 @@ export class Injector {
       });
       p.on('exit', () => {
         clearTimeout(timer);
-        reject(new Error((err || buf).trim().split('\n').pop() || 'Wireless debugging ended.'));
+        reject(new Error((err || buf).trim().split('\n').pop() || t('Wireless debugging ended.')));
       });
     });
   }
@@ -457,17 +458,17 @@ export class Kvm {
     }
   }
 
-  async #session(t: KvmTarget): Promise<Session> {
-    const have = this.#sessions.get(t.deviceId);
-    if (have && (t.mode !== 'adb' || (have.injector && !have.injector.dead))) return have;
-    if (have) this.#endSession(t.deviceId);
+  async #session(target: KvmTarget): Promise<Session> {
+    const have = this.#sessions.get(target.deviceId);
+    if (have && (target.mode !== 'adb' || (have.injector && !have.injector.dead))) return have;
+    if (have) this.#endSession(target.deviceId);
     const key = LaneDrive.newKey();
-    const r = await this.#d.appSend(t.deviceId, { kind: 'kvm-start', key: key.toString('base64'), mode: t.mode });
+    const r = await this.#d.appSend(target.deviceId, { kind: 'kvm-start', key: key.toString('base64'), mode: target.mode });
     const b = (r.body ?? {}) as Record<string, unknown>;
-    if (r.status === 403) throw new Error('Allow this PC on the phone first: MeshDrop on the phone, Remote, "Let this PC control the phone".');
-    if (r.status !== 200 || typeof b.port !== 'number') throw new Error('The phone did not answer. Update MeshDrop on the phone.');
+    if (r.status === 403) throw new Error(t('Allow this PC on the phone first: MeshDrop on the phone › Remote › "A PC\'s mouse and keyboard".'));
+    if (r.status !== 200 || typeof b.port !== 'number') throw new Error(t('The phone did not answer. Update MeshDrop on the phone.'));
     const s: Session = {
-      target: t,
+      target,
       lane: null,
       injector: null,
       w: Number(b.w) || 1080,
@@ -479,14 +480,14 @@ export class Kvm {
       fbBusy: false,
       fbMoved: false,
     };
-    if (t.mode === 'a11y' && !s.inject) throw new Error('Turn on "MeshDrop: PC mouse and keyboard" in the phone\'s Accessibility settings, or use Wireless debugging.');
-    if (t.mode === 'adb') {
-      const host = await this.#d.lanHost(t.deviceId).catch(() => null);
-      const serial = t.serial || (host ? await this.#d.adb.connect(host).catch(() => null) : null);
-      if (!serial) throw new Error('Wireless debugging is not connected for this phone. Pair it on the Keyboard and mouse page.');
+    if (target.mode === 'a11y' && !s.inject) throw new Error(t('Turn on "MeshDrop: PC mouse and keyboard" in the phone\'s Accessibility settings, or use Wireless debugging.'));
+    if (target.mode === 'adb') {
+      const host = await this.#d.lanHost(target.deviceId).catch(() => null);
+      const serial = target.serial || (host ? await this.#d.adb.connect(host).catch(() => null) : null);
+      if (!serial) throw new Error(t('Wireless debugging is not connected for this phone. Pair it on the Keyboard and mouse page.'));
       s.injector = await this.#d.adb.injector(serial);
     }
-    const host = await this.#d.lanHost(t.deviceId).catch(() => null);
+    const host = await this.#d.lanHost(target.deviceId).catch(() => null);
     if (host) {
       s.lane = new LaneDrive({
         host,
@@ -507,7 +508,7 @@ export class Kvm {
         },
       });
     }
-    this.#sessions.set(t.deviceId, s);
+    this.#sessions.set(target.deviceId, s);
     return s;
   }
 

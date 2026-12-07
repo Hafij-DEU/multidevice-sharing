@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { AppState, DeviceView, RemoteEvent } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
+import { KvmPc, KvmPhone } from '../components/Kvm.tsx';
 import { Peer } from '../components/Peer.tsx';
 import { fmtBytes } from '../format.ts';
 import { mark, t } from '../i18n.ts';
@@ -521,6 +522,7 @@ export function Remote({ state, run }: { state: AppState; run: Run }) {
           <label className="toggle">
             <input type="checkbox" checked={s.openLinks} onChange={(e) => void run(() => window.meshdrop.setSettings({ openLinks: e.target.checked }))} /> {t('Open links my devices send with "Open on device"')}
           </label>
+          <KvmPc state={state} run={run} phones={trusted.filter((d) => d.deviceType === 'mobile')} />
           {!WINDOWS && window.meshdrop.openAndroidDesk && (
             <>
               <h2>{t('Phone as a desktop')}</h2>
@@ -531,6 +533,7 @@ export function Remote({ state, run }: { state: AppState; run: Run }) {
         </>
       )}
       {android && <AndroidExtras state={state} run={run} trusted={trusted} />}
+      {android && <KvmPhone state={state} run={run} pcs={trusted.filter((d) => d.deviceType !== 'mobile')} />}
     </section>
   );
 }

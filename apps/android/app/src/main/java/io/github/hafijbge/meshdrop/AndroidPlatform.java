@@ -462,6 +462,15 @@ public class AndroidPlatform implements Platform {
                 i = launch != null ? launch : new Intent(Intent.ACTION_VIEW, Uri.parse(EXTENDO_PAGE));
                 break;
             }
+            case "kvm-accessibility":
+                i = new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                break;
+            case "kvm-overlay":
+                i = new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + pkg));
+                break;
+            case "kvm-developer":
+                i = new Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS);
+                break;
             case "battery-saver":
                 i = new Intent().setClassName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
                         .putExtra("package_name", pkg).putExtra("package_label", "MeshDrop");
@@ -752,6 +761,11 @@ public class AndroidPlatform implements Platform {
         m.put("rot", d == null ? 0 : d.getRotation() * 90);
         m.put("density", ctx.getResources().getDisplayMetrics().density);
         return m;
+    }
+
+    @Override
+    public boolean kvmOverlay() {
+        return android.provider.Settings.canDrawOverlays(ctx);
     }
 
     @Override

@@ -299,6 +299,8 @@ export interface AppState {
   kvm?: KvmView;
   /** Android: notification access is granted (needed to forward notifications). */
   notifyAccess?: boolean;
+  /** Android: what a PC's mouse and keyboard need here (Accessibility service, overlay), and who drives it now. */
+  kvmPhone?: { a11y: boolean; overlay: boolean; drivenBy?: string };
   /** M10b: live streams (PC sound to a phone; a phone's camera or microphone used here; sound between devices). */
   streams?: { id: string; kind: StreamKind; peer: string; alias?: string }[];
   /** M14: this PC searches for Bluetooth devices while a stream goes over the Bluetooth link, which breaks it up. */

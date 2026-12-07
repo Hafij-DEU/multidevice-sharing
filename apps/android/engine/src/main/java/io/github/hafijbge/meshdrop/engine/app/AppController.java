@@ -382,6 +382,11 @@ public final class AppController {
         noWifi.put("guarded", new ArrayList<Object>()); // the tether guard is the PC's
         m.put("noWifi", noWifi);
         m.put("notifyAccess", platform.notificationAccess());
+        Map<String, Object> kvmPhone = new LinkedHashMap<>();
+        kvmPhone.put("a11y", platform.kvmCanInject());
+        kvmPhone.put("overlay", platform.kvmOverlay());
+        if (kvmPeer != null) kvmPhone.put("drivenBy", kvmPeer);
+        m.put("kvmPhone", kvmPhone);
         m.put("deviceStatus", new LinkedHashMap<>(deviceStatus));
         if (mesh != null) {
             m.put("links", new ArrayList<Object>(memberLinks));

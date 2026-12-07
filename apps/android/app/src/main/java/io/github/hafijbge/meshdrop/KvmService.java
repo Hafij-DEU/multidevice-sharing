@@ -77,7 +77,9 @@ public final class KvmService extends AccessibilityService {
 
     private void screenChanged() {
         try {
-            ((MeshApp) getApplication()).core().controller.kvmScreenChanged();
+            io.github.hafijbge.meshdrop.engine.app.AppController c = ((MeshApp) getApplication()).core().controller;
+            c.kvmScreenChanged();
+            c.refresh();
         } catch (RuntimeException ignored) {
             // the core is not up yet
         }

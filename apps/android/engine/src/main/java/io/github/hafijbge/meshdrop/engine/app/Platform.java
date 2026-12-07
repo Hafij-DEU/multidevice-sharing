@@ -190,6 +190,11 @@ public interface Platform {
         return false;
     }
 
+    /** True when MeshDrop may draw over other apps (the pointer arrow without the Accessibility service). */
+    default boolean kvmOverlay() {
+        return false;
+    }
+
     /** A PC started (true) or stopped (false) driving this phone; {@code mode} is "a11y" or "adb". */
     default void kvmSession(String pcName, String mode, boolean on) {}
 
