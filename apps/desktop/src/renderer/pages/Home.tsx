@@ -1,8 +1,11 @@
 import { useEffect, useState, type CSSProperties } from 'react';
+import type { Settings as S } from '../../shared/api.ts';
 import type { AppState } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { HubBanner } from '../components/HubBanner.tsx';
-import { t } from '../i18n.ts';
+import { mark, t } from '../i18n.ts';
+import { PageIcon, Switch, useSettings } from '../components/Kit.tsx';
+import type { PageId } from '../registry.ts';
 import { Devices } from './Devices.tsx';
 import { openAndroidDesk } from './Remote.tsx';
 
@@ -126,9 +129,42 @@ export function Home({ state, run, go, wide, frequent = [] }: { state: AppState;
         </nav>
       )}
       <div className="tiles">{tiles.slice(0, 8).map(tile)}</div>
+      <QuickSwitches state={state} run={run} go={go} />
       {wide && <Devices state={state} run={run} compact />}
       <h2 className="tools-head">{t('More tools')}</h2>
       <div className="tiles tools">{tiles.slice(8).map(tile)}</div>
+    </section>
+  );
+}
+
+/** The switches people flip most, right on Home (each also has its page: the arrow opens it). */
+const QUICK: [keyof S, string, PageId][] = [
+  ['clipboardSync', mark('Shared clipboard'), 'Clipboard'],
+  ['discovery', mark('Finding devices'), 'Network'],
+  ['bluetooth', mark('Bluetooth'), 'No Wi-Fi'],
+  ['notifications', mark('Notifications'), 'Notifications'],
+];
+function QuickSwitches({ state, run, go }: { state: AppState; run: Run; go: Go }) {
+  const [value, set] = useSettings(state, run);
+  return (
+    <section className="quick" aria-label={t('Quick switches')}>
+      <div className="quick-head">
+        <h2>{t('Quick switches')}</h2>
+        <button className="link" onClick={() => go({ sub: 'General' })}>
+          {t('All settings')} ›
+        </button>
+      </div>
+      <div className="quick-row">
+        {QUICK.map(([k, label, page]) => (
+          <div key={k} className="quick-item">
+            <button className="quick-open" onClick={() => go({ sub: page })} aria-label={t(label)}>
+              <PageIcon id={page} />
+              <span>{t(label)}</span>
+            </button>
+            <Switch checked={value[k] as boolean} label={t(label)} onChange={(on) => set({ [k]: on } as Partial<S>)} />
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

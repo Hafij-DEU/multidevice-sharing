@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import type { AppState, ReceivedRecord } from '../src/shared/api.ts';
-import { appEnv, MAIN, openSend } from './util.ts';
+import { appEnv, MAIN, openSend, openPage } from './util.ts';
 
 interface TestHooks {
   setPicked(paths: string[]): void;
@@ -40,8 +40,7 @@ test('a nearby device pairs with one click on its card', async () => {
     await expect(card.getByRole('checkbox')).toBeVisible();
 
     // Unpair from More → Devices (two taps), and it is back under Add a device with Pair.
-    await A.win.getByRole('button', { name: 'More', exact: true }).click();
-    await A.win.getByRole('button', { name: /^Devices/ }).click();
+    await openPage(A.win, 'Devices');
     const row = A.win.locator(`[data-paired="${b.self.deviceId}"]`);
     await row.getByRole('button', { name: 'Unpair' }).click();
     await row.getByRole('button', { name: 'Tap again to unpair' }).click();

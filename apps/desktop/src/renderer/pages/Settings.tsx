@@ -1,63 +1,40 @@
-import { useEffect, useState, type ReactNode } from 'react';
+// The settings, one page per subject (General, Appearance, Received files, Clipboard, Notifications,
+// Network, No Wi-Fi), each made of titled groups of rows that save at once.
+import { useEffect, useState } from 'react';
 import type { AppState, Settings as S } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { QrShareSwitch } from './QrShare.tsx';
-import { LANGS, langChoice, mark, setLangChoice, t, type Lang, type LangChoice } from '../i18n.ts';
+import { mark, t } from '../i18n.ts';
 import { PALETTES, THEMES, onThemeChange, palette, setPalette, setThemeChoice, themeChoice, type Palette } from '../theme.ts';
+import { Group, Row, SaveField, SectionedPage, SettingSwitch, introsHidden, showAllIntros, useSettings } from '../components/Kit.tsx';
+import { DEFAULT_BINDING, keysLabel, LanguageSelect, PermissionRows, showSetup } from '../components/Permissions.tsx';
 
-const DEFAULT_BINDING = '<Primary><Alt>c';
 /** Windows: MeshDrop holds the shortcut itself (GNOME keeps it in its settings on Linux). */
 const WINDOWS = /Windows NT/.test(navigator.userAgent);
+
+type PageProps = { state: AppState; run: Run };
+
 /** Appearance: kept on this device, applied at once. */
 function Theme() {
   const [choice, setChoice] = useState(themeChoice);
   useEffect(() => onThemeChange(() => setChoice(themeChoice())), []);
   return (
-    <div className="field">
-      <span>{t('Theme')}</span>
-      <div className="segmented" role="radiogroup" aria-label={t('Theme')}>
-        {THEMES.map(([v, label]) => (
-          <button
-            key={v}
-            role="radio"
-            aria-checked={choice === v}
-            className={choice === v ? 'active' : ''}
-            onClick={() => {
-              setThemeChoice(v);
-              setChoice(v);
-            }}
-          >
-            {t(label)}
-          </button>
-        ))}
-      </div>
+    <div className="segmented" role="radiogroup" aria-label={t('Theme')}>
+      {THEMES.map(([v, label]) => (
+        <button
+          key={v}
+          role="radio"
+          aria-checked={choice === v}
+          className={choice === v ? 'active' : ''}
+          onClick={() => {
+            setThemeChoice(v);
+            setChoice(v);
+          }}
+        >
+          {t(label)}
+        </button>
+      ))}
     </div>
-  );
-}
-
-/** Language: kept on this device; the app redraws in it at once. Names stay in their own language. */
-function Language() {
-  const [choice, setChoice] = useState(langChoice);
-  return (
-    <label className="field">
-      <span>{t('Language')}</span>
-      <select
-        aria-label={t('Language')}
-        value={choice}
-        onChange={(e) => {
-          const v = e.target.value as LangChoice;
-          setChoice(v);
-          void setLangChoice(v);
-        }}
-      >
-        <option value="system">{t('System')}</option>
-        {(Object.keys(LANGS) as Lang[]).map((l) => (
-          <option key={l} value={l} lang={l}>
-            {LANGS[l]}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }
 
@@ -75,73 +52,24 @@ const PALETTE_NAME: Record<Palette, string> = {
 function Colours() {
   const [choice, setChoice] = useState(palette);
   return (
-    <div className="field">
-      <span>{t('Colours')}</span>
-      <div className="swatches" role="radiogroup" aria-label={t('Colours')}>
-        {PALETTES.map((p) => (
-          <button
-            key={p}
-            role="radio"
-            aria-checked={choice === p}
-            className={`swatch${choice === p ? ' active' : ''}`}
-            data-palette={p}
-            onClick={() => {
-              setPalette(p);
-              setChoice(p);
-            }}
-          >
-            <span className="swatch-chip" aria-hidden="true" />
-            {t(PALETTE_NAME[p])}
-          </button>
-        ))}
-      </div>
+    <div className="swatches" role="radiogroup" aria-label={t('Colours')}>
+      {PALETTES.map((p) => (
+        <button
+          key={p}
+          role="radio"
+          aria-checked={choice === p}
+          className={`swatch${choice === p ? ' active' : ''}`}
+          data-palette={p}
+          onClick={() => {
+            setPalette(p);
+            setChoice(p);
+          }}
+        >
+          <span className="swatch-chip" aria-hidden="true" />
+          {t(PALETTE_NAME[p])}
+        </button>
+      ))}
     </div>
-  );
-}
-
-const SWITCHES: [keyof S, string][] = [
-  ['discovery', mark('Find devices on this network automatically')],
-  ['clipboardReceive', mark('Put received clipboard text on my clipboard')],
-  ['clipboardSync', mark('Shared clipboard: text I copy goes to my online devices')],
-  ['notifications', mark('Show notifications')],
-  ['closeToTray', mark('Keep running in the tray when the window is closed')],
-  ['autostart', mark('Start MeshDrop when I log in')],
-  ['startHidden', mark('Start in the tray (no window)')],
-  ['sortInbox', mark('Smart inbox: put received files in Images, Videos, Audio, Documents, Archives or Other')],
-  ['sendReceipts', mark('Read receipts: tell the sender when I open what it sent')],
-  ['printFromDevices', mark('Print files my devices send with "Print on PC"')],
-];
-
-/** M14 No Wi-Fi switches, shown in their own section. */
-const NO_WIFI: [keyof S, string][] = [
-  ['bluetooth', mark('Use Bluetooth when there is no shared network')],
-  ['allBluetooth', mark('Everything over Bluetooth (even on the same network)')],
-  ['tetherNoData', mark("When MeshDrop joins a phone's hotspot, never use the phone's mobile data")],
-];
-
-const DESKTOP_ONLY: (keyof S)[] = ['autostart', 'startHidden', 'closeToTray', 'printFromDevices', 'sortInbox', 'tetherNoData'];
-
-function KeepAlive({ state, run }: { state: AppState; run: Run }) {
-  const k = state.keepAlive;
-  if (!k) return null;
-  return (
-    <>
-      <h2>{t('Keep MeshDrop alive')}</h2>
-      <p className="muted">{t('Phones stop apps in the background to save battery. These steps keep MeshDrop reachable.')}</p>
-      <ul className="list">
-        {k.steps.map((s) => (
-          <li key={s.id} className="row space">
-            <span>
-              {s.done ? '✓ ' : ''}
-              {s.label}
-            </span>
-            {!s.done && window.meshdrop.keepAliveAction && (
-              <button onClick={() => void run(() => window.meshdrop.keepAliveAction!(s.id))}>{t('Open')}</button>
-            )}
-          </li>
-        ))}
-      </ul>
-    </>
   );
 }
 
@@ -282,198 +210,68 @@ export function About() {
   );
 }
 
-/** Icon paths for the setting cards (24×24, stroked). */
-const I = {
-  device: 'M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
-  paint: 'M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1-.8-1.4-.8-2.3 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5zM7.5 11h.01M10 7h.01M15 7.5h.01',
-  inbox: 'M12 4v10M8 10l4 4 4-4M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3',
-  wifi: 'M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01',
-  bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
-  power: 'M12 3v9M6.4 6.4a8 8 0 1 0 11.2 0',
-  bt: 'M7 7l10 10-5 4V3l5 4L7 17',
-  keys: 'M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8',
-  gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
-};
 
-/** A group of settings: a glass card with an icon header. */
-function Card({ title, icon, wide, children }: { title: string; icon: string; wide?: boolean; children: ReactNode }) {
-  return (
-    <div className={`set-card${wide ? ' wide' : ''}`}>
-      <h2 className="set-head">
-        <span className="set-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d={icon} />
-          </svg>
-        </span>
-        {t(title)}
-      </h2>
-      {children}
-    </div>
-  );
-}
-
-export function Settings({ state, run }: { state: AppState; run: Run }) {
+/** General: permissions, this device, start-up, the clipboard shortcut, advanced. */
+export function GeneralPage({ state, run }: PageProps) {
   const android = state.platform === 'android';
-  const [draft, setDraft] = useState<S>(state.settings);
+  const [value, set] = useSettings(state, run);
   const [binding, setBinding] = useState(DEFAULT_BINDING);
   const [confirm, setConfirm] = useState(false);
-  const patch = Object.fromEntries(Object.entries(draft).filter(([k, v]) => state.settings[k as keyof S] !== v)) as Partial<S>;
-  const dirty = Object.keys(patch).length > 0;
-  const set = <K extends keyof S>(k: K, v: S[K]) => setDraft((d) => ({ ...d, [k]: v }));
-
-  const save = async () => {
-    const r = await run(() => window.meshdrop.setSettings(patch), t('Settings saved'));
-    if (r) setDraft(r);
-  };
-
-  const toggles = (keys: (keyof S)[], all: [keyof S, string][] = SWITCHES) =>
-    all
-      .filter(([k]) => keys.includes(k) && !(android && DESKTOP_ONLY.includes(k)))
-      .map(([k, label]) => (
-        <label key={k} className="toggle">
-          <input type="checkbox" checked={draft[k] as boolean} disabled={k === 'allBluetooth' && !draft.bluetooth} onChange={(e) => set(k, e.target.checked as never)} /> {t(label)}
-        </label>
-      ));
-
+  // a PC's permissions are only the mouse-and-keyboard access (start-up and the shortcut have their groups here)
+  const perms = android || !!(state.kvm && window.meshdrop.kvmDirect);
+  const sections = [...(perms ? [mark('Permissions')] : []), mark('This device'), ...(android ? [] : [mark('Start-up'), mark('Keyboard shortcut')]), mark('Advanced')];
   return (
-    <section className="settings">
-      <div className="set-grid">
-      <Card title={mark('This device')} icon={I.device}>
-        <label className="field">
-          <span>{t('Device name')}</span>
-          <input aria-label={t('Device name')} value={draft.alias} maxLength={64} onChange={(e) => set('alias', e.target.value)} />
-        </label>
-        <label className="field">
-          <span>{t('Port')}</span>
-          <input aria-label={t('Port')} type="number" min={0} max={65535} value={draft.port} onChange={(e) => set('port', Number(e.target.value))} />
-        </label>
-      </Card>
-      <Card title={mark('Appearance')} icon={I.paint}>
-        <Language />
-        <Theme />
-        <Colours />
-      </Card>
-      <Card title={mark('Receiving')} icon={I.inbox}>
-        {android ? (
-          <p className="field">
-            <span>{t('Received files are saved in')}</span> <code>Download/MeshDrop</code>
-          </p>
-        ) : (
-          <label className="field">
-            <span>{t('Save received files in')}</span>
-            <span className="row">
-              <input aria-label={t('Inbox folder')} className="grow" value={draft.inbox} onChange={(e) => set('inbox', e.target.value)} />
-              <button
-                onClick={() =>
-                  void run(async () => {
-                    const p = await window.meshdrop.pickFolder();
-                    if (p) set('inbox', p);
-                  })
-                }
-              >
-                {t('Choose…')}
-              </button>
-            </span>
-          </label>
-        )}
-        {!android && (
-          <label className="row">
-            {t('Delete received files after')}{' '}
-            <select aria-label={t('Clean-up')} value={draft.cleanupDays} onChange={(e) => set('cleanupDays', Number(e.target.value))}>
-              {[...new Set([0, 7, 30, 90, 365, draft.cleanupDays])].sort((a, b) => a - b).map((d) => (
-                <option key={d} value={d}>
-                  {d === 0 ? t('never') : t('{n} days', { n: d })}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {toggles(['sortInbox', 'sendReceipts', 'printFromDevices'])}
-      </Card>
-      <Card title={mark('Network and sharing')} icon={I.wifi}>
-        {toggles(['discovery'])}
-        <label className="field">
-          <span>{t('A guest link works for')}</span>
-          <select aria-label={t('Guest link length')} value={draft.guestMinutes} onChange={(e) => set('guestMinutes', Number(e.target.value))}>
-            {[...new Set([15, 30, 60, 120, 240, 480, 1440, draft.guestMinutes])].sort((a, b) => a - b).map((m) => (
-              <option key={m} value={m}>
-                {m < 60 ? t('{n} minutes', { n: m }) : m === 60 ? t('1 hour') : t('{n} hours', { n: m / 60 })}
-              </option>
-            ))}
-          </select>
-        </label>
-      </Card>
-      <Card title={mark('Clipboard and notifications')} icon={I.bell}>
-        {toggles(['clipboardReceive', 'clipboardSync', 'notifications'])}
-      </Card>
-      {!android && (
-        <Card title={mark('Start-up')} icon={I.power}>
-          {toggles(['autostart', 'startHidden', 'closeToTray'])}
-        </Card>
+    <SectionedPage sections={sections}>
+      {perms && (
+        <Group title={mark('Permissions')} hint={t('What MeshDrop needs from the system. Anything amber still needs you.')}>
+          <PermissionRows state={state} run={run} inSettings />
+        </Group>
       )}
-      <Card title={mark('No Wi-Fi')} icon={I.bt} wide>
-        {toggles(['bluetooth', 'allBluetooth', 'tetherNoData'], NO_WIFI)}
-        <label className="row">
-          {t('Sound over Bluetooth')}{' '}
-          <select aria-label={t('Sound over Bluetooth')} value={draft.btSoundKbps} onChange={(e) => set('btSoundKbps', Number(e.target.value))}>
-            {[8, 12, 16, 24, 32].map((k) => (
-              <option key={k} value={k}>
-                {k === 8 ? t('8 kbit/s (fewest breaks)') : k === 32 ? t('32 kbit/s (best sound)') : t('{n} kbit/s', { n: k })}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Hotspot state={state} run={run} />
-        <NoWifiHelp android={android} />
-      </Card>
-      </div>
-      <div className={`save-bar${dirty ? ' dirty' : ''}`}>
-        <span className="muted">{dirty ? t('You have unsaved changes') : t('All changes saved')}</span>
-        <button disabled={!dirty} onClick={() => setDraft(state.settings)}>
-          {t('Undo changes')}
-        </button>
-        <button className="primary" disabled={!dirty} onClick={() => void save()}>
-          {t('Save')}
-        </button>
-      </div>
-
-      <div className="set-grid">
-      <div className="set-card">
-        <QrShareSwitch run={run} />
-      </div>
-
-      {android ? (
-        <div className="set-card">
-          <KeepAlive state={state} run={run} />
-        </div>
-      ) : (
-        <>
-          <Card title={mark('Keyboard shortcut')} icon={I.keys}>
-            <p className="muted">{WINDOWS ? t('A shortcut that opens a small window to send what is on your clipboard (while MeshDrop runs, also in the tray).') : t('Adds a GNOME shortcut that opens a small window to send what is on your clipboard.')}</p>
-            <div className="row">
+      <Group title={mark('This device')}>
+        <Row label={mark('Device name')} hint={t('How your other devices see this one')}>
+          <SaveField label={mark('Device name')} value={value.alias} maxLength={64} onSave={(v) => v.trim() && set({ alias: v.trim() })} />
+        </Row>
+        <Row label={mark('Port')} hint={t('Other devices connect to this number. Change it only if another app uses it.')}>
+          <SaveField label={mark('Port')} type="number" min={0} max={65535} value={value.port} onSave={(v) => set({ port: Number(v) })} className="narrow" />
+        </Row>
+      </Group>
+      {!android && (
+        <Group title={mark('Start-up')}>
+          <SettingSwitch k="autostart" label={mark('Start MeshDrop when I log in')} hint={t('So your devices can always reach this PC')} value={value} set={set} />
+          <SettingSwitch k="startHidden" label={mark('Start in the tray (no window)')} value={value} set={set} />
+          <SettingSwitch k="closeToTray" label={mark('Keep running in the tray when the window is closed')} hint={t('Closing the window does not stop receiving')} value={value} set={set} />
+        </Group>
+      )}
+      {!android && (
+        <Group title={mark('Keyboard shortcut')}>
+          <Row
+            label={mark('Keyboard shortcut')}
+            hint={WINDOWS ? t('A shortcut that opens a small window to send what is on your clipboard (while MeshDrop runs, also in the tray).') : t('Adds a GNOME shortcut that opens a small window to send what is on your clipboard.')}
+            stack
+          >
+            <span className="row">
               <input aria-label={t('Shortcut')} value={binding} onChange={(e) => setBinding(e.target.value)} />
               <button onClick={() => setConfirm(true)}>{t('Set up keyboard shortcut')}</button>
-            </div>
-          </Card>
-          <Card title={mark('Advanced')} icon={I.gear}>
-            <div className="row">
-              <button onClick={() => void run(() => window.meshdrop.openConfigFolder())}>{t('Open config folder')}</button>
-            </div>
-          </Card>
-        </>
+            </span>
+          </Row>
+        </Group>
       )}
-
-      <div className="set-card set-about">
-        <About />
-      </div>
-      </div>
-
+      <Group title={mark('Advanced')}>
+        <Row label={mark('Show the setup again')} hint={t('The first-start screen with every permission')}>
+          <button onClick={showSetup}>{t('Show')}</button>
+        </Row>
+        {!android && (
+          <Row label={mark('Open config folder')} hint={t('Keys, paired devices and settings of this device')}>
+            <button onClick={() => void run(() => window.meshdrop.openConfigFolder())}>{t('Open')}</button>
+          </Row>
+        )}
+      </Group>
       {confirm && (
         <div className="modal-backdrop">
           <div role="dialog" aria-modal="true" aria-labelledby="sc-title" className="modal">
             <h2 id="sc-title">{t('Add this shortcut?')}</h2>
             <p>
-              {WINDOWS ? t('MeshDrop will open “Send clipboard” when you press ') : t('GNOME will run “MeshDrop: send clipboard” when you press ')}<code>{binding}</code>.{WINDOWS ? t(' It replaces the one set before.') : t(' Your other custom shortcuts stay as they are.')}
+              {WINDOWS ? t('MeshDrop will open “Send clipboard” when you press ') : t('GNOME will run “MeshDrop: send clipboard” when you press ')}<code>{keysLabel(binding)}</code>.{WINDOWS ? t(' It replaces the one set before.') : t(' Your other custom shortcuts stay as they are.')}
             </p>
             <div className="row">
               <button onClick={() => setConfirm(false)}>{t('Cancel')}</button>
@@ -490,6 +288,193 @@ export function Settings({ state, run }: { state: AppState; run: Run }) {
           </div>
         </div>
       )}
-    </section>
+    </SectionedPage>
   );
 }
+
+/** Appearance: language, theme, colours, the pictures on the pages. */
+export function AppearancePage() {
+  const [hidden, setHidden] = useState(introsHidden);
+  return (
+    <>
+      <Group title={mark('Appearance')}>
+        <Row label={mark('Language')} hint={t('Names stay in their own language')}>
+          <LanguageSelect />
+        </Row>
+        <Row label={mark('Theme')} stack>
+          <Theme />
+        </Row>
+        <Row label={mark('Colours')} hint={t('The accent and the gradients of the app')} stack>
+          <Colours />
+        </Row>
+        <Row label={mark('Feature pictures')} hint={hidden ? t('{n} dismissed', { n: hidden }) : t('The pictures at the top of the pages')}>
+          <button
+            disabled={!hidden}
+            onClick={() => {
+              showAllIntros();
+              setHidden(0);
+            }}
+          >
+            {t('Show all again')}
+          </button>
+        </Row>
+      </Group>
+    </>
+  );
+}
+
+/** Received files: where they go, sorting, receipts, printing, clean-up. */
+export function FilesPage({ state, run }: PageProps) {
+  const android = state.platform === 'android';
+  const [value, set] = useSettings(state, run);
+  return (
+    <>
+      <Group title={mark('Where files go')}>
+        {android ? (
+          <Row label={mark('Save received files in')}>
+            <code>Download/MeshDrop</code>
+          </Row>
+        ) : (
+          <Row label={mark('Save received files in')} hint={value.inbox} stack>
+            <span className="row">
+              <SaveField label={mark('Inbox folder')} className="grow" value={value.inbox} onSave={(v) => set({ inbox: v })} />
+              <button
+                onClick={() =>
+                  void run(async () => {
+                    const p = await window.meshdrop.pickFolder();
+                    if (p) set({ inbox: p });
+                  })
+                }
+              >
+                {t('Choose…')}
+              </button>
+              <button onClick={() => void run(() => window.meshdrop.openInbox())}>{t('Open')}</button>
+            </span>
+          </Row>
+        )}
+        {!android && (
+          <SettingSwitch k="sortInbox" label={mark('Smart inbox: put received files in Images, Videos, Audio, Documents, Archives or Other')} value={value} set={set} />
+        )}
+        {!android && (
+          <Row label={mark('Delete received files after')} hint={t('Pinned items stay')}>
+            <select aria-label={t('Clean-up')} value={value.cleanupDays} onChange={(e) => set({ cleanupDays: Number(e.target.value) })}>
+              {[...new Set([0, 7, 30, 90, 365, value.cleanupDays])].sort((a, b) => a - b).map((d) => (
+                <option key={d} value={d}>
+                  {d === 0 ? t('never') : t('{n} days', { n: d })}
+                </option>
+              ))}
+            </select>
+          </Row>
+        )}
+      </Group>
+      <Group title={mark('When something arrives')}>
+        <SettingSwitch k="sendReceipts" label={mark('Read receipts: tell the sender when I open what it sent')} value={value} set={set} />
+        {!android && <SettingSwitch k="printFromDevices" label={mark('Print files my devices send with "Print on PC"')} value={value} set={set} />}
+      </Group>
+    </>
+  );
+}
+
+/** Clipboard: the shared clipboard (the page's switch) and putting received text on the clipboard. */
+export function ClipboardPage({ value, set }: { value: S; set: (p: Partial<S>) => void }) {
+  return (
+    <Group title={mark('Clipboard')}>
+      <SettingSwitch k="clipboardSync" label={mark('Shared clipboard: text I copy goes to my online devices')} hint={t('Copy on one device, paste on the other')} value={value} set={set} />
+      <SettingSwitch k="clipboardReceive" label={mark('Put received clipboard text on my clipboard')} hint={t('When a device sends its clipboard to this one')} value={value} set={set} />
+    </Group>
+  );
+}
+
+/** Notifications: MeshDrop's own (the page's switch), and where the phone's ones are. */
+export function NotificationsPage({ state, value, set, go }: { state: AppState; value: S; set: (p: Partial<S>) => void; go: (page: 'Remote') => void }) {
+  const notes = (state.phoneNotes ?? []).length;
+  return (
+    <>
+      <Group title={mark('MeshDrop')}>
+        <SettingSwitch k="notifications" label={mark('Show notifications')} hint={t('When files arrive or a device asks for something')} value={value} set={set} />
+      </Group>
+      <Group title={mark('Notifications from your phone')}>
+        <Row
+          label={mark('Notifications from your phone')}
+          hint={notes ? (notes === 1 ? t('1 notification from your phone') : t('{n} notifications from your phone', { n: notes })) : t('They show under Remote, where you can answer or dismiss them')}
+        >
+          <button onClick={() => go('Remote')}>{t('Open')}</button>
+        </Row>
+      </Group>
+    </>
+  );
+}
+
+/** Network: finding devices (the page's switch), guest links, add-ons. */
+export function NetworkPage({ state, run, value, set }: PageProps & { value: S; set: (p: Partial<S>) => void }) {
+  return (
+    <>
+      <Group title={mark('Finding devices')}>
+        <SettingSwitch k="discovery" label={mark('Find devices on this network automatically')} hint={t('Off: add devices by their address (Send → Add a device)')} value={value} set={set} />
+      </Group>
+      <Group title={mark('Guests')}>
+        <Row label={mark('A guest link works for')} hint={t('After that the link stops working')}>
+          <select aria-label={t('Guest link length')} value={value.guestMinutes} onChange={(e) => set({ guestMinutes: Number(e.target.value) })}>
+            {[...new Set([15, 30, 60, 120, 240, 480, 1440, value.guestMinutes])].sort((a, b) => a - b).map((m) => (
+              <option key={m} value={m}>
+                {m < 60 ? t('{n} minutes', { n: m }) : m === 60 ? t('1 hour') : t('{n} hours', { n: m / 60 })}
+              </option>
+            ))}
+          </select>
+        </Row>
+      </Group>
+      {window.meshdrop.qrShareSetEnabled && (
+        <section className="sgroup" data-find="Share to Xiaomi">
+          <div className="sgroup-card sgroup-pad">
+            <QrShareSwitch run={run} />
+          </div>
+        </section>
+      )}
+      {state.platform !== 'android' && <p className="muted">{t('Internet access and relays are on the Mesh page.')}</p>}
+    </>
+  );
+}
+
+/** No Wi-Fi: Bluetooth (the page's switch), hotspots, sound quality over Bluetooth, how-to. */
+export function NoWifiPage({ state, run, value, set }: PageProps & { value: S; set: (p: Partial<S>) => void }) {
+  const android = state.platform === 'android';
+  return (
+    <>
+      <Group title={mark('Bluetooth')}>
+        <SettingSwitch k="bluetooth" label={mark('Use Bluetooth when there is no shared network')} hint={t('Pair the devices once in the system’s Bluetooth settings')} value={value} set={set} />
+        <SettingSwitch k="allBluetooth" label={mark('Everything over Bluetooth (even on the same network)')} value={value} set={set} disabled={!value.bluetooth} />
+        <Row label={mark('Sound over Bluetooth')} hint={t('Lower: fewer breaks. Higher: better sound.')}>
+          <select aria-label={t('Sound over Bluetooth')} value={value.btSoundKbps} onChange={(e) => set({ btSoundKbps: Number(e.target.value) })}>
+            {[8, 12, 16, 24, 32].map((k) => (
+              <option key={k} value={k}>
+                {k === 8 ? t('8 kbit/s (fewest breaks)') : k === 32 ? t('32 kbit/s (best sound)') : t('{n} kbit/s', { n: k })}
+              </option>
+            ))}
+          </select>
+        </Row>
+      </Group>
+      {(!android || state.noWifi) && (
+        <Group title={mark('Hotspot')}>
+          {!android && (
+            <SettingSwitch k="tetherNoData" label={mark("When MeshDrop joins a phone's hotspot, never use the phone's mobile data")} value={value} set={set} />
+          )}
+          {state.noWifi && (
+            <div className="sgroup-pad">
+              <Hotspot state={state} run={run} />
+            </div>
+          )}
+        </Group>
+      )}
+      <NoWifiHelp android={android} />
+    </>
+  );
+}
+
+/** A settings page's main switch (the one in its head), or none. */
+export const MAIN_SWITCH: Partial<Record<string, [keyof S, string]>> = {
+  Clipboard: ['clipboardSync', mark('Shared clipboard')],
+  Notifications: ['notifications', mark('Show notifications')],
+  Network: ['discovery', mark('Find devices on this network automatically')],
+  'No Wi-Fi': ['bluetooth', mark('Use Bluetooth when there is no shared network')],
+};
+

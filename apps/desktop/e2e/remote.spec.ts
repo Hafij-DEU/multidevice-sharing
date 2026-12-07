@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import type { AppState } from '../src/shared/api.ts';
-import { appEnv, MAIN, openSend } from './util.ts';
+import { appEnv, MAIN, openSend, openPage } from './util.ts';
 
 async function launch(home: string): Promise<{ app: ElectronApplication; win: Page }> {
   const app = await electron.launch({ args: [MAIN], env: appEnv(home) });
@@ -24,15 +24,13 @@ test('a device allowed on the PC types and clicks there from the Remote page', a
     await B.win.evaluate(async ([p, id]) => window.meshdrop.addByAddress('127.0.0.1', p!, 'ay', id), [a.self.port, a.self.deviceId] as const);
 
     // B lets A control it
-    await B.win.getByRole('button', { name: 'More', exact: true }).click();
-    await B.win.getByRole('button', { name: /^Remote/ }).click();
+    await openPage(B.win, 'Remote');
     await expect(B.win.getByRole('heading', { name: 'Devices that may control this PC' })).toBeVisible();
     await B.win.locator('label.toggle', { hasText: 'ay' }).getByRole('checkbox').click();
     await expect.poll(async () => (await stateOf(B.win)).settings.remoteFrom).toEqual([a.self.deviceId]);
 
     // A types on B
-    await A.win.getByRole('button', { name: 'More', exact: true }).click();
-    await A.win.getByRole('button', { name: /^Remote/ }).click();
+    await openPage(A.win, 'Remote');
     await A.win.getByRole('tab', { name: 'Keyboard' }).click();
     await A.win.getByLabel('Type on the device').fill('hi');
     const log = join(homes[1]!, 'input.log');
@@ -56,6 +54,8 @@ test('a device allowed on the PC types and clicks there from the Remote page', a
 
     // pointer speed: a 10 px finger move at the top speed (5) moves the pointer 50 px, and the choice is kept
     await A.win.getByLabel('Pointer speed').press('End');
+    // the page picture sits above the pad: bring the pad on screen before raw mouse moves
+    await A.win.getByLabel('Touchpad').scrollIntoViewIfNeeded();
     const pad = await A.win.getByLabel('Touchpad').boundingBox();
     await A.win.mouse.move(pad!.x + 50, pad!.y + 50);
     await A.win.mouse.down();

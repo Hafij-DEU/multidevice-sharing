@@ -2,14 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { appEnv, MAIN, openSend } from './util.ts';
+import { appEnv, MAIN, openSend, openPage } from './util.ts';
 
 async function launch(home: string, extra: Record<string, string> = {}): Promise<{ app: ElectronApplication; win: Page }> {
   const app = await electron.launch({ args: [MAIN], env: appEnv(home, extra) });
   const win = await app.firstWindow();
   await expect(win.getByText('Starting…')).toHaveCount(0);
-  await win.getByRole('button', { name: 'More', exact: true }).click();
-  await win.getByRole('button', { name: 'Mesh' }).click();
+  await openPage(win, 'Mesh');
   return { app, win };
 }
 

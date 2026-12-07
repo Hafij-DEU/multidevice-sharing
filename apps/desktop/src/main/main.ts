@@ -74,8 +74,14 @@ function makeWindow(opts: Electron.BrowserWindowConstructorOptions, hash?: strin
     return { action: 'deny' };
   });
   w.webContents.on('will-navigate', (e) => e.preventDefault());
-  if (!TEST) w.once('ready-to-show', () => w.show());
-  void w.loadFile(join(__dirname, '../renderer/index.html'), hash ? { hash } : {});
+  if (!TEST)
+    w.once('ready-to-show', () => {
+      // the main window opens maximized; the clipboard picker keeps its small size
+      if (!hash && w.isMaximizable()) w.maximize();
+      w.show();
+    });
+  // under MESHDROP_TEST the window says so (?test=1): the first-start setup screen stays away in e2e
+  void w.loadFile(join(__dirname, '../renderer/index.html'), { ...(hash ? { hash } : {}), ...(TEST ? { query: { test: '1' } } : {}) });
   return w;
 }
 

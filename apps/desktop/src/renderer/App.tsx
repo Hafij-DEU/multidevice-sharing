@@ -6,6 +6,10 @@ import { errorText } from './format.ts';
 import { mark, t } from './i18n.ts';
 import { GuestOffer } from './components/GuestOffer.tsx';
 import { QuickPrefs } from './components/QuickPrefs.tsx';
+import { Glyph, Intro, PageHead, PageIcon, useSettings } from './components/Kit.tsx';
+import { Search } from './components/Search.tsx';
+import { SETUP_EVENT, Setup, permissionsMissing, setupPending } from './components/Permissions.tsx';
+import { GROUP_NAME, PAGE, PAGES, type PageId, type PageInfo } from './registry.ts';
 import { Devices } from './pages/Devices.tsx';
 import { Guests } from './pages/Guests.tsx';
 import { Home } from './pages/Home.tsx';
@@ -15,66 +19,14 @@ import { PairedDevices } from './pages/PairedDevices.tsx';
 import { Remote } from './pages/Remote.tsx';
 import { WatchParty } from './pages/WatchParty.tsx';
 import { Handoff } from './pages/Handoff.tsx';
-import { About, Settings } from './pages/Settings.tsx';
+import { About, AppearancePage, ClipboardPage, FilesPage, GeneralPage, MAIN_SWITCH, NetworkPage, NoWifiPage, NotificationsPage } from './pages/Settings.tsx';
 import { Sync } from './pages/Sync.tsx';
 import { Transfers } from './pages/Transfers.tsx';
 import { QrShare } from './pages/QrShare.tsx';
 
-/** Home (every feature one tap away), Send, Received; the rarer pages live under More. */
+/** Home, Send, Received are tabs; every other page is a "sub" page (under More on a phone). */
 type Tab = 'Home' | 'Send' | 'Received' | 'More';
-const MORE = ['Remote', 'Continue', 'Watch party', 'Share to Xiaomi', 'Devices', 'Sync', 'Guests', 'Mesh', 'Transfers', 'Settings', 'About'] as const;
-type Sub = (typeof MORE)[number];
-const ICON: Record<Sub, string> = {
-  Remote: 'M7 3h10v18H7zM12 17h.01M10 7h4M9 11h6',
-  'Watch party': 'M3 5h18v12H3zM8 21h8M10 9l5 3-5 3z',
-  Continue: 'M4 6h10v12H4zM17 9h3v9h-6M14 12h6M17 9l3 3-3 3',
-  'Share to Xiaomi': 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4',
-  Sync: 'M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4',
-  Devices: 'M4 5h10v14H4zM16 9h4v10h-4M8 16h2',
-  Guests: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
-  Mesh: 'M5 12a2 2 0 1 0 0 .01M19 5a2 2 0 1 0 0 .01M19 19a2 2 0 1 0 0 .01M7 11l10-5M7 13l10 5',
-  Transfers: 'M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4',
-  Settings: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
-  About: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01',
-};
-/** The names shown for the pages (the English names above are the logic values). */
-const SUB_NAME: Record<Sub, string> = {
-  Remote: mark('Remote'),
-  Continue: mark('Continue'),
-  'Watch party': mark('Watch party'),
-  'Share to Xiaomi': mark('Share to Xiaomi'),
-  Devices: mark('Devices'),
-  Sync: mark('Sync'),
-  Guests: mark('Guests'),
-  Mesh: mark('Mesh'),
-  Transfers: mark('Transfers'),
-  Settings: mark('Settings'),
-  About: mark('About'),
-};
-const MORE_HINT: Record<Sub, string> = {
-  Remote: mark('Touchpad, keyboard, slides and media for your PC; find a device; notifications'),
-  'Watch party': mark('Watch YouTube or any video together, in step: share a 6-character code'),
-  Continue: mark('Carry on with a page on another device, at the same spot'),
-  'Share to Xiaomi': mark('Send to and receive from Xiaomi phones (ShareMe)'),
-  Devices: mark('Paired devices: unpair, or pair again'),
-  Sync: mark('Keep one folder the same on your devices; phone photo backup'),
-  Guests: mark('Let someone without the app send or get files from a browser'),
-  Mesh: mark('Link your devices so they reach each other from anywhere'),
-  Transfers: mark('Unfinished sends and transfer history'),
-  Settings: mark('Name, port, notifications'),
-  About: mark('Version, licence, source code'),
-};
-/** On a wide window these sit in the sidebar, so the More page leaves them out. */
-const IN_SIDEBAR: readonly Sub[] = ['Devices', 'Transfers', 'Settings', 'About'];
-
-/** One sidebar / bottom-bar entry; `core` ones are the four a phone shows in its bottom bar. */
-interface NavItem {
-  label: string;
-  icon: string;
-  active: boolean;
-  core?: boolean;
-  onOpen: () => void;
-}
+type Sub = Exclude<PageId, 'Home' | 'Send' | 'Received'>;
 
 const WIDE = matchMedia('(min-width: 860px)');
 /** True while the window is wide enough for the sidebar layout (PC); false on phones. */
@@ -86,14 +38,6 @@ function useWide(): boolean {
     return () => WIDE.removeEventListener('change', on);
   }, []);
   return wide;
-}
-
-function Icon({ d, className }: { d: string; className?: string }) {
-  return (
-    <svg className={className} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d={d} />
-    </svg>
-  );
 }
 
 /** How often each page was opened on this device (Home's "Most used" row); kept in this device's storage only. */
@@ -116,10 +60,80 @@ function countUse(page: string): Record<string, number> {
   }
   return u;
 }
-const TAB_ICON = { Send: 'M4 12l16-8-6 16-2-7-8-1z', Received: 'M12 4v11M7 10l5 5 5-5M5 20h14' } as const;
 
 /** Runs an action; shows its error (or `ok`, or a string it returns) as a toast. Resolves undefined on error. */
 export type Run = <T>(fn: () => Promise<T>, ok?: string) => Promise<T | undefined>;
+
+/** Scrolls to the row or group the search picked and makes it glow for a moment. */
+function flash(key: string): void {
+  let tries = 0;
+  const go = () => {
+    const el = document.querySelector<HTMLElement>(`[data-find="${CSS.escape(key)}"]`);
+    if (!el) {
+      if (tries++ < 10) setTimeout(go, 60);
+      return;
+    }
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+  };
+  setTimeout(go, 30);
+}
+
+/** One sub page: its head (with the main switch on settings pages), picture and body. */
+function SubPage({ sub, state, run, back, onBack, go }: { sub: Sub; state: AppState; run: Run; back?: string; onBack?: () => void; go: (s: Sub) => void }) {
+  const [value, set] = useSettings(state, run);
+  const main = MAIN_SWITCH[sub];
+  return (
+    <div className={`subpage page-${sub.replace(/ /g, '-')}`}>
+      <PageHead
+        id={sub}
+        back={back}
+        onBack={onBack}
+        toggle={main ? { checked: value[main[0]] as boolean, onChange: (on) => set({ [main[0]]: on }), label: main[1] } : undefined}
+      />
+      <Intro id={sub} />
+      {sub === 'Remote' ? (
+        <Remote state={state} run={run} />
+      ) : sub === 'Continue' ? (
+        <Handoff state={state} run={run} />
+      ) : sub === 'Watch party' ? (
+        <WatchParty state={state} run={run} />
+      ) : sub === 'Share to Xiaomi' ? (
+        <QrShare state={state} run={run} />
+      ) : sub === 'Devices' ? (
+        <PairedDevices state={state} run={run} />
+      ) : sub === 'Sync' ? (
+        <Sync state={state} run={run} />
+      ) : sub === 'Guests' ? (
+        <Guests state={state} run={run} />
+      ) : sub === 'Mesh' ? (
+        <Mesh state={state} run={run} />
+      ) : sub === 'Transfers' ? (
+        <Transfers state={state} run={run} />
+      ) : sub === 'About' ? (
+        <section className="about sgroup-card sgroup-pad">
+          <About />
+        </section>
+      ) : sub === 'General' ? (
+        <GeneralPage state={state} run={run} />
+      ) : sub === 'Appearance' ? (
+        <AppearancePage />
+      ) : sub === 'Files' ? (
+        <FilesPage state={state} run={run} />
+      ) : sub === 'Clipboard' ? (
+        <ClipboardPage value={value} set={set} />
+      ) : sub === 'Notifications' ? (
+        <NotificationsPage state={state} value={value} set={set} go={go} />
+      ) : sub === 'Network' ? (
+        <NetworkPage state={state} run={run} value={value} set={set} />
+      ) : (
+        <NoWifiPage state={state} run={run} value={value} set={set} />
+      )}
+    </div>
+  );
+}
 
 export function App() {
   const wide = useWide();
@@ -128,6 +142,12 @@ export function App() {
   // Where a page's back step goes: Home when it was opened from Home, else the More list.
   const [backTo, setBackTo] = useState<'Home' | 'More'>('More');
   const [usage, setUsage] = useState(readUsage);
+  const [setup, setSetup] = useState(setupPending);
+  useEffect(() => {
+    const on = () => setSetup(true);
+    window.addEventListener(SETUP_EVENT, on);
+    return () => window.removeEventListener(SETUP_EVENT, on);
+  }, []);
   const open = (to: Tab, s: Sub | null = null, from: 'Home' | 'More' = 'More') => {
     setTab(to);
     setSub(s);
@@ -135,6 +155,8 @@ export function App() {
     if (s) setUsage(countUse(s));
     else if (to === 'Send' || to === 'Received') setUsage(countUse(to));
   };
+  const openPage = (id: PageId, from: 'Home' | 'More' = 'More') =>
+    id === 'Home' || id === 'Send' || id === 'Received' ? open(id) : open('More', id, from);
   const [state, setState] = useState<AppState | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
@@ -160,21 +182,9 @@ export function App() {
     [toast],
   );
 
-  // Android: show the keep-alive checklist once, on first run, while a step is still open.
-  useEffect(() => {
-    if (state?.platform !== 'android' || !state.keepAlive?.steps.some((s) => !s.done)) return;
-    try {
-      if (localStorage.getItem('md.keepAliveShown')) return;
-      localStorage.setItem('md.keepAliveShown', '1');
-    } catch {
-      return;
-    }
-    open('More', 'Settings');
-  }, [state?.platform, state?.keepAlive]);
-
   // Android back button: the page steps back first (a page opened from Home → Home, a More page →
-  // More, another tab → Home); only
-  // on Home itself does the app go to the background (MainActivity asks window.__mdBack).
+  // More, another tab → Home); only on Home itself does the app go to the background (MainActivity
+  // asks window.__mdBack).
   const nav = useRef({ tab, sub, backTo });
   nav.current = { tab, sub, backTo };
   useEffect(() => {
@@ -243,14 +253,13 @@ export function App() {
     return off;
   }, []);
 
-  const subs = MORE.filter(
-    (p) =>
-      !(wide && IN_SIDEBAR.includes(p)) &&
-      !(p === 'Guests' && !state?.guest) &&
-      !(p === 'Sync' && !state?.sync) &&
-      !(p === 'Watch party' && !window.meshdrop.watchCreate) &&
-      !(p === 'Share to Xiaomi' && !window.meshdrop.qrShareStatus),
-  );
+  /** The pages this device has (some need a platform part or an add-on switched on). */
+  const has = (p: PageInfo): boolean =>
+    !(p.id === 'Guests' && !state?.guest) &&
+    !(p.id === 'Sync' && !state?.sync) &&
+    !(p.id === 'Watch party' && !window.meshdrop.watchCreate) &&
+    !(p.id === 'Share to Xiaomi' && !window.meshdrop.qrShareStatus);
+  const pages = PAGES.filter(has);
   const status = !state
     ? ''
     : state.mode === 'client-only'
@@ -263,34 +272,30 @@ export function App() {
   const trusted = state ? state.devices.filter((d) => d.trusted && d.role !== 'localsend' && d.role !== 'addon') : [];
   const online = trusted.filter((d) => d.reach !== 'offline').length;
   const notes = (state?.phoneNotes ?? []).length;
-  const page = (s: Sub): NavItem => ({ label: SUB_NAME[s], icon: ICON[s], active: tab === 'More' && sub === s, onOpen: () => open('More', s) });
-  const navItems: NavItem[] = [
-    { label: mark('Home'), icon: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10', active: tab === 'Home', core: true, onOpen: () => open('Home') },
-    { label: mark('Send'), icon: 'M4 12l16-8-6 16-2-7-8-1z', active: tab === 'Send', core: true, onOpen: () => open('Send') },
-    { label: mark('Received'), icon: 'M12 4v11M7 10l5 5 5-5M5 20h14', active: tab === 'Received', core: true, onOpen: () => open('Received') },
-    page('Devices'),
-    ...(state?.guest ? [{ ...page('Guests'), label: mark('Room'), icon: 'M16 19a4 4 0 0 0-8 0M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM20 18a3 3 0 0 0-3-3M17 11a2.5 2.5 0 1 0 0-5M4 18a3 3 0 0 1 3-3M7 11a2.5 2.5 0 1 1 0-5' }] : []),
-    page('Transfers'),
-    { label: mark('More'), icon: 'M5 12h.01M12 12h.01M19 12h.01', active: tab === 'More' && (sub === null || !wide || !IN_SIDEBAR.includes(sub)), core: true, onOpen: () => open('More') },
-  ];
-  const navEnd: NavItem[] = [page('Settings'), page('About')];
+  const missing = state ? permissionsMissing(state) : 0;
+  const isActive = (id: PageId) => (id === 'Home' || id === 'Send' || id === 'Received' ? tab === id : tab === 'More' && sub === id);
   // Home's "Most used": the four pages opened most here (at least 3 times), only those this device shows.
-  const shown = new Set<string>(['Send', 'Received', ...subs, ...(wide ? IN_SIDEBAR : [])]);
+  const shown = new Set<string>(pages.map((p) => p.id));
   const frequent = Object.entries(usage)
     .filter(([p, n]) => n >= 3 && shown.has(p))
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4)
-    .map(([p]) => ({
-      label: p,
-      icon: p === 'Send' || p === 'Received' ? TAB_ICON[p] : ICON[p as Sub],
-      onOpen: () => (p === 'Send' || p === 'Received' ? open(p) : open('More', p as Sub, 'Home')),
-    }));
-  const navButton = (n: NavItem) => (
-    <button key={n.label} className={`nav-item${n.active ? ' active' : ''}${n.core ? '' : ' side-only'}`} onClick={n.onOpen} aria-current={n.active ? 'page' : undefined}>
-      <Icon d={n.icon} className={n.label === 'More' ? 'nav-icon dots' : 'nav-icon'} />
-      <span>{t(n.label)}</span>
+    .map(([p]) => ({ label: PAGE[p as PageId].name, icon: PAGE[p as PageId].icon, onOpen: () => openPage(p as PageId, 'Home') }));
+
+  const dot = (id: PageId) =>
+    id === 'General' && missing > 0 ? <span className="nav-dot warn" aria-label={t('Needs attention')} /> :
+    id === 'Remote' && notes > 0 ? <span className="nav-count">{notes}</span> :
+    id === 'Transfers' && (state?.outbox.length ?? 0) > 0 ? <span className="nav-count">{state!.outbox.length}</span> :
+    null;
+  const navButton = (p: PageInfo, core = false) => (
+    <button key={p.id} className={`nav-item${isActive(p.id) ? ' active' : ''}${core ? '' : ' side-only'}`} onClick={() => openPage(p.id)} aria-current={isActive(p.id) ? 'page' : undefined}>
+      <PageIcon id={p.id} />
+      <span className="nav-label">{t(p.name)}</span>
+      {dot(p.id)}
     </button>
   );
+  const groups = (['main', 'tools', 'devices', 'settings', 'end'] as const).map((g) => ({ g, list: pages.filter((p) => p.group === g) })).filter((x) => x.list.length > 0);
+  const search = <Search pages={pages} onPick={(id, key) => { openPage(id); if (key) flash(key); }} />;
 
   return (
     <div className="app">
@@ -299,25 +304,30 @@ export function App() {
       <aside className="sidebar">
         <div className="brand">
           <span className="logo" aria-hidden="true" />
-          MeshDrop
-        </div>
-        <nav className="nav" aria-label={t('Pages')}>
-          {navItems.map(navButton)}
-          <hr className="nav-rule side-only" />
-          {navEnd.map(navButton)}
-        </nav>
-        {state && (
-          <div className="mesh-card">
-            <Icon d="M5 12.5a10 10 0 0 1 14 0M8 15.5a6 6 0 0 1 8 0M12 19h.01" className="mesh-card-icon" />
-            <div>
-              <div className="mesh-card-title">{t('Mesh Network')}</div>
-              <div className="muted">
+          <span className="brand-text">
+            MeshDrop
+            {state && (
+              <span className="brand-status">
+                <span className={`status-dot${state.receiving ? ' on' : ''}`} aria-hidden="true" />
                 {online === 1 ? t('1 device online') : t('{n} devices online', { n: online })}
-              </div>
-              <div className="muted mesh-card-status">{status}</div>
+              </span>
+            )}
+          </span>
+        </div>
+        <div className="side-only side-search">{search}</div>
+        <nav className="nav" aria-label={t('Pages')}>
+          {groups.map(({ g, list }) => (
+            <div key={g} className={`nav-group${g === 'main' ? '' : ' side-only'}`}>
+              {GROUP_NAME[g] && <div className="nav-group-title">{t(GROUP_NAME[g])}</div>}
+              {list.map((p) => navButton(p, g === 'main'))}
             </div>
-          </div>
-        )}
+          ))}
+          <button className={`nav-item more-tab${tab === 'More' ? ' active' : ''}`} onClick={() => open('More')} aria-current={tab === 'More' && !sub ? 'page' : undefined}>
+            <Glyph d="M5 12h.01M12 12h.01M19 12h.01" className="nav-icon dots" />
+            <span>{t('More')}</span>
+          </button>
+        </nav>
+        {state && <div className="side-only side-status muted">{status}</div>}
       </aside>
       <header className="appbar">
         <span className="brand">
@@ -326,11 +336,11 @@ export function App() {
         </span>
         <QuickPrefs />
         <button className="icon-btn" aria-label={notes ? t('{n} notifications from your phone', { n: notes }) : t('Notifications')} onClick={() => open('More', 'Remote')}>
-          <Icon d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          <Glyph d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />
           {notes > 0 && <span className="icon-badge">{notes}</span>}
         </button>
         <button className="icon-btn" aria-label={t('Menu')} onClick={() => open('More')}>
-          <Icon d="M12 5h.01M12 12h.01M12 19h.01" className="dots" />
+          <Glyph d="M12 5h.01M12 12h.01M12 19h.01" className="dots" />
         </button>
       </header>
       <main className="content">
@@ -342,7 +352,7 @@ export function App() {
         {!state ? (
           <p className="muted">{t('Starting…')}</p>
         ) : tab === 'Home' ? (
-          <Home state={state} run={run} wide={wide} frequent={frequent} go={(to) => ('tab' in to ? open(to.tab) : open('More', to.sub as Sub, 'Home'))} />
+          <Home state={state} run={run} wide={wide} frequent={frequent} go={(to) => ('tab' in to ? open(to.tab) : openPage(to.sub === 'Settings' ? 'General' : (to.sub as PageId), 'Home'))} />
         ) : tab === 'Send' ? (
           <Devices state={state} run={run} />
         ) : tab === 'Received' ? (
@@ -350,60 +360,42 @@ export function App() {
         ) : sub === null ? (
           <>
             <h1 className="page-title">{t('More')}</h1>
-            <ul className="menu">
-              {subs.map((p) => (
-                <li key={p}>
-                  <button className="menu-item" onClick={() => open('More', p)}>
-                    <span className={`menu-icon icon-${p.replace(/ /g, '-')}`} aria-hidden="true">
-                      <Icon d={ICON[p]} />
-                    </span>
-                    <span className="menu-text">
-                      <span className="menu-title">{t(SUB_NAME[p])}</span>
-                      <span className="muted">{t(MORE_HINT[p])}</span>
-                    </span>
-                  </button>
-                </li>
+            <div className="more-search">{search}</div>
+            {groups
+              .filter(({ g }) => g !== 'main')
+              .map(({ g, list }) => (
+                <section key={g} className="more-group">
+                  {GROUP_NAME[g] && <h2 className="sgroup-title">{t(GROUP_NAME[g])}</h2>}
+                  <ul className="menu">
+                    {list.map((p) => (
+                      <li key={p.id}>
+                        <button className="menu-item" onClick={() => open('More', p.id as Sub)}>
+                          <PageIcon id={p.id} size="lg" />
+                          <span className="menu-text">
+                            <span className="menu-title">{t(p.name)}</span>
+                            <span className="muted">{t(p.hint)}</span>
+                          </span>
+                          {dot(p.id)}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
           </>
         ) : (
-          <>
-            <div className="subhead">
-              {!(wide && IN_SIDEBAR.includes(sub)) && (
-                <button className="link" onClick={() => (backTo === 'Home' ? open('Home') : setSub(null))}>
-                  ‹ {t(backTo)}
-                </button>
-              )}
-              <h1>{t(SUB_NAME[sub])}</h1>
-            </div>
-            {sub === 'Remote' ? (
-              <Remote state={state} run={run} />
-            ) : sub === 'Continue' ? (
-              <Handoff state={state} run={run} />
-            ) : sub === 'Watch party' ? (
-              <WatchParty state={state} run={run} />
-            ) : sub === 'Share to Xiaomi' ? (
-              <QrShare state={state} run={run} />
-            ) : sub === 'Devices' ? (
-              <PairedDevices state={state} run={run} />
-            ) : sub === 'Sync' ? (
-              <Sync state={state} run={run} />
-            ) : sub === 'Guests' ? (
-              <Guests state={state} run={run} />
-            ) : sub === 'Mesh' ? (
-              <Mesh state={state} run={run} />
-            ) : sub === 'Transfers' ? (
-              <Transfers state={state} run={run} />
-            ) : sub === 'About' ? (
-              <section className="about">
-                <About />
-              </section>
-            ) : (
-              <Settings key={JSON.stringify(state.settings)} state={state} run={run} />
-            )}
-          </>
+          <SubPage
+            key={sub}
+            sub={sub}
+            state={state}
+            run={run}
+            back={wide ? undefined : backTo === 'Home' ? mark('Home') : mark('More')}
+            onBack={() => (backTo === 'Home' ? open('Home') : setSub(null))}
+            go={(s) => open('More', s)}
+          />
         )}
       </main>
+      {state && setup && <Setup state={state} run={run} onDone={() => setSetup(false)} />}
       {state?.guest?.offers[0] && <GuestOffer key={state.guest.offers[0].id} offer={state.guest.offers[0]} run={run} />}
       <Toasts items={toasts} onClose={(id) => setToasts((l) => l.filter((x) => x.id !== id))} />
     </div>

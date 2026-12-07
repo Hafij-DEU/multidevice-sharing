@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron as electron, expect, test } from '@playwright/test';
-import { appEnv, MAIN } from './util.ts';
+import { appEnv, MAIN, openPage } from './util.ts';
 
 test('the app starts on Home; its tiles and tabs lead to every page', async () => {
   const home = mkdtempSync(join(tmpdir(), 'md-e2e-'));
@@ -18,14 +18,16 @@ test('the app starts on Home; its tiles and tabs lead to every page', async () =
     await expect(win.locator('[data-tile="send"]')).toBeVisible();
     await win.locator('[data-tile="send"]').click();
     await expect(win.getByRole('heading', { name: 'Send to' })).toBeVisible();
-    for (const tab of ['Home', 'Send', 'Received', 'More']) await expect(win.getByRole('navigation').getByRole('button', { name: tab, exact: true })).toBeVisible();
-    await win.getByRole('button', { name: 'More', exact: true }).click();
-    for (const page of ['Transfers', 'Mesh', 'Settings']) await expect(win.getByRole('button', { name: page })).toBeVisible();
-    // Android's back button: a More page → More → Home → not handled (the app goes to the background).
-    await win.getByRole('button', { name: /^Settings/ }).click();
+    const nav = win.getByRole('navigation', { name: 'Pages' });
+    for (const tab of ['Home', 'Send', 'Received']) await expect(nav.getByRole('button', { name: tab, exact: true })).toBeVisible();
+    // every page sits in the sidebar, the settings split into pages of their own
+    for (const page of ['Remote', 'Transfers', 'Mesh', 'General', 'Clipboard', 'No Wi-Fi', 'About']) await expect(nav.getByRole('button', { name: page, exact: true })).toBeVisible();
+    // Android's back button: a page → the More list → Home → not handled (the app goes to the background).
+    await openPage(win, 'General');
+    await expect(win.getByRole('heading', { name: 'General', exact: true })).toBeVisible();
     const back = () => win.evaluate(() => (window as unknown as { __mdBack: () => boolean }).__mdBack());
     expect(await back()).toBe(true);
-    await expect(win.getByRole('button', { name: /^Settings/ })).toBeVisible();
+    await expect(win.getByRole('heading', { name: 'More', exact: true })).toBeVisible();
     expect(await back()).toBe(true);
     await expect(win.locator('[data-tile="send"]')).toBeVisible();
     expect(await back()).toBe(false);
@@ -41,9 +43,9 @@ test('More has no Wi-Fi page: saved networks live in the Band Lock app now', asy
   try {
     const win = await app.firstWindow();
     await expect(win.getByText('Starting…')).toHaveCount(0);
-    await win.getByRole('button', { name: 'More', exact: true }).click();
-    await expect(win.getByRole('button', { name: /^Remote/ })).toBeVisible();
-    await expect(win.getByRole('button', { name: /^Wi-Fi/ })).toHaveCount(0);
+    const nav = win.getByRole('navigation', { name: 'Pages' });
+    await expect(nav.getByRole('button', { name: 'Remote', exact: true })).toBeVisible();
+    await expect(nav.getByRole('button', { name: /^Wi-Fi/ })).toHaveCount(0);
   } finally {
     await app.close();
     rmSync(home, { recursive: true, force: true });

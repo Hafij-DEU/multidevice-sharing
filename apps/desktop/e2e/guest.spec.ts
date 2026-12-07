@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron as electron, expect, test } from '@playwright/test';
 import type { AppState } from '../src/shared/api.ts';
-import { appEnv, MAIN } from './util.ts';
+import { appEnv, MAIN, openPage } from './util.ts';
 
 type G = typeof globalThis & { __meshdropTest: { setPicked(paths: string[]): void } };
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
@@ -15,8 +15,7 @@ test('a guest browser sends after the owner accepts, and downloads what the owne
   try {
     const win = await app.firstWindow();
     await expect(win.getByText('Starting…')).toHaveCount(0);
-    await win.getByRole('button', { name: 'More', exact: true }).click();
-    await win.getByRole('button', { name: 'Guests' }).click();
+    await openPage(win, 'Guests');
     await win.getByRole('button', { name: 'Show a guest QR code' }).click();
     await expect(win.getByAltText('Guest QR code')).toBeVisible();
     const url = await win.getByLabel('Guest link').inputValue();
