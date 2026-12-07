@@ -12,8 +12,10 @@
 // The PC keeps the pointer's position on the phone (it knows the phone's screen from the lane), so it
 // knows when the pointer reaches the far edge and goes home, and every click carries its position.
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { accessSync, constants, readdirSync } from 'node:fs';
 import { promisify } from 'node:util';
+import QRCode from 'qrcode';
 import { LaneDrive, type KvmEvent, type LaneInfo } from '@meshdrop/core/src/kvm/lane.ts';
 import { t } from './i18n.ts';
 import type { KvmAccel, KvmSettings, KvmSide, KvmTarget, KvmView } from '../shared/api.ts';
@@ -162,12 +164,18 @@ export class Adb {
     return parseDevices(out);
   }
 
-  /** Pairs with the phone's "Pair device with pairing code" (Android 11+). */
+  /** Pairs with the phone's "Pair device with pairing code" or QR code (Android 11+). */
   async pair(hostPort: string, code: string): Promise<string> {
-    if (!/^[\w.:[\]-]{3,80}$/.test(hostPort) || !/^\d{6}$/.test(code)) throw new Error(t('Enter the IP address and port, and the 6-digit code the phone shows.'));
+    if (!/^[\w.:[\]-]{3,80}$/.test(hostPort) || !/^[\w-]{6,32}$/.test(code)) throw new Error(t('Enter the IP address and port, and the 6-digit code the phone shows.'));
     const out = await this.#adb(['pair', hostPort, code], 20_000);
     if (!/Successfully paired/i.test(out)) throw new Error(out.trim() || t('Pairing failed.'));
     return out.trim();
+  }
+
+  /** Finds a phone advertising _adb-tls-pairing._tcp on mDNS (after scanning our QR code). */
+  async findPairing(service: string): Promise<{ ip: string; port: number } | null> {
+    const mdns = await this.#adb(['mdns', 'services'], 5000).catch(() => '');
+    return parsePairingMdns(mdns).find((s) => s.name === service || s.name.startsWith(service)) ?? null;
   }
 
   /** The phone at this LAN address, over a USB cable (its Wi-Fi address tells which phone it is). */
@@ -215,6 +223,15 @@ export function parseMdns(out: string): { name: string; ip: string; port: number
   const list: { name: string; ip: string; port: number }[] = [];
   for (const line of out.split('\n')) {
     const m = /^(\S+)\s+_adb-tls-connect\._tcp\.?\s+([\d.]+):(\d+)/.exec(line.trim());
+    if (m) list.push({ name: m[1]!, ip: m[2]!, port: Number(m[3]) });
+  }
+  return list;
+}
+
+export function parsePairingMdns(out: string): { name: string; ip: string; port: number }[] {
+  const list: { name: string; ip: string; port: number }[] = [];
+  for (const line of out.split('\n')) {
+    const m = /^(\S+)\s+_adb-tls-pairing\._tcp\.?\s+([\d.]+):(\d+)/.exec(line.trim());
     if (m) list.push({ name: m[1]!, ip: m[2]!, port: Number(m[3]) });
   }
   return list;
@@ -332,6 +349,9 @@ export class Kvm {
   #warm: NodeJS.Timeout;
   #adbDevices: AdbDevice[] = [];
   #sidesSent = '';
+  #qrPair: KvmView['qrPair'];
+  #qrTimer: NodeJS.Timeout | null = null;
+  #qrBusy = false;
 
   constructor(deps: KvmDeps) {
     this.#d = deps;
@@ -348,6 +368,7 @@ export class Kvm {
       direct: this.#direct.on,
       ...(this.#armed ? { armed: true } : {}),
       directRule: this.#direct.rule,
+      ...(this.#qrPair ? { qrPair: this.#qrPair } : {}),
     };
   }
 
@@ -417,7 +438,60 @@ export class Kvm {
     await this.refreshAdb();
   }
 
+  /** Generates a wireless debugging QR code and polls adb mDNS until the phone scans and pairs. */
+  async startQrPair(): Promise<void> {
+    this.stopQrPair();
+    const service = `studio-${randomBytes(5).toString('hex')}`;
+    const password = randomBytes(6).toString('base64url');
+    const payload = `WIFI:T:ADB;S:${service};P:${password};;`;
+    const svg = await QRCode.toString(payload, { type: 'svg', margin: 1 });
+    const expires = Date.now() + 120_000;
+    this.#qrPair = { state: 'waiting', svg };
+    this.#d.changed();
+    this.#qrTimer = setInterval(() => {
+      if (this.#qrBusy) return;
+      if (Date.now() > expires) {
+        this.stopQrPair();
+        return;
+      }
+      this.#qrBusy = true;
+      void (async () => {
+        try {
+          const hit = await this.#d.adb.findPairing(service);
+          if (!hit || !this.#qrTimer) return;
+          clearInterval(this.#qrTimer);
+          this.#qrTimer = null;
+          await this.pairAdb(`${hit.ip}:${hit.port}`, password);
+          this.#qrPair = { state: 'paired', message: hit.ip };
+          this.#d.changed();
+        } catch (e) {
+          if (this.#qrTimer) {
+            clearInterval(this.#qrTimer);
+            this.#qrTimer = null;
+          }
+          this.#qrPair = { state: 'error', message: e instanceof Error ? e.message : String(e) };
+          this.#d.changed();
+        } finally {
+          this.#qrBusy = false;
+        }
+      })();
+    }, 1500);
+  }
+
+  stopQrPair(): void {
+    if (this.#qrTimer) {
+      clearInterval(this.#qrTimer);
+      this.#qrTimer = null;
+    }
+    this.#qrBusy = false;
+    if (this.#qrPair) {
+      this.#qrPair = undefined;
+      this.#d.changed();
+    }
+  }
+
   dispose(): void {
+    this.stopQrPair();
     clearInterval(this.#warm);
     this.#stopHelper();
     for (const id of [...this.#sessions.keys()]) this.#endSession(id);

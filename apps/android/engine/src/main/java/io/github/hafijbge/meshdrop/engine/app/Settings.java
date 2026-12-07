@@ -34,6 +34,8 @@ public final class Settings implements Cloneable {
     public boolean sendReceipts = true;
     public boolean printFromDevices = true;
     public boolean sortInbox = false;
+    /** Device files: paired devices may open this phone's files. */
+    public boolean shareFiles = true;
     public int cleanupDays = 0;
     /** M14 No Wi-Fi: Bluetooth links when there is no shared network, everything over Bluetooth, and per device auto/wifi/bt (never changed in place). */
     public boolean bluetooth = true;
@@ -80,6 +82,7 @@ public final class Settings implements Cloneable {
         m.put("sendReceipts", sendReceipts);
         m.put("printFromDevices", printFromDevices);
         m.put("sortInbox", sortInbox);
+        m.put("shareFiles", shareFiles);
         m.put("cleanupDays", (long) cleanupDays);
         m.put("bluetooth", bluetooth);
         m.put("allBluetooth", allBluetooth);

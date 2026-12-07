@@ -1,6 +1,7 @@
 package io.github.hafijbge.meshdrop.engine.app;
 
 import io.github.hafijbge.meshdrop.engine.send.SendItem;
+import java.io.File;
 import java.io.IOException;
 import java.util.Map;
 
@@ -63,6 +64,27 @@ public interface Platform {
     /** The highest MediaStore id of a camera photo or video now (0: none). */
     default long cameraMediaMaxId() {
         return 0;
+    }
+
+    /** Device files: the folders paired devices may open, or null while the app may not read them yet. */
+    default java.util.List<FsShare.Root> fsRoots() {
+        return null;
+    }
+
+    /** Device files: asks the user (a notification) to let MeshDrop open this device's files for `who`. */
+    default void fsAskPermission(String who) {}
+
+    /** Device files: opens a local WebDAV address in Harbor Files; "harbor", or "none" when it is not installed. */
+    default String fsOpenApp(String url, String title) {
+        return "none";
+    }
+
+    /** Device files: opens the system screen that gives MeshDrop file access. */
+    default void fsRequestPermission() {}
+
+    /** Device files: copies a downloaded file into the inbox (Download/MeshDrop); its located path. */
+    default String fsPublish(File data, String name) throws IOException {
+        return data.getPath();
     }
 
     /** A small preview (a data: URL) of a received image or video, or null. */

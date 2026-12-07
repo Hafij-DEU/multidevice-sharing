@@ -219,6 +219,24 @@
 
   el('files').addEventListener('change', showChosen);
   el('send').addEventListener('click', send);
+  // The Connection page's QR: '#app=' carries the PC's one-time pair link (never sent to a server).
+  // On Android the button hands it to the MeshDrop app; elsewhere there is no app, so the box stays hidden.
+  function appLink() {
+    var m = /^#app=([^&]+)$/.exec(location.hash || '');
+    if (!m) return;
+    var link;
+    try { link = decodeURIComponent(m[1]); } catch (e) { return; }
+    if (link.indexOf('meshdrop://pair?') !== 0 || link.length > 2048) return;
+    if (!/Android/i.test(navigator.userAgent)) return;
+    var owner = /[?&]n=([^&]*)/.exec(link);
+    if (owner) { try { el('appowner').textContent = decodeURIComponent(owner[1]); } catch (e) { /* keep the default */ } }
+    var get = el('appget').href;
+    el('appopen').href = 'intent://pair?' + link.slice('meshdrop://pair?'.length) +
+      '#Intent;scheme=meshdrop;package=io.github.hafijbge.meshdrop;S.browser_fallback_url=' + encodeURIComponent(get) + ';end';
+    el('appbox').hidden = false;
+  }
+  appLink();
+
   loadSession().then(loadShared).catch(function () {});
   setInterval(function () { if (!over) loadShared().catch(function () {}); tick(); }, 5000);
 })();

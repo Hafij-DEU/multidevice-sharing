@@ -24,13 +24,13 @@ test('a device allowed on the PC types and clicks there from the Remote page', a
     await B.win.evaluate(async ([p, id]) => window.meshdrop.addByAddress('127.0.0.1', p!, 'ay', id), [a.self.port, a.self.deviceId] as const);
 
     // B lets A control it
-    await openPage(B.win, 'Remote');
+    await openPage(B.win, 'Remote control & find');
     await expect(B.win.getByRole('heading', { name: 'Devices that may control this PC' })).toBeVisible();
     await B.win.locator('label.toggle', { hasText: 'ay' }).getByRole('checkbox').click();
     await expect.poll(async () => (await stateOf(B.win)).settings.remoteFrom).toEqual([a.self.deviceId]);
 
     // A types on B
-    await openPage(A.win, 'Remote');
+    await openPage(A.win, 'Remote control & find');
     await A.win.getByRole('tab', { name: 'Keyboard' }).click();
     await A.win.getByLabel('Type on the device').fill('hi');
     const log = join(homes[1]!, 'input.log');

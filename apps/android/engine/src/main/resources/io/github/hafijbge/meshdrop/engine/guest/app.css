@@ -21,3 +21,8 @@ button.primary { display: block; width: 100%; background: var(--grad); color: #f
 button:disabled { opacity: .5; cursor: default; }
 progress { width: 100%; margin-top: 10px; accent-color: #a855f7; }
 a { color: var(--accent); font-weight: 600; }
+.appbox { border: 1px solid rgba(124, 58, 237, .35); }
+.appbox p { margin: 0 0 12px; }
+.btn { display: block; text-align: center; text-decoration: none; padding: 12px 18px; border-radius: 12px; margin: 0 0 8px; border: 1px solid rgba(124, 58, 237, .35); }
+.btn.primary { background: var(--grad); color: #fff; border: 0; box-shadow: 0 4px 14px rgba(168, 85, 247, .35); }
+.small { font-size: .85rem; margin: 4px 0 0 !important; }

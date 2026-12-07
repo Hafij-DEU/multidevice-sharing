@@ -7,6 +7,7 @@ import { ProgressRow } from '../components/ProgressRow.tsx';
 import { QrInvite, type Invite } from '../components/QrInvite.tsx';
 import { baseName } from '../format.ts';
 import { t } from '../i18n.ts';
+import { meshLink, pairLinkName } from '../links.ts';
 import type { Run } from '../App.tsx';
 
 const DEFAULT_PORT = 53318;
@@ -100,8 +101,10 @@ function OneQr({ state, run }: { state: AppState; run: Run }) {
             void run(async () => {
               const code = await window.meshdrop.scanQr!();
               if (!code) return;
-              if (!code.startsWith('meshdrop://join?')) throw new Error(t('That QR code is not a MeshDrop QR.'));
-              const r = await window.meshdrop.join(code);
+              const link = meshLink(code);
+              if (!link) throw new Error(t('That QR code is not a MeshDrop QR.'));
+              const r = await window.meshdrop.join(link);
+              if (r === 'paired') return t('Paired with {name}', { name: pairLinkName(link) || t('this PC') });
               return r === 'member' ? t('Joined: your devices are connected.') : t('Joined: it completes when the PC is reachable.');
             })
           }

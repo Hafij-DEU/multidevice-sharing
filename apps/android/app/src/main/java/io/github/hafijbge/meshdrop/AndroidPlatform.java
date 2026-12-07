@@ -314,9 +314,105 @@ public class AndroidPlatform implements Platform {
         return pm != null && pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
     }
 
+    // ---- Device files ------------------------------------------------------------------------
+
+    private static boolean fileAccess(Context ctx) {
+        if (android.os.Build.VERSION.SDK_INT >= 30) return android.os.Environment.isExternalStorageManager();
+        return ctx.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Internal storage ("Phone") and each SD card or USB drive, once the user gave MeshDrop file access. */
+    @Override
+    public List<io.github.hafijbge.meshdrop.engine.app.FsShare.Root> fsRoots() {
+        if (!fileAccess(ctx)) return null;
+        List<io.github.hafijbge.meshdrop.engine.app.FsShare.Root> out = new ArrayList<>();
+        out.add(new io.github.hafijbge.meshdrop.engine.app.FsShare.Root("Phone", android.os.Environment.getExternalStorageDirectory()));
+        java.io.File[] app = ctx.getExternalFilesDirs(null);
+        int n = 0;
+        for (int i = 1; app != null && i < app.length; i++) {
+            if (app[i] == null) continue;
+            String path = app[i].getPath();
+            int cut = path.indexOf("/Android/data/");
+            if (cut <= 0) continue;
+            java.io.File vol = new java.io.File(path.substring(0, cut));
+            if (!vol.isDirectory()) continue;
+            n++;
+            out.add(new io.github.hafijbge.meshdrop.engine.app.FsShare.Root(n == 1 ? "SD card" : "SD card " + n, vol));
+        }
+        return out;
+    }
+
+    private static final String FILES = "files";
+
+    @Override
+    public void fsAskPermission(String who) {
+        android.app.NotificationManager nm = ctx.getSystemService(android.app.NotificationManager.class);
+        if (nm == null) return;
+        if (nm.getNotificationChannel(FILES) == null) {
+            nm.createNotificationChannel(new android.app.NotificationChannel(FILES, "Device files", android.app.NotificationManager.IMPORTANCE_HIGH));
+        }
+        android.app.PendingIntent pi = android.app.PendingIntent.getActivity(ctx, 0x5f11e, accessIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+        android.app.Notification n = new android.app.Notification.Builder(ctx, FILES)
+                .setSmallIcon(R.drawable.ic_notify)
+                .setContentTitle(Tr.t("{name} wants to open this phone's files", "name", who == null ? "Your PC" : who))
+                .setContentText(Tr.t("Tap to let MeshDrop open your files for your paired devices (once)."))
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build();
+        nm.notify(0x5f11e, n);
+    }
+
+    private Intent accessIntent() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            return new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + ctx.getPackageName()));
+        }
+        return new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
+    }
+
+    @Override
+    public void fsRequestPermission() {
+        try {
+            ctx.startActivity(accessIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException e) {
+            ctx.startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
+    }
+
+    /** Opens the address in Harbor Files: "harbor", "old" (Harbor Files cannot open it yet), or "none". */
+    @Override
+    public String fsOpenApp(String url, String title) {
+        if (ctx.getPackageManager().getLaunchIntentForPackage("com.hafij.harborfiles") == null) return "none";
+        Intent i = new Intent("com.hafij.harborfiles.action.OPEN_DAV", Uri.parse(url)).setPackage("com.hafij.harborfiles")
+                .putExtra("title", title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            ctx.startActivity(i);
+            return "harbor";
+        } catch (android.content.ActivityNotFoundException e) {
+            return "old";
+        }
+    }
+
+    /** A file fetched from a paired device lands in Download/MeshDrop like a received one. */
+    @Override
+    public String fsPublish(java.io.File data, String name) throws IOException {
+        MediaStoreSink s = (MediaStoreSink) inboxSink();
+        int dot = name.lastIndexOf('.');
+        String stem = dot > 0 ? name.substring(0, dot) : name;
+        String ext = dot > 0 ? name.substring(dot) : "";
+        String mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.isEmpty() ? "" : ext.substring(1).toLowerCase(java.util.Locale.ROOT));
+        for (int i = 1; i < 1000; i++) {
+            String rel = i == 1 ? name : stem + " (" + i + ")" + ext;
+            String landed = s.publishAs(rel, data, mime);
+            if (landed != null) return s.locate(landed);
+        }
+        throw new IOException("Could not save the file.");
+    }
+
     @Override
     public void decorate(Map<String, Object> state) {
         state.put("platform", "android");
+        state.put("fsAllowed", fsRoots() != null);
         android.app.NotificationManager nm = ctx.getSystemService(android.app.NotificationManager.class);
         state.put("keepAlive", io.github.hafijbge.meshdrop.engine.app.KeepAlive.state(rom(), batteryUnrestricted(), nm != null && nm.areNotificationsEnabled()));
         synchronized (shared) {
@@ -372,14 +468,14 @@ public class AndroidPlatform implements Platform {
     }
 
     /** "Share → MeshDrop": queues the shared files/text for the Devices page. */
-    /** A meshdrop://join link the app was opened with, until a join is attempted. */
+    /** A meshdrop://join or meshdrop://pair link the app was opened with, until it is acted on. */
     private volatile String joinLink;
 
     void acceptShare(Activity a, Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
         Uri data = intent.getData();
-        if (Intent.ACTION_VIEW.equals(action) && data != null && "meshdrop".equals(data.getScheme()) && "join".equals(data.getHost())) {
+        if (Intent.ACTION_VIEW.equals(action) && data != null && "meshdrop".equals(data.getScheme()) && ("join".equals(data.getHost()) || "pair".equals(data.getHost()))) {
             String link = data.toString();
             intent.setAction(null); // handled once, not again on recreation
             // Never joined silently: the link only pre-fills the join box; the user confirms.

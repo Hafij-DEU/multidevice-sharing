@@ -1214,6 +1214,23 @@ public final class Engine {
     }
 
     /**
+     * Redeems a PC's QR pair link (meshdrop://pair?…): proves the link's secret over TLS pinned to that
+     * PC, which then trusts this phone, and trusts the PC in turn. A direct pairing: no mesh.
+     */
+    public TrustStore.Device pairByLink(String uri, String alias) throws IOException {
+        requireRunning();
+        io.github.hafijbge.meshdrop.engine.mesh.PairLink link;
+        try {
+            link = io.github.hafijbge.meshdrop.engine.mesh.PairLink.parse(uri.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IOException(e.getMessage());
+        }
+        if (link.owner.equals(identity.deviceId())) throw new IOException("pair: that is this device; you cannot pair with yourself");
+        io.github.hafijbge.meshdrop.engine.mesh.Invite.Addr a = link.redeem(identity, alias);
+        return pairManual(a.host, a.port, link.alias, link.owner);
+    }
+
+    /**
      * Same, and {@code expectDeviceId} (may be null) is the device whose pairing code the user checked
      * (pairProbe): a different certificate answering now is refused.
      */

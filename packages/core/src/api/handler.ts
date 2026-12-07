@@ -57,6 +57,8 @@ export interface MeshServerOptions {
    * trusted or not; without it the route is 404.
    */
   onJoin?: (peer: string, body: unknown) => Promise<{ status: number; body: object }>;
+  /** `POST /mesh/v1/pair`: a phone redeems this device's QR pair link (mesh/pairlink.ts). */
+  onPair?: (peer: string, body: unknown) => Promise<{ status: number; body: object }>;
   /** The signed membership list served to trusted peers by `GET /mesh/v1/membership` (null: none). */
   membership?: () => unknown | null;
   /** False while receiving is paused: new offers get 503 'paused' (the sender keeps them to resume). */
@@ -441,6 +443,21 @@ export function createMeshHandler(opts: MeshServerOptions): MeshHandler {
         throw new HttpError(400, 'bad-json');
       }
       const r = await opts.onJoin(req.peer, body);
+      return reply(r.status, r.body);
+    }
+
+    if (method === 'POST' && seg.length === 1 && seg[0] === 'pair') {
+      // Like join: the phone is not trusted yet; its TLS certificate names it, the link's proof admits it.
+      if (!opts.onPair) throw new HttpError(404, 'not-found');
+      if (req.peer === null) throw new HttpError(403, 'untrusted');
+      const raw = await readBody(req, MAX_JOIN_BODY);
+      let body: unknown;
+      try {
+        body = JSON.parse(raw.toString('utf8'));
+      } catch {
+        throw new HttpError(400, 'bad-json');
+      }
+      const r = await opts.onPair(req.peer, body);
       return reply(r.status, r.body);
     }
 

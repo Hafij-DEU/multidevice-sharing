@@ -22,3 +22,8 @@ cp app/build/outputs/apk/release/app-release.apk "dist-apk/MeshDrop-$VERSION.apk
 ( cd dist-apk && sha256sum "MeshDrop-$VERSION.apk" > SHA256SUMS )
 ~/Android/Sdk/build-tools/35.0.0/apksigner verify --print-certs "dist-apk/MeshDrop-$VERSION.apk" | grep -E "Signer #1 certificate (DN|SHA-256)"
 ls -l "dist-apk/MeshDrop-$VERSION.apk"
+SOFTWARE_SELF_APK="/mnt/BA8EBF6B8EBF1EB7/Software (self)/Android APKs"
+if [ -d "$SOFTWARE_SELF_APK" ]; then
+  cp -f "dist-apk/MeshDrop-$VERSION.apk" "$SOFTWARE_SELF_APK/"
+  echo "Copied .apk to $SOFTWARE_SELF_APK/"
+fi

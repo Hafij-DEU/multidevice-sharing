@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import type { AppState, DeviceView, RemoteEvent } from '../../shared/api.ts';
+import type { AppState, DeskWindowView, DeviceView, RemoteEvent } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { KvmPc, KvmPhone } from '../components/Kvm.tsx';
+import { WebcamPc } from '../components/Webcam.tsx';
+import { SoundView } from '../components/Sound.tsx';
+import { AndroidDeskView } from '../components/AndroidDesk.tsx';
+import { ExtendoView } from '../components/Extendo.tsx';
 import { DeviceDeck } from '../components/DeviceDeck.tsx';
+import { Glyph } from '../components/Kit.tsx';
 import { Peer } from '../components/Peer.tsx';
-import { fmtBytes } from '../format.ts';
 import { mark, t } from '../i18n.ts';
 
 const SPEED = 1.6;
 const SPEED_KEY = 'md.pointerSpeed';
-/** This window runs on Windows (the PC app; the phone's WebView says Android). */
-const WINDOWS = /Windows NT/.test(navigator.userAgent);
 const TAP_MS = 220;
 const TAP_SLOP = 8;
+const NOTE_PREVIEW = 3;
+const BELL_ICON = 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0';
 
 const ERRORS: Record<string, string> = {
   'remote-off': mark('That PC does not allow this device yet: on the PC, open More → Remote and tick this device under "Devices that may control this PC".'),
@@ -22,10 +26,6 @@ const ERRORS: Record<string, string> = {
 };
 
 /** What an app message answered, as an error to show (undefined: it worked). */
-/** PC: starts Android Desk, or opens its download page; the returned text is shown as the result. */
-export async function openAndroidDesk(): Promise<string> {
-  return (await window.meshdrop.openAndroidDesk!()) === 'opened' ? t('Opening Android Desk') : t('Android Desk is not installed. Opening its download page.');
-}
 
 function problem(r: { status: number; body: unknown } | undefined): string | undefined {
   if (!r) return undefined;
@@ -350,32 +350,104 @@ function Control({ state, run, targets }: { state: AppState; run: Run; targets: 
       {target && panel === 'Media' && <Media send={send} />}
       {target && panel === 'Presenter' && <Presenter send={send} />}
       {target && panel === 'PC' && <PcActions key={target} target={target} run={run} />}
-      {state.platform !== 'android' && <p className="muted">{t('Tip: the phone app has the same page, made for fingers.')}</p>}
     </div>
   );
 }
 
-function Status({ s }: { s: NonNullable<AppState['deviceStatus']>[string] | undefined }) {
-  if (!s) return null;
+/** Pill-shaped device toggles: click a device pill to ring it, click again to stop. */
+function FindMyDevice({ trusted, run }: { trusted: DeviceView[]; run: Run }) {
+  const [ringing, setRinging] = useState<Record<string, boolean>>({});
+  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  useEffect(
+    () => () => {
+      for (const id of Object.values(timers.current)) clearTimeout(id);
+    },
+    [],
+  );
+
+  const toggle = (d: DeviceView) => {
+    const isRinging = !!ringing[d.deviceId];
+    if (timers.current[d.deviceId]) {
+      clearTimeout(timers.current[d.deviceId]);
+      delete timers.current[d.deviceId];
+    }
+    if (isRinging) {
+      setRinging((prev) => ({ ...prev, [d.deviceId]: false }));
+      void run(async () => {
+        const err = problem(await window.meshdrop.appSend(d.deviceId, { kind: 'ring', on: false }));
+        if (err) throw new Error(err);
+      });
+    } else {
+      setRinging((prev) => ({ ...prev, [d.deviceId]: true }));
+      timers.current[d.deviceId] = setTimeout(() => {
+        setRinging((prev) => ({ ...prev, [d.deviceId]: false }));
+        delete timers.current[d.deviceId];
+      }, 30_000);
+      void run(async () => {
+        const err = problem(await window.meshdrop.appSend(d.deviceId, { kind: 'ring' }));
+        if (err) {
+          if (timers.current[d.deviceId]) {
+            clearTimeout(timers.current[d.deviceId]);
+            delete timers.current[d.deviceId];
+          }
+          setRinging((prev) => ({ ...prev, [d.deviceId]: false }));
+          throw new Error(err);
+        }
+      }, t('Ringing {name}', { name: d.alias }));
+    }
+  };
+
   return (
-    <span className="muted">
-      {s.battery && ` · 🔋 ${s.battery.level}%${s.battery.charging ? ' ⚡' : ''}`}
-      {s.storage && t(' · {size} free', { size: fmtBytes(s.storage.free) })}
-      {s.signal && ` · 📶 ${s.signal.level}/4${s.signal.type ? ` ${s.signal.type}` : ''}`}
-    </span>
+    <div className="rcard">
+      <div className="rcard-head">
+        <div>
+          <h2>{t('Find my device')}</h2>
+          <p className="muted rcard-sub">{t('Tap a device to ring it; tap again to stop.')}</p>
+        </div>
+      </div>
+      {trusted.length === 0 ? (
+        <p className="muted">{t('No paired device yet.')}</p>
+      ) : (
+        <div className="find-pills" role="group" aria-label={t('Find my device')}>
+          {trusted.map((d) => {
+            const on = !!ringing[d.deviceId];
+            const offline = d.reach === 'offline';
+            return (
+              <button
+                key={d.deviceId}
+                type="button"
+                className={`find-pill${on ? ' ringing' : ''}${offline ? ' offline' : ''}`}
+                aria-pressed={on}
+                disabled={offline && !on}
+                onClick={() => toggle(d)}
+              >
+                <span className="find-pill-ico" aria-hidden="true">
+                  <Glyph d={BELL_ICON} />
+                </span>
+                <span className="find-pill-name">
+                  <Peer text={d.alias} />
+                </span>
+                {on && <span className="find-pill-state">{t('Ringing')}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
 export function Remote({ state, run }: { state: AppState; run: Run }) {
   const android = state.platform === 'android';
   const trusted = state.devices.filter((d) => d.trusted && d.role !== 'localsend');
+  const notes = state.phoneNotes ?? [];
+  const [showAllNotes, setShowAllNotes] = useState(false);
   const [replying, setReplying] = useState<{ from: string; key: string; text: string } | null>(null);
-  const s = state.settings;
-  const allow = (id: string, on: boolean) =>
-    run(() => window.meshdrop.setSettings({ remoteFrom: on ? [...s.remoteFrom.filter((x) => x !== id), id] : s.remoteFrom.filter((x) => x !== id) }));
+  const visibleNotes = showAllNotes ? notes : notes.slice(0, NOTE_PREVIEW);
+  const hiddenCount = notes.length - visibleNotes.length;
 
   return (
-    <section>
+    <section className="remote-page">
       {state.ringing && (
         <div className="banner warn row space" role="alert">
           <span>{t('Ringing: another device is looking for this one.')}</span>
@@ -385,101 +457,94 @@ export function Remote({ state, run }: { state: AppState; run: Run }) {
         </div>
       )}
 
-      <h2>{t('Control a device')}</h2>
-      <Control state={state} run={run} targets={trusted.filter((d) => d.deviceType !== 'mobile')} />
-
-      <h2>{t('Find my device')}</h2>
-      <ul className="list">
-        {trusted.map((d) => (
-          <li key={d.deviceId} className="row space">
-            <span>
-              <Peer text={d.alias} />
-              <Status s={state.deviceStatus?.[d.deviceId]} />
-            </span>
-            <span className="row">
-              <button disabled={d.reach === 'offline'} onClick={() => void run(async () => {
-                const err = problem(await window.meshdrop.appSend(d.deviceId, { kind: 'ring' }));
-                if (err) throw new Error(err);
-              }, t('Ringing {name}', { name: d.alias }))}>
-                {t('Ring')}
-              </button>
-              <button disabled={d.reach === 'offline'} onClick={() => void run(() => window.meshdrop.appSend(d.deviceId, { kind: 'ring', on: false }))}>
-                {t('Stop')}
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
-
-      {!android && (state.phoneNotes ?? []).length > 0 && (
-        <>
-          <div className="row space">
-            <h2>{t('Phone notifications')}</h2>
-            <button className="link" onClick={() => void run(() => window.meshdrop.noteDismiss())}>
-              {t('Clear all')}
-            </button>
+      {android && (
+        <div className="rcard">
+          <div className="rcard-head">
+            <h2>{t('Control a device')}</h2>
           </div>
-          <ul className="list notes">
-            {(state.phoneNotes ?? []).map((n) => (
-              <li key={`${n.from}:${n.key}`}>
-                <div className="row space">
-                  <span>
-                    <strong>{n.title}</strong> <span className="muted">· {n.app} · {n.fromAlias ?? t('phone')}</span>
-                  </span>
-                  <span className="row">
-                    {n.replyable && <button onClick={() => setReplying({ from: n.from, key: n.key, text: '' })}>{t('Reply')}</button>}
-                    <button className="link" aria-label={t('Dismiss')} onClick={() => void run(() => window.meshdrop.noteDismiss(n.key))}>
-                      ×
-                    </button>
-                  </span>
-                </div>
-                <div>{n.text}</div>
-                {replying?.key === n.key && replying.from === n.from && (
-                  <div className="row">
-                    <input aria-label={t('Reply')} className="grow" autoFocus value={replying.text} onChange={(e) => setReplying({ ...replying, text: e.target.value })} />
-                    <button
-                      className="primary"
-                      disabled={replying.text.trim() === ''}
-                      onClick={() =>
-                        void run(async () => {
-                          const err = problem(await window.meshdrop.appSend(n.from, { kind: 'reply', key: n.key, text: replying.text }));
-                          if (err) throw new Error(err === t('The device said no ({code}).', { code: 'gone' }) ? t('That notification is gone on the phone.') : err);
-                          setReplying(null);
-                        }, t('Sent'))
-                      }
-                    >
-                      {t('Send')}
-                    </button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        </>
+          <Control state={state} run={run} targets={trusted.filter((d) => d.deviceType !== 'mobile')} />
+        </div>
       )}
+
+      <FindMyDevice trusted={trusted} run={run} />
 
       {!android && (
-        <>
-          <h2>{t('Devices that may control this PC')}</h2>
-          <p className="muted">{t('They can move the pointer, type, press media keys, lock, sleep or shut down this PC, and open apps.')}{WINDOWS ? t(' Windows does not ask first; windows of apps run as administrator ignore it.') : t(' The first time, GNOME asks you to allow remote interaction.')}</p>
-          {state.inputError && <p className="error-text">{state.inputError}</p>}
-          <ul className="list">
-            {trusted.map((d) => (
-              <li key={d.deviceId}>
-                <label className="toggle">
-                  <input type="checkbox" checked={s.remoteFrom.includes(d.deviceId)} onChange={(e) => void allow(d.deviceId, e.target.checked)} /> <Peer text={d.alias} />
-                </label>
-              </li>
-            ))}
-          </ul>
-          <label className="toggle">
-            <input type="checkbox" checked={s.phoneNotifications} onChange={(e) => void run(() => window.meshdrop.setSettings({ phoneNotifications: e.target.checked }))} /> {t('Show notifications from my phones')}
-          </label>
-          <label className="toggle">
-            <input type="checkbox" checked={s.openLinks} onChange={(e) => void run(() => window.meshdrop.setSettings({ openLinks: e.target.checked }))} /> {t('Open links my devices send with "Open on device"')}
-          </label>
-        </>
+        <div className="rcard">
+          <div className="rcard-head">
+            <div className="row">
+              <h2>{t('Phone notifications')}</h2>
+              {notes.length > 0 && <span className="rcard-badge">{notes.length}</span>}
+            </div>
+            {notes.length > 0 && (
+              <button className="link" onClick={() => void run(() => window.meshdrop.noteDismiss())}>
+                {t('Clear all')}
+              </button>
+            )}
+          </div>
+          {notes.length === 0 ? (
+            <p className="muted">{t('No notifications from your phone right now.')}</p>
+          ) : (
+            <>
+              <ul className="note-list">
+                {visibleNotes.map((n) => (
+                  <li key={`${n.from}:${n.key}`} className="note-card">
+                    <div className="note-head">
+                      <span className="note-meta">
+                        <span className="note-app">{n.app}</span>
+                        <span className="muted">{n.fromAlias ?? t('phone')}</span>
+                      </span>
+                      <span className="row">
+                        {n.replyable && (
+                          <button className="note-action" onClick={() => setReplying({ from: n.from, key: n.key, text: '' })}>
+                            {t('Reply')}
+                          </button>
+                        )}
+                        <button className="note-dismiss" aria-label={t('Dismiss')} onClick={() => void run(() => window.meshdrop.noteDismiss(n.key))}>
+                          ×
+                        </button>
+                      </span>
+                    </div>
+                    <div className="note-title">{n.title}</div>
+                    {n.text && <div className="note-body">{n.text}</div>}
+                    {replying?.key === n.key && replying.from === n.from && (
+                      <div className="note-reply">
+                        <input
+                          aria-label={t('Reply')}
+                          className="grow"
+                          autoFocus
+                          value={replying.text}
+                          onChange={(e) => setReplying({ ...replying, text: e.target.value })}
+                        />
+                        <button
+                          className="primary"
+                          disabled={replying.text.trim() === ''}
+                          onClick={() =>
+                            void run(async () => {
+                              const err = problem(await window.meshdrop.appSend(n.from, { kind: 'reply', key: n.key, text: replying.text }));
+                              if (err) throw new Error(err === t('The device said no ({code}).', { code: 'gone' }) ? t('That notification is gone on the phone.') : err);
+                              setReplying(null);
+                            }, t('Sent'))
+                          }
+                        >
+                          {t('Send')}
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {(hiddenCount > 0 || (showAllNotes && notes.length > NOTE_PREVIEW)) && (
+                <div className="note-footer">
+                  <button className="note-more" onClick={() => setShowAllNotes((v) => !v)}>
+                    {showAllNotes ? t('Show less') : t('View more ({n})', { n: hiddenCount })}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       )}
+
       {android && <AndroidExtras state={state} run={run} trusted={trusted} />}
     </section>
   );
@@ -521,65 +586,81 @@ const phonesOf = (state: AppState) =>
   // the type is known only while a device announces itself on Wi-Fi, so anything not known to be a PC or server counts
   state.devices.filter((d) => d.trusted && d.role !== 'localsend' && d.role !== 'hub' && d.deviceType !== 'desktop' && d.deviceType !== 'headless');
 
-/** Keyboard and mouse: one button per phone, then the shortcut and the rest (PC), or which PCs may (phone). */
+/** Keyboard and mouse: share this PC's mouse and keyboard with phones (PC), or which PCs may (phone). */
 export function KvmPage({ state, run }: { state: AppState; run: Run }) {
   if (state.platform === 'android') return <section><KvmPhone state={state} run={run} pcs={pcsOf(state)} /></section>;
   return (
-    <section>
-      <DeviceDeck state={state} run={run} only={['kvm']} />
+    <section className="kvm-page">
       {state.settings.kvm && state.kvm ? <KvmPc state={state} run={run} phones={phonesOf(state)} /> : <p className="muted">{t('Keyboard and mouse sharing is not available on this PC.')}</p>}
     </section>
   );
 }
 
-/** Webcam: a phone's camera and microphone on the PC, one button each per device. */
+/** Webcam: a phone's camera and microphone on the PC (modern central switch + stage), or phone tiles on Android. */
 export function WebcamPage({ state, run }: { state: AppState; run: Run }) {
+  if (state.platform === 'android') {
+    return (
+      <section>
+        <DeviceDeck state={state} run={run} only={['webcam', 'flip', 'mic']} />
+      </section>
+    );
+  }
   return (
-    <section>
-      <DeviceDeck state={state} run={run} only={['webcam', 'flip', 'mic']} />
+    <section className="webcam-page">
+      <WebcamPc state={state} run={run} phones={phonesOf(state)} />
     </section>
   );
 }
 
-/** Sound: a phone's sound on the PC and the PC's sound on a phone, one button each per device. */
+/** Sound: bidirectional Phone ↔ PC sound streaming, controllable from either device. */
 export function SoundPage({ state, run }: { state: AppState; run: Run }) {
   const android = state.platform === 'android';
   return (
-    <section>
-      {!android && state.btScanning && (
-        <div className="banner warn" role="alert">
-          {t('This PC is searching for Bluetooth devices, so sound over Bluetooth breaks up. Close the Bluetooth settings window on this PC (the search stops with it).')}
-        </div>
-      )}
-      <DeviceDeck state={state} run={run} only={['phoneSound', 'pcSound', 'btAudio']} />
-      {android && (
-        <div className="row wrap">
-          <button onClick={() => void run(() => window.meshdrop.keepAliveAction!('audio-output'))}>{t('Change audio output')}</button>
-          <button onClick={() => void run(() => window.meshdrop.keepAliveAction!('bluetooth-settings'))}>{t('Bluetooth settings')}</button>
-        </div>
-      )}
+    <section className="sound-page">
+      <SoundView state={state} run={run} peers={android ? pcsOf(state) : phonesOf(state)} />
     </section>
   );
 }
 
-/** Linux PC: Android Desk runs phone apps in their own windows here. */
-export function AndroidDeskPage({ run }: { run: Run }) {
+/** Linux PC: built-in Android Desk & Mirroring UI directly inside MeshDrop. */
+export function AndroidDeskPage({ state, run, windows, onRefreshStatus, onSetup }: { state: AppState; run: Run; windows?: DeskWindowView[]; onRefreshStatus?: () => void; onSetup?: () => void }) {
   return (
     <section>
-      <h2>{t('Phone as a desktop')}</h2>
-      <p className="muted">{t('Run phone apps in their own windows on this PC with Android Desk, over USB or Wi-Fi.')}</p>
-      <button className="primary" onClick={() => void run(openAndroidDesk)}>{t('Open Android Desk')}</button>
+      <AndroidDeskView state={state} run={run} windows={windows} onRefreshStatus={onRefreshStatus} onSetup={onSetup} />
     </section>
   );
 }
 
-/** Phone or tablet: Extendo makes it a second monitor for the PC. */
-export function ExtendoPage({ run }: { run: Run }) {
+/** PC (built-in headless Extendo UI inside MeshDrop) or Android (launch Extendo). */
+export function ExtendoPage({
+  state,
+  run,
+  running = false,
+  logs = [],
+  onChange,
+}: {
+  state: AppState;
+  run: Run;
+  running?: boolean;
+  logs?: string[];
+  onChange?: (on: boolean) => void;
+}) {
+  if (state.platform === 'android') {
+    return (
+      <section className="engine-page">
+        <div className="rcard">
+          <h2>{t('Second screen')}</h2>
+          <p className="muted">{t('Use this phone or tablet as a second monitor for the PC with Extendo.')}</p>
+          <button className="primary" onClick={() => void run(() => window.meshdrop.keepAliveAction!('extendo'))}>
+            {t('Open Extendo')}
+          </button>
+        </div>
+      </section>
+    );
+  }
   return (
     <section>
-      <h2>{t('Second screen')}</h2>
-      <p className="muted">{t('Use this phone or tablet as a second monitor for the PC with Extendo.')}</p>
-      <button className="primary" onClick={() => void run(() => window.meshdrop.keepAliveAction!('extendo'))}>{t('Open Extendo')}</button>
+      <ExtendoView state={state} run={run} running={running} logs={logs} onChange={(on) => onChange?.(on)} />
     </section>
   );
 }

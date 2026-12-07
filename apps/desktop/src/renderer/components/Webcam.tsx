@@ -1,0 +1,241 @@
+// Desktop Webcam & Microphone page: central on/off switch, phone picker pills, live camera/mic stage,
+// Back/Front lens toggle, Rotate, and Mirror — wired to settings.webcam and settings.phoneMic.
+import { useState } from 'react';
+import type { AppState, DeviceView, PhoneMicSettings, WebcamSettings } from '../../shared/api.ts';
+import type { Run } from '../App.tsx';
+import { Glyph, Switch } from './Kit.tsx';
+import { Peer } from './Peer.tsx';
+import { t } from '../i18n.ts';
+
+const WINDOWS = /Windows NT/.test(navigator.userAgent);
+const CAM_ICON = 'M23 7l-7 5 7 5V7zM1 5h15v14H1z';
+const MIC_ICON = 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3';
+const ROTATE_ICON = 'M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5';
+
+const DEFAULT_CAM: WebcamSettings = { on: false, camera: 'back', mirror: false, rotate: 0 };
+const DEFAULT_MIC: PhoneMicSettings = { on: false };
+
+export function WebcamPc({ state, run, phones }: { state: AppState; run: Run; phones: DeviceView[] }) {
+  const [tab, setTab] = useState<'camera' | 'mic'>('camera');
+  const cam = state.settings.webcam ?? DEFAULT_CAM;
+  const mic = state.settings.phoneMic ?? DEFAULT_MIC;
+
+  const online = phones.find((p) => p.reach !== 'offline') ?? phones[0];
+  const camId = phones.some((p) => p.deviceId === cam.deviceId) ? cam.deviceId : online?.deviceId;
+  const micId = phones.some((p) => p.deviceId === mic.deviceId) ? mic.deviceId : online?.deviceId;
+  const activeId = tab === 'camera' ? camId : micId;
+  const activePhone = phones.find((p) => p.deviceId === activeId);
+
+  const liveCam = (state.streams ?? []).find((s) => s.kind === 'camera');
+  const liveMic = (state.streams ?? []).find((s) => s.kind === 'mic');
+
+  const saveCam = (patch: Partial<WebcamSettings>) =>
+    run(() => window.meshdrop.setSettings({ webcam: { ...cam, ...(camId && !cam.deviceId ? { deviceId: camId } : {}), ...patch } }));
+  const saveMic = (patch: Partial<PhoneMicSettings>) =>
+    run(() => window.meshdrop.setSettings({ phoneMic: { ...mic, ...(micId && !mic.deviceId ? { deviceId: micId } : {}), ...patch } }));
+
+  const toggleMain = (on: boolean) => {
+    if (tab === 'camera') void saveCam({ on, ...(camId ? { deviceId: camId } : {}) });
+    else void saveMic({ on, ...(micId ? { deviceId: micId } : {}) });
+  };
+
+  const selectPhone = (deviceId: string) => {
+    if (tab === 'camera') void saveCam({ deviceId });
+    else void saveMic({ deviceId });
+  };
+
+  const nextRotate = (): WebcamSettings['rotate'] => ((cam.rotate + 90) % 360) as WebcamSettings['rotate'];
+
+  const isOn = tab === 'camera' ? cam.on : mic.on;
+  const feedErr = tab === 'camera' ? state.feedError?.webcam : state.feedError?.phoneMic;
+  const canStart = !WINDOWS && !!activePhone;
+
+  return (
+    <div className="cam-stack">
+      {WINDOWS && (
+        <div className="banner warn" role="alert">
+          {t('That PC cannot do this yet: sound, camera and microphone need MeshDrop on Linux for now.')}
+        </div>
+      )}
+
+      {/* Top bar: Camera / Microphone tabs on the left, central On/Off switch on the right */}
+      <div className={`rcard cam-topbar${isOn ? ' active' : ''}`}>
+        <div className="segmented cam-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'camera'} className={tab === 'camera' ? 'active' : ''} onClick={() => setTab('camera')}>
+            <Glyph d={CAM_ICON} className="cam-tab-ico" />
+            <span>{t('Camera')}</span>
+            {liveCam && <span className="cam-live-dot" aria-hidden="true" />}
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'mic'} className={tab === 'mic' ? 'active' : ''} onClick={() => setTab('mic')}>
+            <Glyph d={MIC_ICON} className="cam-tab-ico" />
+            <span>{t('Microphone')}</span>
+            {liveMic && <span className="cam-live-dot" aria-hidden="true" />}
+          </button>
+        </div>
+
+        <label className="cam-master">
+          <span className="cam-master-label">{tab === 'camera' ? t('Camera') : t('Microphone')}</span>
+          <Switch
+            checked={isOn}
+            disabled={!canStart && !isOn}
+            label={tab === 'camera' ? t('Camera') : t('Microphone')}
+            onChange={toggleMain}
+          />
+        </label>
+      </div>
+
+      {/* Phone selector pills */}
+      <div className="rcard cam-picker">
+        <div className="rcard-head">
+          <div>
+            <h2>{t('Phone')}</h2>
+            <p className="muted rcard-sub">{t('Choose which phone provides the feed when turned on.')}</p>
+          </div>
+        </div>
+        {phones.length === 0 ? (
+          <p className="muted">{t('Pair a phone first.')}</p>
+        ) : (
+          <div className="cam-phone-pills" role="radiogroup" aria-label={t('Phone')}>
+            {phones.map((p) => {
+              const selected = p.deviceId === activeId;
+              const offline = p.reach === 'offline';
+              return (
+                <button
+                  key={p.deviceId}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={`cam-phone-pill${selected ? ' selected' : ''}${offline ? ' offline' : ''}`}
+                  onClick={() => selectPhone(p.deviceId)}
+                >
+                  <span className={`status-dot${offline ? '' : ' on'}`} aria-hidden="true" />
+                  <Peer text={p.alias} />
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Camera controls + options (compact, no preview box) */}
+      {tab === 'camera' && (
+        <div className="rcard cam-main-card">
+          <div className="cam-controls">
+            <div className="cam-ctrl-left">
+              <div className="row">
+                <span className="cam-ctrl-name">
+                  {activePhone ? t('Camera on {name}', { name: activePhone.alias }) : t('Camera')}
+                </span>
+                {liveCam && (
+                  <span className="cam-live-pill">
+                    <span className="cam-live-dot" aria-hidden="true" />
+                    {t('Live')} · {(liveCam.camera ?? cam.camera) === 'front' ? t('Front') : t('Back')}
+                    {cam.rotate !== 0 ? ` · ${cam.rotate}°` : ''}
+                    {cam.mirror ? ` · ${t('Mirror')}` : ''}
+                  </span>
+                )}
+              </div>
+              <p className="muted rcard-sub">
+                {liveCam
+                  ? t('Pick "MeshDrop camera" in Zoom, Meet, Brave or OBS.')
+                  : activePhone
+                    ? cam.on
+                      ? t('Connecting to camera on {name}…', { name: activePhone.alias })
+                      : t('Press Start to run the camera on {name}', { name: activePhone.alias })
+                    : t('Pair a phone first.')}
+              </p>
+              {feedErr && !liveCam && <p className="error-text cam-err-inline">{feedErr}</p>}
+            </div>
+            <div className="cam-ctrl-actions">
+              <button
+                type="button"
+                className={cam.on ? '' : 'primary'}
+                disabled={!canStart && !cam.on}
+                onClick={() => toggleMain(!cam.on)}
+              >
+                {cam.on ? t('Stop') : t('Start')}
+              </button>
+              <div className="segmented" role="radiogroup" aria-label={t('Camera')}>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={cam.camera === 'back'}
+                  className={cam.camera === 'back' ? 'active' : ''}
+                  onClick={() => void saveCam({ camera: 'back' })}
+                >
+                  {t('Back')}
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={cam.camera === 'front'}
+                  className={cam.camera === 'front' ? 'active' : ''}
+                  onClick={() => void saveCam({ camera: 'front' })}
+                >
+                  {t('Front')}
+                </button>
+              </div>
+              <button type="button" className="cam-rotate-btn" onClick={() => void saveCam({ rotate: nextRotate() })}>
+                <Glyph d={ROTATE_ICON} className="cam-tab-ico" />
+                <span>{cam.rotate === 0 ? t('Rotate') : `${cam.rotate}°`}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="cam-options">
+            <label className="srow srow-click">
+              <span className="srow-text">
+                <span className="srow-label">{t('Mirror')}</span>
+                <span className="srow-hint">{t('Flipped left to right, as in a mirror, in the virtual camera.')}</span>
+              </span>
+              <span className="srow-ctrl">
+                <Switch checked={cam.mirror} label={t('Mirror')} onChange={(mirror) => void saveCam({ mirror })} />
+              </span>
+            </label>
+          </div>
+        </div>
+      )}
+
+      {/* Microphone controls (compact, no preview box) */}
+      {tab === 'mic' && (
+        <div className="rcard cam-main-card">
+          <div className="cam-controls cam-controls-last">
+            <div className="cam-ctrl-left">
+              <div className="row">
+                <span className="cam-ctrl-name">
+                  {activePhone ? t('Microphone on {name}', { name: activePhone.alias }) : t('Microphone')}
+                </span>
+                {liveMic && (
+                  <span className="cam-live-pill">
+                    <span className="cam-live-dot" aria-hidden="true" />
+                    {t('Live')}
+                  </span>
+                )}
+              </div>
+              <p className="muted rcard-sub">
+                {liveMic
+                  ? t('Pick the MeshDrop microphone in your call or recording app.')
+                  : activePhone
+                    ? mic.on
+                      ? t('Connecting to microphone on {name}…', { name: activePhone.alias })
+                      : t('Press Start to use the microphone on {name}', { name: activePhone.alias })
+                    : t('Pair a phone first.')}
+              </p>
+              {feedErr && !liveMic && <p className="error-text cam-err-inline">{feedErr}</p>}
+            </div>
+            <div className="cam-ctrl-actions">
+              <button
+                type="button"
+                className={mic.on ? '' : 'primary'}
+                disabled={!canStart && !mic.on}
+                onClick={() => toggleMain(!mic.on)}
+              >
+                {mic.on ? t('Stop') : t('Start')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

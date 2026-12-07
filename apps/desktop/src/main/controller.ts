@@ -28,6 +28,8 @@ import { SettingsError, type SettingsStore } from './settings.ts';
 import { liveAudio, liveRtp } from './liveaudio.ts';
 import { opusChannels, opusDecoder, opusEncoder, opusLiveBytes, opusType } from './opus.ts';
 import { t } from './i18n.ts';
+import { freeLocalName, fsCall, fsDownload, fsReply, fsUpload, homeRoots, type FsSend } from './fsshare.ts';
+import { FsDav } from './fsdav.ts';
 import { HOTSPOT_HOST_IP, validHotspot, wifiQr, type NetMan } from './netman.ts';
 
 export type ClipImage = { key: string; png: () => Buffer | Promise<Buffer> };
@@ -359,6 +361,15 @@ export class AppController extends EventEmitter {
     await this.#kvm.pairAdb(hostPort, code);
   }
 
+  async kvmQrStart(): Promise<void> {
+    if (!this.#kvm) throw new Error('Not available on this PC.');
+    await this.#kvm.startQrPair();
+  }
+
+  kvmQrStop(): void {
+    this.#kvm?.stopQrPair();
+  }
+
   async kvmAdbRefresh(): Promise<void> {
     await this.#kvm?.refreshAdb();
   }
@@ -407,6 +418,7 @@ export class AppController extends EventEmitter {
   }
 
   async stop(): Promise<void> {
+    this.#dav?.stop();
     this.#stopped = true;
     if (this.#linkTimer) clearInterval(this.#linkTimer);
     this.#linkTimer = null;
@@ -736,6 +748,10 @@ export class AppController extends EventEmitter {
     else if (ev.source === 'receiver') this.#onReceiver(ev);
     if (ev.source === 'mesh') this.#onMesh(ev);
     if (ev.source === 'guest') this.#onGuest(ev);
+    if (ev.source === 'pair') {
+      this.#changed();
+      this.#platform.notify(t('Paired'), t('{name} is paired with this PC. Add it to your mesh from the Connection page when you like.', { name: ev.alias }));
+    }
     if (ev.source === 'sync' && ev.type === 'round' && ev.conflicts > 0 && this.#settings.get().notifications) {
       this.#platform.notify(t('Sync conflict'), t('A file in "{folder}" changed on both {name} and here. Both versions are kept: look for "(conflict from …)".', { folder: ev.folder, name: this.#aliasOf(ev.partner) }));
     }
@@ -1137,6 +1153,75 @@ export class AppController extends EventEmitter {
     return g;
   }
 
+  /**
+   * The Connection page's one QR code: the guest page's address (a browser uses that page) with this
+   * PC's one-time pair link after '#' (the page's "Open in the app" button hands it to the MeshDrop
+   * app, which pairs directly, no mesh). The fragment never reaches a server, so the secret in it is
+   * not sent over plain HTTP.
+   */
+  async connectStart(): Promise<{ url: string; appUri: string; qrSvg: string; appQrSvg: string; expiresAt: number }> {
+    this.#notClientOnly();
+    const g = await this.#e.guestStart({ minutes: Math.max(10, this.#settings.get().guestMinutes) });
+    this.#guestQr = g.qrSvg;
+    const p = this.#e.createPairLink();
+    const url = `${g.url}#app=${encodeURIComponent(p.uri)}`;
+    const qrSvg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'L' });
+    const appQrSvg = await QRCode.toString(p.uri, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+    this.#changed();
+    return { url, appUri: p.uri, qrSvg, appQrSvg, expiresAt: Math.min(g.expiresAt, p.expiresAt) };
+  }
+
+  /** Ends the Connection page's QR: the pair link stops working (the guest page stays until it ends). */
+  connectEnd(): void {
+    this.#e.endPairLink();
+  }
+
+  /** Adds a paired phone to this PC's mesh: it gets a one-time invite over the app channel and joins by itself. */
+  /** Device files: one request to a paired device (roots, list, mkdir, delete, rename). */
+  async fsCall(deviceId: string, msg: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (!['roots', 'list', 'mkdir', 'delete', 'rename'].includes(String(msg.op))) throw new Error('bad op');
+    return fsCall(this.#fsSend, deviceId, msg);
+  }
+
+  /** Copies a paired device's file here: into `dir` (the inbox when absent) under a free name; the local path. */
+  async fsGet(deviceId: string, vpath: string, dir?: string): Promise<string> {
+    const name = vpath.split('/').filter(Boolean).pop() ?? 'file';
+    return fsDownload(this.#fsSend, deviceId, vpath, freeLocalName(dir ?? this.#settings.get().inbox, name));
+  }
+
+  /** Copies local files into a folder of a paired device. */
+  async fsPut(deviceId: string, vdir: string, paths: string[]): Promise<void> {
+    for (const p of paths) await fsUpload(this.#fsSend, deviceId, p, vdir);
+  }
+
+  #fsSend: FsSend = (id, msg, ms) => this.#e.appSend(id, msg, ms);
+
+  #dav: FsDav | null = null;
+
+  /**
+   * Device files in other apps (Harbor Files, GNOME Files): the local WebDAV address of a paired
+   * device's folders, or of all of them without `deviceId`. Starts the bridge on first use.
+   */
+  async fsDavUrl(deviceId?: string): Promise<string> {
+    this.#dav ??= new FsDav(
+      this.#fsSend,
+      () => this.state().devices.filter((d) => d.trusted && d.role !== 'localsend').map((d) => ({ deviceId: d.deviceId, alias: d.alias })),
+      this.#home,
+    );
+    const base = await this.#dav.start();
+    if (deviceId) for (const [name, id] of this.#dav.names()) if (id === deviceId) return base + encodeURIComponent(name) + '/';
+    return base;
+  }
+
+  async meshAdd(deviceId: string): Promise<void> {
+    const { uri } = await this.createInvite(false);
+    const r = await this.#e.appSend(deviceId, { kind: 'mesh-invite', uri }, 15_000);
+    if (r.status !== 200) {
+      const err = (r.body as { error?: string } | null)?.error;
+      throw new Error(err === 'already-in-mesh' ? t('That device is already in a mesh.') : err === 'not-found' ? t('Update MeshDrop on that device first.') : t('The device did not take the invite ({error}).', { error: err ?? String(r.status) }));
+    }
+  }
+
   async guestEnd(): Promise<void> {
     await this.#e.guestEnd();
     this.#guestQr = undefined;
@@ -1264,6 +1349,9 @@ export class AppController extends EventEmitter {
         } else return { status: 400, body: { error: 'bad-action' } };
         return { status: 200, body: { ok: true } };
       }
+      case 'fs':
+        // a paired device opens this PC's files (trusted already: the route checks that)
+        return fsReply(s.shareFiles !== false, homeRoots(), msg);
       case 'apps':
         if (!may) return { status: 403, body: { error: 'remote-off' } };
         return { status: 200, body: { apps: (await p.apps?.()) ?? [] } };
@@ -1782,7 +1870,13 @@ export class AppController extends EventEmitter {
     return { uri, qrSvg, expiresAt: invite.expiresAt };
   }
 
-  async join(uri: string): Promise<'member' | 'provisional'> {
+  async join(uri: string): Promise<'member' | 'provisional' | 'paired'> {
+    // Another PC's pair link (its Connection page): a direct pairing, no mesh.
+    if (uri.trim().startsWith('meshdrop://pair?')) {
+      await this.#e.pairByLink(uri);
+      this.#changed();
+      return 'paired';
+    }
     const r = await this.#e.join(uri, this.#settings.get().alias);
     this.#changed();
     return r;

@@ -839,9 +839,15 @@ public final class AppController {
         });
     }
 
-    /** Redeems a QR invite with this phone's alias: "member" or "provisional". */
+    /** Redeems a QR invite with this phone's alias: "member" or "provisional"; a pair link: "paired". */
     public String join(String uri) throws IOException {
         try {
+            // A PC's pair link (Connection page): a direct pairing, no mesh.
+            if (io.github.hafijbge.meshdrop.engine.mesh.PairLink.isPairLink(uri.trim())) {
+                e().pairByLink(uri.trim(), settings.get().alias);
+                changed();
+                return "paired";
+            }
             String r = e().join(uri.trim(), settings.get().alias);
             changed();
             return r;
@@ -1264,6 +1270,48 @@ public final class AppController {
         return (String) o;
     }
 
+    // ---- Device files for other apps (Harbor Files) ----------------------------------------
+
+    private FsDav dav;
+
+    /**
+     * The local WebDAV address (127.0.0.1) of a paired device's folders, or of all of them without an id.
+     * Harbor Files opens it; the token in the path stays the same across restarts.
+     */
+    public synchronized String fsDavUrl(String deviceId) throws IOException {
+        if (dav == null) {
+            File tf = new File(history.dir(), "fsdav-token");
+            String tok = null;
+            try {
+                tok = new String(java.nio.file.Files.readAllBytes(tf.toPath()), StandardCharsets.UTF_8).trim();
+            } catch (IOException ignored) {
+                // first use
+            }
+            dav = new FsDav((id, m, ms) -> e().appSend(id, m, ms), () -> {
+                List<FsDav.Device> out = new ArrayList<>();
+                Engine x = engine;
+                if (x != null) for (EngineDevice d : x.devices()) if (d.trusted && !"localsend".equals(d.role)) out.add(new FsDav.Device(d.deviceId, d.alias));
+                return out;
+            }, tok);
+            if (!dav.token().equals(tok)) java.nio.file.Files.write(tf.toPath(), dav.token().getBytes(StandardCharsets.UTF_8));
+        }
+        String base = "http://127.0.0.1:" + dav.start() + "/" + dav.token() + "/";
+        if (deviceId != null) {
+            for (Map.Entry<String, String> n : dav.names().entrySet()) {
+                if (n.getValue().equals(deviceId)) return base + java.net.URLEncoder.encode(n.getKey(), "UTF-8").replace("+", "%20") + "/";
+            }
+        }
+        return base;
+    }
+
+    /** Folder name → address, for an app that asks (Harbor Files) which devices it can open. */
+    public synchronized Map<String, String> fsDavDevices() throws IOException {
+        String base = fsDavUrl(null);
+        Map<String, String> out = new LinkedHashMap<>();
+        for (String n : dav.names().keySet()) out.put(n, base + java.net.URLEncoder.encode(n, "UTF-8").replace("+", "%20") + "/");
+        return out;
+    }
+
     // ---- M10: app messages ------------------------------------------------------------------
 
     /** What this phone answers to app messages from trusted devices. */
@@ -1288,6 +1336,39 @@ public final class AppController {
             } else {
                 status = 404;
                 body.put("error", "gone");
+            }
+        } else if ("fs".equals(kind)) {
+            // a paired device opens this phone's files (the route already checked it is trusted)
+            List<FsShare.Root> roots = platform.fsRoots();
+            if (roots == null && settings.get().shareFiles) platform.fsAskPermission(aliasOf(peer));
+            status = FsShare.reply(settings.get().shareFiles, roots, msg, body);
+        } else if ("mesh-invite".equals(kind)) {
+            // A paired PC adds this phone to its mesh (its Connection page). Only an invite made by that
+            // same PC is taken (the sender is authenticated by TLS), and only while this phone is in no mesh.
+            String uri = msg.get("uri") instanceof String ? ((String) msg.get("uri")).trim() : "";
+            io.github.hafijbge.meshdrop.engine.mesh.Invite inv = null;
+            try {
+                inv = io.github.hafijbge.meshdrop.engine.mesh.Invite.parse(uri);
+            } catch (IllegalArgumentException ignored) {
+                // stays null
+            }
+            if (inv == null || !peer.equals(inv.inviter)) {
+                status = 400;
+                body.put("error", "bad-invite");
+            } else if (e().mesh() != null || e().joinPending()) {
+                status = 409;
+                body.put("error", "already-in-mesh");
+            } else {
+                String who = aliasOf(peer);
+                timer.execute(() -> {
+                    try {
+                        join(uri);
+                        if (settings.get().notifications) platform.notify(Tr.t("Added to the mesh"), Tr.t("{name} added this phone to its mesh.", "name", who == null ? "PC" : who), null);
+                    } catch (IOException | RuntimeException x) {
+                        platform.notify(Tr.t("Could not join the mesh"), String.valueOf(x.getMessage()), null);
+                    }
+                });
+                body.put("ok", true);
             }
         } else if ("open-url".equals(kind) || "handoff".equals(kind)) {
             String url = msg.get("url") instanceof String ? (String) msg.get("url") : "";
@@ -2098,6 +2179,40 @@ public final class AppController {
             }
             case "linkCreate":
                 return linkCreate(obj(a0));
+            case "fsCall": {
+                Map<String, Object> m = obj(args.get(1));
+                if (!java.util.Arrays.asList("roots", "list", "mkdir", "delete", "rename").contains(String.valueOf(m.get("op")))) throw new IllegalArgumentException("invalid argument");
+                return FsShare.call(e()::appSend, str(a0), m, 20_000);
+            }
+            case "fsGet": {
+                String vpath = str(args.get(1));
+                String[] bits = vpath.split("/");
+                String name = bits.length == 0 || bits[bits.length - 1].isEmpty() ? "file" : bits[bits.length - 1];
+                File tmp = new File(new File(history.dir(), "fs-get"), UUID.randomUUID() + "-" + name);
+                FsShare.download(e()::appSend, str(a0), vpath, tmp);
+                try {
+                    return platform.fsPublish(tmp, name);
+                } finally {
+                    tmp.delete();
+                }
+            }
+            case "fsPut": {
+                for (Object p : (List<Object>) args.get(2)) {
+                    SendItem it = platform.item("file", str(p));
+                    if (it.source == null) throw new IllegalArgumentException("Pick files, not folders.");
+                    FsShare.upload(e()::appSend, str(a0), it.source, str(args.get(1)));
+                }
+                return null;
+            }
+            case "fsDavUrl":
+                return fsDavUrl(a0 instanceof String ? (String) a0 : null);
+            case "fsOpenApp": {
+                String id = a0 instanceof String ? (String) a0 : null;
+                return platform.fsOpenApp(fsDavUrl(id), id == null ? "MeshDrop" : String.valueOf(aliasOf(id)));
+            }
+            case "fsPermission":
+                platform.fsRequestPermission();
+                return null;
             case "appSend": {
                 String to = str(a0);
                 Map<String, Object> r = e().appSend(to, obj(args.get(1)), 10_000);

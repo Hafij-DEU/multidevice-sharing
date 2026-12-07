@@ -1,0 +1,347 @@
+// Device files for other apps: a WebDAV address on this PC (127.0.0.1 only) that shows each paired
+// device's shared folders. Harbor Files, GNOME Files or any WebDAV client opens
+// dav://127.0.0.1:<port>/<token>/<device>/ with one click; every request goes over the trusted mesh
+// link as the same {kind:'fs'} messages the Device files page uses. The token (in the path, kept in a
+// 0600 file) keeps other local users and web pages out.
+import { randomBytes } from 'node:crypto';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { join } from 'node:path';
+import { FS_READ, FS_WRITE, type FsEntry, type FsSend } from './fsshare.ts';
+
+export interface DavDevice {
+  deviceId: string;
+  alias: string;
+}
+
+/** The port the bridge tries first, so sidebar bookmarks keep working across restarts. */
+export const DAV_PORT = 47820;
+
+const MIME: Record<string, string> = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', svg: 'image/svg+xml',
+  mp4: 'video/mp4', mkv: 'video/x-matroska', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg',
+  opus: 'audio/ogg', flac: 'audio/flac', wav: 'audio/wav', pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown', json: 'application/json',
+  zip: 'application/zip', apk: 'application/vnd.android.package-archive', html: 'text/html', csv: 'text/csv',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+const mimeOf = (name: string) => MIME[name.slice(name.lastIndexOf('.') + 1).toLowerCase()] ?? 'application/octet-stream';
+const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const href = (segs: string[], dir: boolean) => '/' + segs.map(encodeURIComponent).join('/') + (dir && segs.length ? '/' : '');
+
+class DavError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(String(status));
+    this.status = status;
+  }
+}
+
+export class FsDav {
+  readonly #send: FsSend;
+  readonly #devices: () => DavDevice[];
+  readonly #token: string;
+  #server: Server | null = null;
+  #port = 0;
+  readonly #want: number;
+  readonly #dir: string;
+
+  /** `dir`: where the token is kept (the app's config folder); `port`: the port to try first (0: any). */
+  constructor(send: FsSend, devices: () => DavDevice[], dir: string, port = DAV_PORT) {
+    this.#want = port;
+    this.#dir = dir;
+    this.#send = send;
+    this.#devices = devices;
+    const file = join(dir, 'fsdav-token');
+    let tok = '';
+    try {
+      tok = readFileSync(file, 'utf8').trim();
+    } catch {
+      /* first start */
+    }
+    if (!/^[0-9a-f]{32,}$/.test(tok)) {
+      tok = randomBytes(20).toString('hex');
+      try {
+        writeFileSync(file, tok, { mode: 0o600 });
+        chmodSync(file, 0o600);
+      } catch {
+        /* the token then lasts until MeshDrop quits */
+      }
+    }
+    this.#token = tok;
+  }
+
+  /** Starts the bridge (once) and returns its base URL, e.g. dav://127.0.0.1:47820/<token>/. */
+  async start(): Promise<string> {
+    if (!this.#server) {
+      const s = createServer((req, res) => void this.#handle(req, res));
+      s.keepAliveTimeout = 30_000;
+      const listen = (port: number) =>
+        new Promise<number>((ok, bad) => {
+          s.once('error', bad);
+          s.listen(port, '127.0.0.1', () => {
+            s.off('error', bad);
+            const a = s.address();
+            ok(typeof a === 'object' && a ? a.port : port);
+          });
+        });
+      this.#port = await listen(this.#want).catch(() => listen(0));
+      this.#server = s;
+      // Harbor Files reads this to show "My devices (MeshDrop)" in its sidebar
+      try {
+        writeFileSync(join(this.#dir, 'fsdav-url'), `dav://127.0.0.1:${this.#port}/${this.#token}/\n`, { mode: 0o600 });
+      } catch {
+        /* no sidebar entry then */
+      }
+    }
+    return `dav://127.0.0.1:${this.#port}/${this.#token}/`;
+  }
+
+  stop(): void {
+    this.#server?.close();
+    this.#server?.closeAllConnections();
+    this.#server = null;
+  }
+
+  /** The folder name a device has in the bridge (aliases made unique). */
+  names(): Map<string, string> {
+    const out = new Map<string, string>();
+    const used = new Set<string>();
+    for (const d of this.#devices()) {
+      const base = (d.alias || 'Device').replace(/[/\\]/g, '_').trim() || 'Device';
+      let n = base;
+      for (let i = 2; used.has(n); i++) n = `${base} (${i})`;
+      used.add(n);
+      out.set(n, d.deviceId);
+    }
+    return out;
+  }
+
+  async #fs(deviceId: string, msg: Record<string, unknown>, ms = 30_000): Promise<Record<string, unknown>> {
+    let r: { status: number; body: unknown };
+    try {
+      r = await this.#send(deviceId, { kind: 'fs', ...msg }, ms);
+    } catch {
+      throw new DavError(502);
+    }
+    if (r.status === 200) return (r.body ?? {}) as Record<string, unknown>;
+    throw new DavError(r.status === 404 ? 404 : r.status === 409 ? 409 : r.status === 403 ? 403 : 502);
+  }
+
+  /** "/<token>/<device>/<root>/a" → the device and its virtual path; null for the top or a stranger. */
+  #parse(url: string | undefined): { segs: string[]; deviceId?: string; vpath: string } | null {
+    const raw = (url ?? '/').split('?')[0]!.split('/').filter(Boolean);
+    let segs: string[];
+    try {
+      segs = raw.map((s) => decodeURIComponent(s));
+    } catch {
+      return null;
+    }
+    if (segs[0] !== this.#token || segs.some((s) => s === '..' || s === '.' || s.includes('\0'))) return null;
+    const rest = segs.slice(1);
+    const deviceId = rest[0] !== undefined ? this.names().get(rest[0]) : undefined;
+    if (rest[0] !== undefined && !deviceId) return { segs, vpath: '\0' };
+    return { segs, deviceId, vpath: '/' + rest.slice(1).join('/') };
+  }
+
+  /** What a path is: the top, a device, a root, or an entry of its parent folder. */
+  async #stat(p: { segs: string[]; deviceId?: string; vpath: string }): Promise<FsEntry> {
+    if (p.vpath === '\0') throw new DavError(404);
+    const depth = p.segs.length - 1; // 0 top, 1 device, 2 root, 3+ inside
+    const name = p.segs[p.segs.length - 1]!;
+    if (depth === 0 || depth === 1) return { name, dir: true, size: 0, mtime: 0 };
+    if (depth === 2) {
+      const roots = ((await this.#fs(p.deviceId!, { op: 'roots' })).roots ?? []) as { name: string }[];
+      if (!roots.some((r) => r.name === name)) throw new DavError(404);
+      return { name, dir: true, size: 0, mtime: 0 };
+    }
+    const parent = p.vpath.slice(0, p.vpath.lastIndexOf('/')) || '/';
+    const l = await this.#fs(p.deviceId!, { op: 'list', path: parent });
+    const e = ((l.entries ?? []) as FsEntry[]).find((x) => x.name === name);
+    if (!e) throw new DavError(404);
+    return e;
+  }
+
+  async #children(p: { segs: string[]; deviceId?: string; vpath: string }): Promise<FsEntry[]> {
+    const depth = p.segs.length - 1;
+    if (depth === 0) return [...this.names().keys()].map((name) => ({ name, dir: true, size: 0, mtime: 0 }));
+    if (depth === 1) {
+      const roots = ((await this.#fs(p.deviceId!, { op: 'roots' })).roots ?? []) as { name: string }[];
+      return roots.map((r) => ({ name: r.name, dir: true, size: 0, mtime: 0 }));
+    }
+    return ((await this.#fs(p.deviceId!, { op: 'list', path: p.vpath })).entries ?? []) as FsEntry[];
+  }
+
+  async #handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    try {
+      // only this machine, and not a web page that rebinds a name to 127.0.0.1
+      const host = String(req.headers.host ?? '').replace(/:\d+$/, '');
+      if (host !== '127.0.0.1' && host !== 'localhost' && host !== '[::1]') throw new DavError(403);
+      const p = this.#parse(req.url);
+      if (!p) throw new DavError(404);
+      const m = req.method ?? 'GET';
+      if (m === 'OPTIONS') {
+        res.writeHead(200, { DAV: '1', Allow: 'OPTIONS, PROPFIND, GET, HEAD, PUT, MKCOL, DELETE, MOVE', 'MS-Author-Via': 'DAV', 'Content-Length': 0 });
+        return void res.end();
+      }
+      if (m === 'PROPFIND') return await this.#propfind(req, res, p);
+      if (m === 'GET' || m === 'HEAD') return await this.#get(req, res, p, m === 'HEAD');
+      if (p.segs.length < 4) throw new DavError(m === 'MKCOL' || m === 'PUT' ? 403 : 405); // the top, devices and roots stay
+      if (m === 'PUT') return await this.#put(req, res, p);
+      req.resume();
+      if (m === 'MKCOL') {
+        await this.#fs(p.deviceId!, { op: 'mkdir', path: p.vpath }).catch((e: unknown) => {
+          throw e instanceof DavError && e.status === 409 ? new DavError(405) : e;
+        });
+        return this.#empty(res, 201);
+      }
+      if (m === 'DELETE') {
+        await this.#fs(p.deviceId!, { op: 'delete', path: p.vpath }, 120_000);
+        return this.#empty(res, 204);
+      }
+      if (m === 'MOVE') {
+        let dest: URL;
+        try {
+          dest = new URL(String(req.headers.destination ?? ''), 'http://127.0.0.1');
+        } catch {
+          throw new DavError(400);
+        }
+        const to = this.#parse(dest.pathname);
+        if (!to || to.deviceId !== p.deviceId || to.segs.length < 4) throw new DavError(502); // only within one device
+        let existed = false;
+        try {
+          await this.#stat(to);
+          existed = true;
+        } catch (e) {
+          if (!(e instanceof DavError && e.status === 404)) throw e;
+        }
+        if (existed) {
+          if (String(req.headers.overwrite ?? 'T').toUpperCase() === 'F') throw new DavError(412);
+          await this.#fs(p.deviceId!, { op: 'delete', path: to.vpath });
+        }
+        await this.#fs(p.deviceId!, { op: 'rename', path: p.vpath, to: to.vpath });
+        return this.#empty(res, existed ? 204 : 201);
+      }
+      throw new DavError(405);
+    } catch (e) {
+      req.resume();
+      const status = e instanceof DavError ? e.status : 500;
+      if (!res.headersSent) this.#empty(res, status);
+      else res.destroy();
+    }
+  }
+
+  #empty(res: ServerResponse, status: number): void {
+    res.writeHead(status, { 'Content-Length': 0 });
+    res.end();
+  }
+
+  async #propfind(req: IncomingMessage, res: ServerResponse, p: { segs: string[]; deviceId?: string; vpath: string }): Promise<void> {
+    req.resume();
+    const self = await this.#stat(p);
+    const depth = String(req.headers.depth ?? '1');
+    const rows: [string[], FsEntry][] = [[p.segs, self]];
+    if (self.dir && depth !== '0') for (const c of await this.#children(p)) rows.push([[...p.segs, c.name], c]);
+    const body =
+      '<?xml version="1.0" encoding="utf-8"?>\n<D:multistatus xmlns:D="DAV:">' +
+      rows
+        .map(([segs, e]) => {
+          const props = [
+            `<D:displayname>${xml(segs.length > 1 ? e.name : 'MeshDrop')}</D:displayname>`,
+            e.dir ? '<D:resourcetype><D:collection/></D:resourcetype>' : '<D:resourcetype/>',
+            e.mtime ? `<D:getlastmodified>${new Date(e.mtime).toUTCString()}</D:getlastmodified>` : '',
+            e.dir ? '' : `<D:getcontentlength>${e.size}</D:getcontentlength><D:getcontenttype>${xml(mimeOf(e.name))}</D:getcontenttype>`,
+          ].join('');
+          return `<D:response><D:href>${xml(href(segs, e.dir))}</D:href><D:propstat><D:prop>${props}</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`;
+        })
+        .join('') +
+      '</D:multistatus>';
+    const buf = Buffer.from(body);
+    res.writeHead(207, { 'Content-Type': 'application/xml; charset=utf-8', 'Content-Length': buf.length });
+    res.end(buf);
+  }
+
+  async #get(req: IncomingMessage, res: ServerResponse, p: { segs: string[]; deviceId?: string; vpath: string }, head: boolean): Promise<void> {
+    req.resume();
+    const e = await this.#stat(p);
+    if (e.dir) {
+      // a plain listing for a browser
+      const list = (await this.#children(p)).map((c) => `<li><a href="${xml(href([...p.segs, c.name], c.dir))}">${xml(c.name)}${c.dir ? '/' : ''}</a></li>`).join('');
+      const buf = Buffer.from(`<!doctype html><meta charset="utf-8"><ul>${list}</ul>`);
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': buf.length });
+      return void res.end(head ? undefined : buf);
+    }
+    let start = 0;
+    let end = e.size - 1;
+    let status = 200;
+    const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
+    if (range && e.size > 0) {
+      if (range[1]) {
+        start = Number(range[1]);
+        if (range[2]) end = Math.min(end, Number(range[2]));
+      } else if (range[2]) {
+        start = Math.max(0, e.size - Number(range[2]));
+      }
+      if (start > end || start >= e.size) {
+        res.writeHead(416, { 'Content-Range': `bytes */${e.size}`, 'Content-Length': 0 });
+        return void res.end();
+      }
+      status = 206;
+    }
+    const len = e.size === 0 ? 0 : end - start + 1;
+    res.writeHead(status, {
+      'Content-Type': mimeOf(e.name),
+      'Content-Length': len,
+      'Accept-Ranges': 'bytes',
+      ...(e.mtime ? { 'Last-Modified': new Date(e.mtime).toUTCString() } : {}),
+      ...(status === 206 ? { 'Content-Range': `bytes ${start}-${end}/${e.size}` } : {}),
+    });
+    if (head || len === 0) return void res.end();
+    let off = start;
+    let closed = false;
+    res.on('close', () => (closed = true));
+    while (off <= end && !closed) {
+      const want = Math.min(FS_READ, end - off + 1);
+      const r = await this.#fs(p.deviceId!, { op: 'read', path: p.vpath, off, len: want }, 60_000);
+      const data = Buffer.from(String(r.data ?? ''), 'base64');
+      if (data.length === 0) break;
+      if (!res.write(data)) await new Promise<void>((ok) => res.once('drain', ok).once('close', ok));
+      off += data.length;
+    }
+    res.end();
+  }
+
+  async #put(req: IncomingMessage, res: ServerResponse, p: { segs: string[]; deviceId?: string; vpath: string }): Promise<void> {
+    let off = 0;
+    let pend: Buffer[] = [];
+    let pendLen = 0;
+    const flush = async (done: boolean) => {
+      const all = Buffer.concat(pend, pendLen);
+      pend = [];
+      pendLen = 0;
+      for (let i = 0; i < all.length || (done && i === 0); i += FS_WRITE) {
+        const piece = all.subarray(i, i + FS_WRITE);
+        const last = done && i + FS_WRITE >= all.length;
+        await this.#fs(p.deviceId!, { op: 'write', path: p.vpath, off, data: piece.toString('base64'), done: last }, 60_000);
+        off += piece.length;
+        if (last) break;
+      }
+    };
+    for await (const chunk of req as AsyncIterable<Buffer>) {
+      pend.push(chunk);
+      pendLen += chunk.length;
+      // keep one piece back so the last request can carry done:true
+      if (pendLen > FS_WRITE * 2) {
+        const all = Buffer.concat(pend, pendLen);
+        const keep = all.length % FS_WRITE || FS_WRITE;
+        pend = [all.subarray(0, all.length - keep)];
+        pendLen = all.length - keep;
+        await flush(false);
+        pend = [all.subarray(all.length - keep)];
+        pendLen = keep;
+      }
+    }
+    await flush(true);
+    this.#empty(res, 201);
+  }
+}

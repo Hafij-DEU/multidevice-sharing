@@ -18,6 +18,13 @@ const html = `<!doctype html>
     <h1>MeshDrop</h1>
     <p class="muted">Sharing with <strong id="owner">…</strong> · <span id="left"></span></p>
   </header>
+  <section id="appbox" class="appbox" hidden>
+    <h2>Have the MeshDrop app?</h2>
+    <p>Open this in the app to pair this phone with <strong id="appowner">this PC</strong> for good: files, clipboard, calls and messages, any time.</p>
+    <a id="appopen" class="btn primary" href="#">Open in the MeshDrop app</a>
+    <a id="appget" class="btn" href="https://github.com/Hafij-DEU/multidevice-sharing/releases/latest" rel="noopener">Get the app</a>
+    <p class="muted small">Or keep using this page below: no app needed.</p>
+  </section>
   <p id="status" role="status"></p>
   <section>
     <h2>Send</h2>
@@ -259,6 +266,24 @@ const js = `(function () {
 
   el('files').addEventListener('change', showChosen);
   el('send').addEventListener('click', send);
+  // The Connection page's QR: '#app=' carries the PC's one-time pair link (never sent to a server).
+  // On Android the button hands it to the MeshDrop app; elsewhere there is no app, so the box stays hidden.
+  function appLink() {
+    var m = /^#app=([^&]+)$/.exec(location.hash || '');
+    if (!m) return;
+    var link;
+    try { link = decodeURIComponent(m[1]); } catch (e) { return; }
+    if (link.indexOf('meshdrop://pair?') !== 0 || link.length > 2048) return;
+    if (!/Android/i.test(navigator.userAgent)) return;
+    var owner = /[?&]n=([^&]*)/.exec(link);
+    if (owner) { try { el('appowner').textContent = decodeURIComponent(owner[1]); } catch (e) { /* keep the default */ } }
+    var get = el('appget').href;
+    el('appopen').href = 'intent://pair?' + link.slice('meshdrop://pair?'.length) +
+      '#Intent;scheme=meshdrop;package=io.github.hafijbge.meshdrop;S.browser_fallback_url=' + encodeURIComponent(get) + ';end';
+    el('appbox').hidden = false;
+  }
+  appLink();
+
   loadSession().then(loadShared).catch(function () {});
   setInterval(function () { if (!over) loadShared().catch(function () {}); tick(); }, 5000);
 })();
@@ -287,6 +312,11 @@ button.primary { display: block; width: 100%; background: var(--grad); color: #f
 button:disabled { opacity: .5; cursor: default; }
 progress { width: 100%; margin-top: 10px; accent-color: #a855f7; }
 a { color: var(--accent); font-weight: 600; }
+.appbox { border: 1px solid rgba(124, 58, 237, .35); }
+.appbox p { margin: 0 0 12px; }
+.btn { display: block; text-align: center; text-decoration: none; padding: 12px 18px; border-radius: 12px; margin: 0 0 8px; border: 1px solid rgba(124, 58, 237, .35); }
+.btn.primary { background: var(--grad); color: #fff; border: 0; box-shadow: 0 4px 14px rgba(168, 85, 247, .35); }
+.small { font-size: .85rem; margin: 4px 0 0 !important; }
 `;
 
 export const GUEST_PAGE = { html, js, css } as const;

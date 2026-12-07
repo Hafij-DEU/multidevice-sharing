@@ -85,6 +85,11 @@ public final class Invite {
         return new Addr(host, port);
     }
 
+    /** A host:port (or [v6]:port) address, as in the l= parameter. */
+    static Addr addrOf(String s) {
+        return addr(s);
+    }
+
     private static String url(String u) {
         URI p;
         try {

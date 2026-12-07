@@ -1,0 +1,16 @@
+{
+  "note": "QR pair link v1 (mesh/pairlink.ts, PairLink.java): both sides must parse uri to link and compute proof.",
+  "uri": "meshdrop://pair?v=1&s=AAECAwQFBgcICQoLDA0ODw&i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&n=Hafij%E2%80%99s%20PC%20%26%20co&l=192.168.1.5%3A53317&l=%5Bfe80%3A%3A1%5D%3A53317&e=1700000000",
+  "link": {
+    "secretHex": "000102030405060708090a0b0c0d0e0f",
+    "owner": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "alias": "Hafij’s PC & co",
+    "lan": [
+      "192.168.1.5:53317",
+      "[fe80::1]:53317"
+    ],
+    "expiresAt": 1700000000000
+  },
+  "phone": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "proof": "Os4GY6MGkrUX1XEt2sJdo1gIK5JhouquxJt2H+wcKgk="
+}

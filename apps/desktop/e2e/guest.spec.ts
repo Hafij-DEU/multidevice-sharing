@@ -15,7 +15,7 @@ test('a guest browser sends after the owner accepts, and downloads what the owne
   try {
     const win = await app.firstWindow();
     await expect(win.getByText('Starting…')).toHaveCount(0);
-    await openPage(win, 'Guests');
+    await openPage(win, 'Share with a browser');
     await win.getByRole('button', { name: 'Show a guest QR code' }).click();
     await expect(win.getByAltText('Guest QR code')).toBeVisible();
     const url = await win.getByLabel('Guest link').inputValue();

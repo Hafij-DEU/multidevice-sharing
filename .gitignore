@@ -1,10 +1,13 @@
 node_modules/
 dist/
+apps/desktop/src/main/gdrive-defaults.local.ts
 .vitest-tmp/
 .superpowers/
 apps/desktop/test-results/
 apps/desktop/playwright-report/
 apps/desktop/dist-deb/
+apps/desktop/build/engines/
 apps/desktop/dist-linux/
 apps/desktop/dist-win/
 addons/share/dist-deb/
+apps/desktop/build/engines/

@@ -40,6 +40,8 @@ linux:
       to: meshdrop-bt.py
     - from: build/meshdrop-evdev.py
       to: meshdrop-evdev.py
+    - from: build/engines
+      to: engines
   category: Network;FileTransfer
   executableName: meshdrop-desktop
   icon: build/icons

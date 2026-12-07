@@ -138,6 +138,8 @@ export interface Settings {
   kvm: KvmSettings;
   /** Links sent from your own devices with "Open on device" open in the browser. */
   openLinks: boolean;
+  /** Your paired devices may open this device's files (Home on a PC, internal storage on a phone). */
+  shareFiles: boolean;
   /** Show notifications forwarded from your phones. */
   phoneNotifications: boolean;
   /** M11: print files your devices send with "Print". */
@@ -277,6 +279,8 @@ export interface AppState {
   keepAlive?: { batteryUnrestricted: boolean; rom: 'miui' | 'hios' | 'stock'; steps: { id: string; label: string; done?: boolean }[] };
   /** Files shared into MeshDrop (Android share menu, Files → Send with MeshDrop), waiting for takeSharedItems(). */
   sharedPending?: number;
+  /** Android: paired devices can open this phone's files now (the user gave MeshDrop file access). */
+  fsAllowed?: boolean;
   /** Android: the meshdrop://join link the app was opened with (pre-fills the join box until a join is tried). */
   joinLink?: string;
   /** Mesh members (for the Mesh page). */
@@ -406,6 +410,133 @@ export type RemoteEvent =
   | { t: 'key'; k: string; mods?: string[] }
   | { t: 'laser'; x: number; y: number; on: boolean };
 
+export interface DeskLaunchOpts {
+  serial: string;
+  /** app: its own window (Standalone); group: inside the phone's App Group window. */
+  mode: 'desktop' | 'mirror' | 'app' | 'group';
+  pkg?: string;
+  /** The app's name, for the window title and the taskbar. */
+  label?: string;
+  resolution?: string;
+  /** Window size preset for standalone app launches (e.g. '480x960', '1280x800', '1920x1080'). */
+  appSize?: string;
+  fps?: number;
+  bitrate?: number;
+  audio?: boolean;
+  turnScreenOff?: boolean;
+  stayAwake?: boolean;
+}
+
+export interface ExtendoOpts {
+  mode?: 'extend' | 'mirror';
+  monitor?: string;
+  fps?: number;
+  bitrate?: number;
+  scale?: number;
+  usb?: boolean;
+  wifi?: boolean;
+}
+
+/** One Android Desk window on this PC (a scrcpy window). */
+export interface DeskWindowView {
+  id: number;
+  serial: string;
+  kind: 'desktop' | 'mirror' | 'app' | 'group';
+  label: string;
+  pkg?: string;
+  /** This window has the phone's sound (only the first one of a phone can). */
+  audio?: boolean;
+  /** The virtual display it shows (desktop, app and group windows). */
+  displayId?: number;
+  /** App windows: portrait (taller than wide) or landscape. */
+  orient?: 'portrait' | 'landscape';
+  /** App Group: the apps open in it, and the one in front. */
+  apps?: string[];
+  active?: string;
+}
+
+/** A phone's quick settings as read over adb (absent: could not be read). */
+export interface PhoneQuickState {
+  wifi?: boolean;
+  bluetooth?: boolean;
+  dnd?: boolean;
+  ringer?: 'normal' | 'vibrate' | 'silent';
+  /** Screen brightness, 0–255 on most phones (some use a bigger range). */
+  brightness?: number;
+  autoBrightness?: boolean;
+  /** A SIM is in and ready: the phone can call and send SMS. */
+  sim?: boolean;
+}
+
+export interface EngineStatusView {
+  androidDesk: boolean;
+  deskCount: number;
+  windows?: DeskWindowView[];
+  extendo: boolean;
+  extendoLogs: string[];
+}
+
+export interface GDriveFileView {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  md5Checksum?: string;
+  modifiedTime?: string;
+  isFolder: boolean;
+}
+
+export interface GDriveTransferView {
+  id: string;
+  direction: 'upload' | 'download';
+  localPath: string;
+  driveId: string;
+  fileName: string;
+  totalBytes: number;
+  doneBytes: number;
+  deleteLocalAfter: boolean;
+  status: 'active' | 'paused' | 'completed' | 'failed';
+  speedBps: number;
+  message: string;
+  updatedAt: number;
+}
+
+export interface GDriveLiveRuleView {
+  id: string;
+  localPath: string;
+  driveFolderId: string;
+  driveFolderName: string;
+  deleteLocalAfter: boolean;
+  enabled: boolean;
+  lastSyncAt?: number;
+  lastStatus?: string;
+}
+
+export interface GDriveStateView {
+  authenticated: boolean;
+  accountEmail?: string;
+  quotaUsageBytes: number;
+  quotaLimitBytes: number;
+  totalFreedBytes: number;
+  config: {
+    clientId: string;
+    hasClientSecret: boolean;
+    smallConcurrency: number;
+    largeConcurrency: number;
+    chunkSizeMb: number;
+    mountPath: string;
+    rcloneRemote: string;
+    webdavUrl: string;
+  };
+  mount: {
+    rcloneInstalled: boolean;
+    mounted: boolean;
+    mountPath: string;
+  };
+  transfers: GDriveTransferView[];
+  liveRules: GDriveLiveRuleView[];
+}
+
 export interface DesktopApi {
   getState(): Promise<AppState>;
   onState(cb: (s: AppState) => void): () => void;
@@ -415,6 +546,10 @@ export interface DesktopApi {
   ringStop(): Promise<void>;
   /** Keyboard and mouse: pair with a phone's wireless debugging (its "ip:port" and 6-digit code). */
   kvmPair(hostPort: string, code: string): Promise<void>;
+  /** Start QR pairing for Android wireless debugging (generates QR SVG and polls adb mDNS). */
+  kvmQrStart?(): Promise<void>;
+  /** Cancel an in-progress wireless debugging QR pairing session. */
+  kvmQrStop?(): Promise<void>;
   /** Keyboard and mouse: look again for phones adb can see. */
   kvmAdbRefresh(): Promise<void>;
   /** Keyboard and mouse: bring the pointer back to this PC now. */
@@ -456,8 +591,46 @@ export interface DesktopApi {
    * adb). Absent on Android.
    */
   setupPhones?(): Promise<{ serial: string; model: string; status: 'done' | 'unauthorized' | 'not-installed' | 'offline' | 'failed'; steps: { label: string; ok: boolean }[]; hint?: string }[]>;
-  /** PC (Linux): opens Android Desk, the DeX-style phone desktop, or its download page when it is not installed. */
-  openAndroidDesk?(): Promise<'opened' | 'download'>;
+  /** PC (Linux): lists installed apps on an ADB-connected phone. */
+  deskApps?(serial: string): Promise<{ pkg: string; label: string; system?: boolean }[]>;
+  /** PC (Linux): app icons as data URLs (cached; missing ones fetched from the phone unless fetch is false). */
+  deskIcons?(serial: string, pkgs: string[], fetch?: boolean): Promise<Record<string, string>>;
+  /** PC (Linux): launches a phone desktop, mirror, or single app window via built-in scrcpy; returns the window id. */
+  deskLaunch?(opts: DeskLaunchOpts): Promise<number>;
+  /** PC (Linux): opens an app in the phone's App Group window (starts the group when there is none). */
+  deskGroupOpen?(opts: DeskLaunchOpts & { pkg: string }): Promise<number>;
+  /** PC (Linux): closes one app of an App Group window. */
+  deskGroupClose?(id: number, pkg: string): Promise<void>;
+  /** PC (Linux): closes one Android Desk window. */
+  deskClose?(id: number): Promise<void>;
+  /** Turns an app window portrait or landscape (the app moves to a new window, keeping its state); the new window's id. */
+  deskOrient?(id: number, orient: 'portrait' | 'landscape'): Promise<number>;
+  /** PC (Linux): stops all active Android Desk & Mirroring sessions. */
+  deskStopAll?(): Promise<void>;
+  /** PC (Linux): sends an Android keyevent (Home/Back/Recents/Power) via ADB. */
+  deskKey?(serial: string, keycode: number, displayId?: number): Promise<void>;
+  /** PC (Linux): recent call log from an ADB-connected phone. */
+  phoneCalls?(serial: string): Promise<{ number: string; name?: string; date: number; type: number; duration: number }[]>;
+  /** PC (Linux): dials a number on an ADB-connected phone. */
+  phoneDial?(serial: string, number: string): Promise<void>;
+  /** PC (Linux): recent SMS messages from an ADB-connected phone. */
+  phoneSms?(serial: string): Promise<{ address: string; body: string; date: number; type: number }[]>;
+  /** PC (Linux): opens/pre-fills an SMS on an ADB-connected phone. */
+  phoneSendSms?(serial: string, address: string, body: string): Promise<void>;
+  /** PC (Linux): triggers a quick phone setting over ADB (Wi-Fi, Bluetooth, DND, ringer, brightness, volume). */
+  phoneQuickSetting?(serial: string, action: string): Promise<void>;
+  /** PC (Linux): the phone's quick settings now (Wi-Fi, Bluetooth, Do Not Disturb, ringer, brightness). */
+  phoneQuickState?(serial: string): Promise<PhoneQuickState>;
+  /** PC (Linux): lists monitors available to Extendo. */
+  extendoMonitors?(): Promise<string[]>;
+  /** PC (Linux): starts built-in Extendo headlessly (no separate Extendo window). */
+  extendoStart?(opts?: ExtendoOpts): Promise<void>;
+  /** PC (Linux): stops built-in headless Extendo. */
+  extendoStop?(): Promise<void>;
+  /** PC (Linux): sends toggle-mode or disconnect to the running headless Extendo. */
+  extendoAction?(action: 'toggle-mode' | 'disconnect'): Promise<void>;
+  /** PC (Linux): status of built-in Android Desk & Mirroring and Extendo engines. */
+  engineStatus?(): Promise<EngineStatusView>;
   /** M11 phone as scanner (Android): a photo of a page, as a one-page PDF to send (null: cancelled). */
   scanDocument?(): Promise<SendItemInput | null>;
   /** M13 handoff. PC: send the browser's current page to a phone. Phone: open the PC's current page here. */
@@ -498,7 +671,7 @@ export interface DesktopApi {
   relaysSet(relays: { deviceId: string; urls: string[] }[]): Promise<void>;
   /** `group`: one QR any of your devices can scan (up to 20, 15 min); default single use (5 min). */
   createInvite(group?: boolean): Promise<{ uri: string; qrSvg: string; expiresAt: number }>;
-  join(uri: string): Promise<'member' | 'provisional'>;
+  join(uri: string): Promise<'member' | 'provisional' | 'paired'>;
   revoke(deviceId: string): Promise<void>;
   exportRecovery(path: string, passphrase: string): Promise<void>;
   importRecovery(path: string, passphrase: string): Promise<void>;
@@ -506,6 +679,30 @@ export interface DesktopApi {
   /** Hands the interface language's table (English → translation) to the native side: tray, notifications. */
   setLang(table: Record<string, string>): Promise<void>;
   guestStart(): Promise<{ url: string; qrSvg: string; expiresAt: number }>;
+  /**
+   * The Connection page's one QR: `url` is the guest page with this PC's one-time pair link after '#'
+   * (a browser uses the page; its "Open in the app" button pairs the MeshDrop app). `appUri`/`appQrSvg`:
+   * the pair link alone, for the app's own scanner. Desktop only (absent on phones).
+   */
+  connectStart?(): Promise<{ url: string; appUri: string; qrSvg: string; appQrSvg: string; expiresAt: number }>;
+  connectEnd?(): Promise<void>;
+  /** Adds a paired device to this PC's mesh (it joins by itself). */
+  meshAdd?(deviceId: string): Promise<void>;
+  /**
+   * Device files: one request to a paired device's shared folders. op 'roots' → {roots:[{name,path}]},
+   * 'list' {path} → {path, entries:[{name,dir,size,mtime}]}, 'mkdir'/'delete' {path}, 'rename' {path,to}.
+   */
+  fsCall?(deviceId: string, msg: { op: 'roots' | 'list' | 'mkdir' | 'delete' | 'rename'; path?: string; to?: string }): Promise<Record<string, unknown>>;
+  /** Device files: copies a paired device's file into the inbox; its local path (open it with openFile). */
+  fsGet?(deviceId: string, path: string): Promise<string>;
+  /** Device files: copies picked files (pickFiles) into a folder of a paired device. */
+  fsPut?(deviceId: string, dir: string, paths: string[]): Promise<void>;
+  /** Device files (phone): opens the system screen that lets MeshDrop open this phone's files. */
+  fsPermission?(): Promise<void>;
+  /** Device files: opens a paired device's folders (all devices without an id) in Harbor Files or the file manager. */
+  fsOpenApp?(deviceId?: string): Promise<'harbor' | 'files' | 'old' | 'none'>;
+  /** Device files: the private local WebDAV address of a paired device's folders (for any file manager). */
+  fsDavUrl?(deviceId?: string): Promise<string>;
   guestEnd(): Promise<void>;
   guestShare(paths: string[]): Promise<void>;
   guestUnshare(id: string): Promise<void>;
@@ -562,6 +759,35 @@ export interface DesktopApi {
   qrShareStop?(): Promise<QrShareStatus>;
   /** Opens a received file (its `located` path) in another app. */
   qrShareOpen?(located: string): Promise<void>;
+  /** Google Drive 5 TB sync, reboot-safe resumable transfers, live sync & Harbor Files mount. */
+  gdriveState?(): Promise<GDriveStateView>;
+  gdriveSaveConfig?(patch: {
+    clientId?: string;
+    clientSecret?: string;
+    smallConcurrency?: number;
+    largeConcurrency?: number;
+    chunkSizeMb?: number;
+    mountPath?: string;
+    rcloneRemote?: string;
+  }): Promise<GDriveStateView>;
+  gdriveAuthStart?(): Promise<void>;
+  gdriveLogout?(): Promise<GDriveStateView>;
+  gdriveRefreshAbout?(): Promise<GDriveStateView>;
+  gdriveList?(parentId: string, search?: string): Promise<GDriveFileView[]>;
+  gdriveCreateFolder?(name: string, parentId: string): Promise<string>;
+  gdriveTrash?(fileId: string): Promise<void>;
+  gdriveUploadFolder?(localDir: string, driveParentId: string, deleteLocalAfter: boolean): Promise<{ queued: number }>;
+  gdriveUploadFile?(localPath: string, driveParentId: string, deleteLocalAfter: boolean): Promise<GDriveTransferView>;
+  gdriveDownloadFile?(driveFileId: string, fileName: string, totalBytes: number): Promise<GDriveTransferView>;
+  gdrivePause?(id: string): Promise<GDriveStateView>;
+  gdriveResume?(id: string): Promise<GDriveStateView>;
+  gdriveRemoveTransfer?(id: string): Promise<GDriveStateView>;
+  gdriveCancelAll?(): Promise<GDriveStateView>;
+  gdriveLiveAdd?(localPath: string, driveFolderId: string, driveFolderName: string, deleteLocalAfter: boolean): Promise<GDriveStateView>;
+  gdriveLiveRemove?(id: string): Promise<GDriveStateView>;
+  gdriveLiveSyncNow?(id: string): Promise<GDriveStateView>;
+  gdriveMountStart?(): Promise<GDriveStateView>;
+  gdriveMountStop?(): Promise<GDriveStateView>;
 }
 
 declare global {
@@ -618,4 +844,6 @@ export interface KvmView {
   directRule?: boolean;
   /** The shortcut was pressed: the next push past a phone's edge goes there. */
   armed?: boolean;
+  /** Wireless debugging QR pairing session state (active while user is pairing by QR). */
+  qrPair?: { state: 'waiting' | 'paired' | 'error'; svg?: string; message?: string };
 }

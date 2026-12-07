@@ -73,37 +73,32 @@ export function introsHidden(): number {
   return hiddenIntros().length;
 }
 
-/** The picture card: what this page does, drawn; Dismiss hides it on this device. */
-export function Intro({ id }: { id: PageId }) {
-  const [hidden, setH] = useState(() => hiddenIntros().includes(id));
-  useEffect(() => {
-    const on = () => setH(hiddenIntros().includes(id));
-    introListeners.add(on);
-    return () => void introListeners.delete(on);
-  }, [id]);
-  if (hidden || !hasArt(id)) return null;
+/** The picture card: what this page does, drawn. */
+export function Intro({ id, hint }: { id: PageId; hint?: string }) {
+  if (!hasArt(id)) return null;
   const p = PAGE[id];
   return (
     <div className="intro" style={{ '--pa1': p.colors[0], '--pa2': p.colors[1] } as CSSProperties}>
       <PageArt id={id} />
       <div className="intro-text">
         <p className="intro-title">{t(p.name)}</p>
-        <p className="muted">{t(p.hint)}</p>
-        <button onClick={() => setHidden([...hiddenIntros().filter((x) => x !== id), id])}>{t('Dismiss')}</button>
+        <p className="muted">{t(hint ?? p.hint)}</p>
       </div>
     </div>
   );
 }
 
 /** A page's head: icon, title, what it does, and (optional) its main switch on the right. */
-export function PageHead({ id, back, onBack, toggle, extra }: {
+export function PageHead({ id, hint, back, onBack, toggle, extra }: {
   id: PageId;
+  hint?: string;
   back?: string;
   onBack?: () => void;
   toggle?: { checked: boolean; onChange: (on: boolean) => void; label: string; disabled?: boolean };
   extra?: ReactNode;
 }) {
   const p = PAGE[id];
+  const sub = hint ?? p.hint;
   return (
     <header className="phead">
       {back && onBack && (
@@ -114,16 +109,18 @@ export function PageHead({ id, back, onBack, toggle, extra }: {
       <div className="phead-main">
         <PageIcon id={id} size="md" />
         <div className="phead-text">
-          <h1>{t(p.name)}</h1>
-          {p.hint && <p className="muted">{t(p.hint)}</p>}
+          <div className="phead-title">
+            <h1>{t(p.name)}</h1>
+            {toggle && (
+              <label className={`phead-toggle${toggle.checked ? ' on' : ''}`}>
+                <Switch checked={toggle.checked} onChange={toggle.onChange} label={t(toggle.label)} disabled={toggle.disabled} />
+                <span className="phead-state">{toggle.checked ? t('On') : t('Off')}</span>
+              </label>
+            )}
+          </div>
+          {sub && <p className="muted">{t(sub)}</p>}
         </div>
         {extra}
-        {toggle && (
-          <label className="phead-toggle">
-            <span className="muted">{toggle.checked ? t('On') : t('Off')}</span>
-            <Switch checked={toggle.checked} onChange={toggle.onChange} label={t(toggle.label)} disabled={toggle.disabled} />
-          </label>
-        )}
       </div>
     </header>
   );

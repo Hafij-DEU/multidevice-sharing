@@ -2,11 +2,11 @@
 // tap it and it happens, tap again and it stops; the tile itself says whether it is on. No
 // instructions to read and no "go to the other device": a tile works from whichever device you hold.
 // The tile layout follows TwinDesk's device tiles (GPL-3.0, inukaasith); MeshDrop's own theme.
-import { useState, type CSSProperties } from 'react';
-import type { AppState, DeviceView, KvmSide } from '../../shared/api.ts';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import type { AppState, DeviceView, KvmSide, PhoneQuickState } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { mark, t } from '../i18n.ts';
-import { openAndroidDesk } from '../pages/Remote.tsx';
+import { fmtBytes } from '../format.ts';
 import { Peer } from './Peer.tsx';
 
 export type TileId = 'allow' | 'send' | 'webcam' | 'mic' | 'flip' | 'phoneSound' | 'pcSound' | 'btAudio' | 'kvm' | 'control' | 'desk' | 'extendo' | 'ring';
@@ -194,7 +194,14 @@ function tilesFor(state: AppState, run: Run, d: DeviceView, ringing: boolean, se
         },
       });
     }
-    if (!WINDOWS && window.meshdrop.openAndroidDesk) add('desk', { ready: true, tap: () => run(openAndroidDesk) });
+    const adbFirst = (state.kvm?.adb ?? []).find((x) => x.state === 'device')?.serial;
+    if (!WINDOWS && window.meshdrop.deskLaunch) {
+      add('desk', {
+        ready: !!adbFirst,
+        note: adbFirst ? undefined : t('Needs ADB'),
+        tap: () => (adbFirst ? run(() => window.meshdrop.deskLaunch!({ serial: adbFirst, mode: 'desktop', resolution: '1920x1080', fps: 60, bitrate: 16, audio: true, stayAwake: true })) : undefined),
+      });
+    }
   }
 
   if (!android) {
@@ -268,10 +275,29 @@ export function DeviceCard({ state, run, d, only }: { state: AppState; run: Run;
           </strong>
           <span className="muted">
             <span className={`status-dot${d.reach === 'offline' ? '' : ' on'}`} aria-hidden="true" /> {reach}
-            {st?.battery && ` · ${st.battery.level}%${st.battery.charging ? ' ⚡' : ''}`}
+            {only && st?.battery && ` · ${st.battery.level}%${st.battery.charging ? ' ⚡' : ''}`}
           </span>
         </span>
       </header>
+      {!only && st && (st.battery || st.signal || st.storage) && (
+        <div className="dcard-health" aria-label={t('Device status')}>
+          {st.battery && (
+            <span className="health-pill">
+              🔋 {st.battery.level}%{st.battery.charging ? ' ⚡' : ''}
+            </span>
+          )}
+          {st.signal && (
+            <span className="health-pill">
+              📶 {st.signal.level}/4{st.signal.type ? ` ${st.signal.type}` : ''}
+            </span>
+          )}
+          {st.storage && (
+            <span className="health-pill">
+              💾 {t('{size} free', { size: fmtBytes(st.storage.free) })}
+            </span>
+          )}
+        </div>
+      )}
       <div className="dtiles">
         {tiles.map((x) => (
           <TileButton key={x.id} tile={x} />
@@ -303,5 +329,261 @@ export function DeviceDeck({ state, run, only, onPair }: { state: AppState; run:
         <DeviceCard key={d.deviceId} state={state} run={run} d={d} only={only} />
       ))}
     </div>
+  );
+}
+
+/** Sidebar-launched detail view for one connected device: its full action card + Phone Quick Settings (ADB). */
+/** The adb serial of a paired phone: its Keyboard-and-mouse serial, else the adb phone at its LAN address, else the only one. */
+export function adbSerialOf(state: AppState, d: DeviceView): string | undefined {
+  const adb = (state.kvm?.adb ?? []).filter((x) => x.state === 'device');
+  const set = state.settings.kvm?.targets.find((x) => x.deviceId === d.deviceId)?.serial;
+  if (set && adb.some((x) => x.serial === set)) return set;
+  const byIp = d.host ? adb.find((x) => x.serial.split(':')[0] === d.host) : undefined;
+  return byIp?.serial ?? (adb.length === 1 ? adb[0]!.serial : undefined);
+}
+
+const QS_ICON = {
+  wifi: 'M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0M12 20h.01',
+  bt: 'M7 7l10 10-5 5V2l5 5L7 17',
+  dnd: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12h8',
+  auto: 'M12 3v2M12 19v2M5 5l1.5 1.5M17.5 17.5 19 19M3 12h2M19 12h2M5 19l1.5-1.5M17.5 6.5 19 5M9 15l3-7 3 7M10 13h4',
+  ring: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
+  vibrate: 'M8 4h8v16H8zM4 8v8M20 8v8',
+  silent: 'M6 8a6 6 0 0 1 9.3-5M18 8c0 7 3 9 3 9H9M10.3 21a1.94 1.94 0 0 0 3.4 0M3 3l18 18',
+  sunLow: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
+  sunHigh: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
+  volDown: 'M11 5 6 9H2v6h4l5 4V5zM16 12h5',
+  volUp: 'M11 5 6 9H2v6h4l5 4V5zM16 12h6M19 9v6',
+  mute: 'M11 5 6 9H2v6h4l5 4V5zM22 9l-6 6M16 9l6 6',
+  power: 'M12 3v8M6.3 7.3a8 8 0 1 0 11.4 0',
+  shot: 'M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+};
+function QsIcon({ d, size = 20 }: { d: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
+
+/** One device on its own: its health, every tile for it, and (a phone over adb) its quick settings. */
+export function DeviceControlView({ state, run, device, onBack }: { state: AppState; run: Run; device: DeviceView; onBack: () => void }) {
+  const android = state.platform === 'android';
+  const serial = adbSerialOf(state, device);
+  const [ringing, setRinging] = useState(false);
+  const [qsState, setQs] = useState<PhoneQuickState | null>(null);
+  const [bright, setBright] = useState<number | null>(null);
+  const tiles = tilesFor(state, run, device, ringing, setRinging);
+  const st = state.deviceStatus?.[device.deviceId];
+  const away = device.reach === 'offline';
+  const reach = away ? t('Away') : device.reach === 'bt' ? t('Bluetooth') : device.reach === 'lan' ? t('Nearby') : t('Online');
+  const pc = isPc(device);
+  const canQs = !android && !WINDOWS && !!window.meshdrop.phoneQuickSetting && !pc;
+
+  const read = useCallback(() => {
+    if (!serial || !window.meshdrop.phoneQuickState) return;
+    void window.meshdrop.phoneQuickState(serial).then(setQs, () => setQs(null));
+  }, [serial]);
+  useEffect(() => {
+    setQs(null);
+    if (!canQs || !serial) return;
+    read();
+    const id = setInterval(read, 5000);
+    return () => clearInterval(id);
+  }, [serial, canQs, read]);
+
+  const qs = (action: string, ok?: string) => {
+    if (!serial || !window.meshdrop.phoneQuickSetting) return;
+    void run(async () => {
+      await window.meshdrop.phoneQuickSetting!(serial, action);
+      setTimeout(read, 400);
+    }, ok);
+  };
+  const max = Math.max(255, qsState?.brightness ?? 0);
+  const level = bright ?? qsState?.brightness ?? Math.round(max / 2);
+
+  const toggles: { id: string; label: string; icon: string; on?: boolean; colors: [string, string]; flip: (on: boolean) => void }[] = [
+    { id: 'wifi', label: t('Wi-Fi'), icon: QS_ICON.wifi, on: qsState?.wifi, colors: ['#3b82f6', '#6366f1'], flip: (on) => qs(on ? 'wifi-on' : 'wifi-off') },
+    { id: 'bt', label: t('Bluetooth'), icon: QS_ICON.bt, on: qsState?.bluetooth, colors: ['#0ea5e9', '#3b82f6'], flip: (on) => qs(on ? 'bt-on' : 'bt-off') },
+    { id: 'dnd', label: t('Do Not Disturb'), icon: QS_ICON.dnd, on: qsState?.dnd, colors: ['#8b5cf6', '#6366f1'], flip: (on) => qs(on ? 'dnd-on' : 'dnd-off') },
+    { id: 'auto', label: t('Auto brightness'), icon: QS_ICON.auto, on: qsState?.autoBrightness, colors: ['#f59e0b', '#f97316'], flip: (on) => qs(on ? 'bright-auto' : `bright:${level}`) },
+  ];
+
+  return (
+    <section className="dctl">
+      <div className="dctl-bar">
+        <button type="button" className="dctl-back" onClick={onBack}>
+          <QsIcon d="M15 18l-6-6 6-6" size={16} /> {t('Home')}
+        </button>
+        {!android && state.kvm && (
+          <button type="button" className="dctl-again" onClick={() => void run(() => window.meshdrop.kvmAdbRefresh())}>
+            {t('Look again')}
+          </button>
+        )}
+      </div>
+
+      <header className={`dctl-hero${away ? ' away' : ''}`}>
+        <span className="dctl-hero-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d={pc && device.deviceType ? DEVICE_ICON.pc : DEVICE_ICON.phone} />
+          </svg>
+        </span>
+        <span className="dctl-hero-text">
+          <h1>
+            <Peer text={device.alias} />
+          </h1>
+          <span className="dctl-hero-sub">
+            <span className={`status-dot${away ? '' : ' on'}`} aria-hidden="true" /> {reach}
+            {serial && <span className="dctl-tag">{/^[\d.]+:\d+$/.test(serial) ? t('Wireless debugging') : t('USB')}</span>}
+          </span>
+        </span>
+        {st && (st.battery || st.signal || st.storage) && (
+          <span className="dctl-stats" aria-label={t('Device status')}>
+            {st.battery && (
+              <span className="dctl-stat">
+                <span className="dctl-stat-k">{t('Battery')}</span>
+                <span className="dctl-stat-v">
+                  {st.battery.level}%{st.battery.charging ? ' ⚡' : ''}
+                </span>
+                <span className="dctl-meter">
+                  <span style={{ width: `${st.battery.level}%`, background: st.battery.level < 20 ? 'var(--bad)' : 'var(--ok)' }} />
+                </span>
+              </span>
+            )}
+            {st.signal && (
+              <span className="dctl-stat">
+                <span className="dctl-stat-k">{st.signal.type ?? t('Signal')}</span>
+                <span className="dctl-stat-v">{st.signal.level}/4</span>
+                <span className="dctl-bars" aria-hidden="true">
+                  {[1, 2, 3, 4].map((b) => (
+                    <span key={b} className={b <= st.signal!.level ? 'on' : ''} style={{ height: `${b * 25}%` }} />
+                  ))}
+                </span>
+              </span>
+            )}
+            {st.storage && (
+              <span className="dctl-stat">
+                <span className="dctl-stat-k">{t('Storage')}</span>
+                <span className="dctl-stat-v">{t('{size} free', { size: fmtBytes(st.storage.free) })}</span>
+              </span>
+            )}
+          </span>
+        )}
+      </header>
+
+      {tiles.length > 0 && (
+        <>
+          <h2 className="dctl-label">{t('Controls')}</h2>
+          <div className="dtiles dctl-tiles">
+            {tiles.map((x) => (
+              <TileButton key={x.id} tile={x} />
+            ))}
+          </div>
+        </>
+      )}
+
+      {canQs && (
+        <>
+          <div className="dctl-label-row">
+            <h2 className="dctl-label">{t('Phone quick settings')}</h2>
+            <span className={`dctl-pill${serial ? ' ok' : ''}`}>{serial ? (qsState ? t('Live') : t('Reading…')) : t('Needs ADB')}</span>
+          </div>
+          {!serial ? (
+            <div className="dctl-empty">
+              <strong>{t('Wireless debugging isn’t set up')}</strong>
+              <span className="muted">{t('Connect this phone by USB or pair Wireless debugging on Home to control phone settings.')}</span>
+            </div>
+          ) : (
+            <div className="dctl-qs">
+              <div className="dctl-toggles">
+                {toggles.map((x) => (
+                  <button
+                    key={x.id}
+                    type="button"
+                    role="switch"
+                    aria-checked={!!x.on}
+                    className={`dctl-toggle${x.on ? ' on' : ''}`}
+                    style={{ '--t1': x.colors[0], '--t2': x.colors[1] } as CSSProperties}
+                    onClick={() => x.flip(!x.on)}
+                  >
+                    <span className="dctl-toggle-ico">
+                      <QsIcon d={x.icon} />
+                    </span>
+                    <span className="dctl-toggle-text">
+                      <strong>{x.label}</strong>
+                      <span>{x.on === undefined ? '—' : x.on ? t('On') : t('Off')}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="dctl-panel">
+                <span className="dctl-panel-k">{t('Ringer mode')}</span>
+                <span className="dctl-seg" role="radiogroup" aria-label={t('Ringer mode')}>
+                  {(
+                    [
+                      ['normal', 'ringer-normal', t('Ring'), QS_ICON.ring],
+                      ['vibrate', 'ringer-vibrate', t('Vibrate'), QS_ICON.vibrate],
+                      ['silent', 'ringer-silent', t('Silent'), QS_ICON.silent],
+                    ] as const
+                  ).map(([v, action, label, icon]) => (
+                    <button key={v} type="button" role="radio" aria-checked={qsState?.ringer === v} className={qsState?.ringer === v ? 'active' : ''} onClick={() => qs(action)}>
+                      <QsIcon d={icon} size={16} /> {label}
+                    </button>
+                  ))}
+                </span>
+              </div>
+
+              <div className="dctl-panel">
+                <span className="dctl-panel-k">{t('Brightness')}</span>
+                <span className="dctl-slider">
+                  <QsIcon d={QS_ICON.sunLow} size={16} />
+                  <input
+                    type="range"
+                    min={1}
+                    max={max}
+                    value={level}
+                    aria-label={t('Brightness')}
+                    onChange={(e) => setBright(Number(e.target.value))}
+                    onPointerUp={() => bright !== null && (qs(`bright:${bright}`), setBright(null))}
+                    onKeyUp={() => bright !== null && (qs(`bright:${bright}`), setBright(null))}
+                    style={{ '--fill': `${(level / max) * 100}%` } as CSSProperties}
+                  />
+                  <QsIcon d={QS_ICON.sunHigh} size={18} />
+                </span>
+              </div>
+
+              <div className="dctl-panel dctl-panel-row">
+                <span className="dctl-group">
+                  <span className="dctl-panel-k">{t('Volume')}</span>
+                  <span className="dctl-round">
+                    <button type="button" aria-label={t('Volume down')} title={t('Volume down')} onClick={() => qs('vol-down')}>
+                      <QsIcon d={QS_ICON.volDown} />
+                    </button>
+                    <button type="button" aria-label={t('Mute')} title={t('Mute')} onClick={() => qs('vol-mute')}>
+                      <QsIcon d={QS_ICON.mute} />
+                    </button>
+                    <button type="button" aria-label={t('Volume up')} title={t('Volume up')} onClick={() => qs('vol-up')}>
+                      <QsIcon d={QS_ICON.volUp} />
+                    </button>
+                  </span>
+                </span>
+                <span className="dctl-group">
+                  <span className="dctl-panel-k">{t('Screen')}</span>
+                  <span className="dctl-round">
+                    <button type="button" aria-label={t('Wake / Sleep')} title={t('Wake / Sleep')} onClick={() => qs('power')}>
+                      <QsIcon d={QS_ICON.power} />
+                    </button>
+                    <button type="button" aria-label={t('Screenshot')} title={t('Screenshot')} onClick={() => qs('shot', t('Done'))}>
+                      <QsIcon d={QS_ICON.shot} />
+                    </button>
+                  </span>
+                </span>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }

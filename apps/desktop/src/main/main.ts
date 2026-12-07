@@ -11,8 +11,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { configDir } from '@meshdrop/core/src/paths.ts';
 import type { EngineOptions } from '@meshdrop/core/src/engine.ts';
-import type { AppState, LinkCreateInput, ReachInput, ReceivedRecord, SendItemInput, Settings } from '../shared/api.ts';
+import type { AppState, DeskLaunchOpts, LinkCreateInput, ReachInput, ReceivedRecord, SendItemInput, Settings } from '../shared/api.ts';
 import { AppController, type Platform } from './controller.ts';
+import { deskApps, deskClose, deskGroupClose, deskGroupOpen, deskIcons, deskKey, deskLaunch, deskOrient, deskStopAll, disposeEngines, engineStatus, extendoAction, extendoMonitors, extendoStart, extendoStop, phoneCalls, phoneDial, phoneQuickSetting, phoneQuickState, phoneSendSms, phoneSms } from './engines.ts';
 import { autostartDir, gnomeShortcutCommands, installNautilusScript, parseStrList, READ_KEYBINDINGS, sendArgs, setAutostart, validBinding } from './desktop.ts';
 import { HistoryStore } from './history.ts';
 import { Laser, mediaPlatform, remotePlatform } from './remote.ts';
@@ -22,6 +23,7 @@ import { onReplaced } from './selfupdate.ts';
 import { HANDOFF_PORT, startHandoffServer } from './handoff.ts';
 import { SettingsStore, defaultSettings } from './settings.ts';
 import { bluezPlatform } from './bluetooth.ts';
+import { GDriveManager } from './gdrive.ts';
 import { CLIP_HELPER_ENV, ClipReader, runClipHelper } from './cliphelper.ts';
 import { NetMan, run as nmRun } from './netman.ts';
 import { loadAddons } from './addons.ts';
@@ -45,6 +47,7 @@ let win: BrowserWindow | null = null;
 let picker: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let controller: AppController | null = null;
+let gdrive: GDriveManager | null = null;
 let settings: SettingsStore | null = null;
 let quitting = false;
 /** MESHDROP_TEST only: what the next file picker returns (set by e2e through app.evaluate). */
@@ -356,7 +359,7 @@ const sendOpts = (x: unknown): { burn?: boolean; print?: boolean; at?: number } 
 const SETTING_TYPES: Record<keyof Settings, 'string' | 'number' | 'boolean' | 'string[]' | 'links' | 'kvm' | null> = {
   alias: 'string', inbox: 'string', port: 'number', discovery: 'boolean', autostart: 'boolean',
   startHidden: 'boolean', closeToTray: 'boolean', clipboardReceive: 'boolean', clipboardSync: 'boolean', notifications: 'boolean',
-  guestMinutes: 'number', remoteFrom: 'string[]', openLinks: 'boolean', phoneNotifications: 'boolean', notifyTo: null,
+  guestMinutes: 'number', remoteFrom: 'string[]', openLinks: 'boolean', shareFiles: 'boolean', phoneNotifications: 'boolean', notifyTo: null,
   printFromDevices: 'boolean', sortInbox: 'boolean', sendReceipts: 'boolean', cleanupDays: 'number',
   bluetooth: 'boolean', allBluetooth: 'boolean', deviceLinks: 'links', tetherNoData: 'boolean', btSoundKbps: 'number', kvm: 'kvm',
   webcam: 'kvm', phoneMic: 'kvm',
@@ -426,26 +429,26 @@ function ctl(): AppController {
   return controller;
 }
 
-/** Android Desk: the owner's DeX-style phone desktop for the PC (scrcpy + ADB, Linux only). */
-const ANDROID_DESK_PAGE = 'https://github.com/Hafij-DEU/android-desk/releases/latest';
+/** Built-in engines are managed in ./engines.ts (scrcpy + headless extendo). */
 
-/** Starts Android Desk on its own (it outlives MeshDrop), or opens its download page when it is not installed. */
-async function openAndroidDesk(): Promise<'opened' | 'download'> {
-  const dirs = (process.env.PATH ?? '').split(delimiter).filter(Boolean);
-  const bin = WIN ? undefined : [...dirs, '/usr/bin', '/usr/local/bin'].map((d) => join(d, 'android-desk')).find((p) => existsSync(p));
-  if (!bin) {
-    await shell.openExternal(ANDROID_DESK_PAGE);
-    return 'download';
-  }
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn(bin, [], { detached: true, stdio: 'ignore' });
-    child.once('error', reject);
-    child.once('spawn', () => {
-      child.unref();
-      resolve();
-    });
-  });
-  return 'opened';
+/** Android Desk launch options from the renderer, checked field by field. */
+function deskOpts(o: unknown): DeskLaunchOpts {
+  const v = (o ?? {}) as Record<string, unknown>;
+  const s = (x: unknown, n: number): string | undefined => (typeof x === 'string' ? x.slice(0, n) : undefined);
+  const mode = v.mode === 'desktop' || v.mode === 'mirror' || v.mode === 'app' || v.mode === 'group' ? v.mode : 'mirror';
+  const num = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+  const out: DeskLaunchOpts = { serial: str(v.serial, 80), mode };
+  const pkg = s(v.pkg, 200), label = s(v.label, 80), resolution = s(v.resolution, 20), appSize = s(v.appSize, 20), fps = num(v.fps), bitrate = num(v.bitrate);
+  if (pkg) out.pkg = pkg;
+  if (label) out.label = label;
+  if (resolution) out.resolution = resolution;
+  if (appSize) out.appSize = appSize;
+  if (fps) out.fps = fps;
+  if (bitrate) out.bitrate = bitrate;
+  out.audio = v.audio === true;
+  out.turnScreenOff = v.turnScreenOff === true;
+  out.stayAwake = v.stayAwake === true;
+  return out;
 }
 
 /** The window an IPC call came from (dialogs attach to it). */
@@ -512,6 +515,8 @@ function wireIpc(): void {
   });
   handle('ringStop', () => ctl().ringStop());
   handle('kvmPair', (_e, hp, code) => ctl().kvmPair(str(hp, 80), str(code, 6)));
+  handle('kvmQrStart', () => ctl().kvmQrStart());
+  handle('kvmQrStop', () => ctl().kvmQrStop());
   handle('kvmAdbRefresh', () => ctl().kvmAdbRefresh());
   handle('kvmRelease', () => ctl().kvmRelease());
   handle('kvmDirect', (_e, on) => ctl().kvmDirect(on === true));
@@ -524,7 +529,30 @@ function wireIpc(): void {
   handle('watchEnd', (_e, c) => ctl().watchEnd(str(c, 6)));
   handle('watchPlayLocal', (_e, c, p) => ctl().watchPlayLocal(str(c, 6), str(p)));
   handle('setupPhones', () => setupPhones());
-  handle('openAndroidDesk', () => openAndroidDesk());
+  handle('deskApps', (_e, serial) => deskApps(str(serial, 80)));
+  handle('deskIcons', (_e, serial, pkgs, fetch) => deskIcons(str(serial, 80), Array.isArray(pkgs) ? pkgs.filter((p): p is string => typeof p === 'string').slice(0, 600) : [], fetch !== false));
+  handle('deskLaunch', (_e, opts) => deskLaunch(deskOpts(opts)));
+  handle('deskGroupOpen', (_e, opts) => {
+    const o = deskOpts(opts);
+    if (!o.pkg) throw new ArgError('no app');
+    return deskGroupOpen({ ...o, pkg: o.pkg });
+  });
+  handle('deskGroupClose', (_e, id, pkg) => deskGroupClose(Number(id), str(pkg, 200)));
+  handle('deskClose', (_e, id) => deskClose(Number(id)));
+  handle('deskOrient', (_e, id, orient) => deskOrient(Number(id), orient === 'portrait' ? 'portrait' : 'landscape'));
+  handle('deskStopAll', () => deskStopAll());
+  handle('deskKey', (_e, serial, kc, display) => deskKey(str(serial, 80), Number(kc), display === undefined ? undefined : Number(display)));
+  handle('phoneCalls', (_e, serial) => phoneCalls(str(serial, 80)));
+  handle('phoneDial', (_e, serial, num) => phoneDial(str(serial, 80), str(num, 40)));
+  handle('phoneSms', (_e, serial) => phoneSms(str(serial, 80)));
+  handle('phoneSendSms', (_e, serial, addr, body) => phoneSendSms(str(serial, 80), str(addr, 40), str(body, 2000)));
+  handle('phoneQuickState', (_e, serial) => phoneQuickState(str(serial, 80)));
+  handle('phoneQuickSetting', (_e, serial, action) => phoneQuickSetting(str(serial, 80), str(action, 32)));
+  handle('extendoMonitors', () => extendoMonitors());
+  handle('extendoStart', (_e, opts) => extendoStart((opts ?? {}) as Parameters<typeof extendoStart>[0]));
+  handle('extendoStop', () => extendoStop());
+  handle('extendoAction', (_e, a) => extendoAction(a === 'disconnect' ? 'disconnect' : 'toggle-mode'));
+  handle('engineStatus', () => engineStatus());
   handle('streamStop', (_e, id) => ctl().streamStop(str(id, 64)));
   handle('streamStart', (_e, id, kind) => {
     if (kind !== 'sound') throw new ArgError('unknown stream');
@@ -569,6 +597,25 @@ function wireIpc(): void {
     return s;
   });
   handle('guestStart', (_e) => ctl().guestStart());
+  handle('connectStart', (_e) => ctl().connectStart());
+  handle('connectEnd', (_e) => ctl().connectEnd());
+  handle('meshAdd', (_e, id) => ctl().meshAdd(str(id)));
+  handle('fsCall', (_e, id, m) => {
+    const o = (typeof m === 'object' && m !== null ? m : {}) as Record<string, unknown>;
+    return ctl().fsCall(str(id), { op: str(o.op, 16), ...(o.path !== undefined ? { path: str(o.path) } : {}), ...(o.to !== undefined ? { to: str(o.to) } : {}) });
+  });
+  handle('fsGet', (_e, id, p) => ctl().fsGet(str(id), str(p)));
+  handle('fsPut', (_e, id, d, ps) => ctl().fsPut(str(id), str(d), strs(ps)));
+  handle('fsOpenApp', async (_e, id) => {
+    // Harbor Files when it is installed, else the desktop's file manager (GVfs opens dav://)
+    const url = await ctl().fsDavUrl(id === undefined || id === null ? undefined : str(id));
+    const harbor = ['/usr/bin/harbor-files', '/usr/local/bin/harbor-files'].find((p) => existsSync(p));
+    const child = harbor ? spawn(harbor, [url], { detached: true, stdio: 'ignore' }) : spawn('gio', ['open', url], { detached: true, stdio: 'ignore' });
+    child.on('error', () => void shell.openExternal(url));
+    child.unref();
+    return harbor ? 'harbor' : 'files';
+  });
+  handle('fsDavUrl', (_e, id) => ctl().fsDavUrl(id === undefined || id === null ? undefined : str(id)));
   handle('guestEnd', (_e) => ctl().guestEnd());
   handle('guestShare', (_e, p) => ctl().guestShare(strs(p, 1000)));
   handle('guestUnshare', (_e, id) => ctl().guestUnshare(str(id, 64)));
@@ -605,6 +652,44 @@ function wireIpc(): void {
     for (const [cmd, ...args] of gnomeShortcutCommands(binding, launchCommand(), parseStrList(stdout))) await execFileP(cmd!, args);
   });
   handle('openConfigFolder', (_e) => ctl().openConfigFolder());
+
+  const gd = () => {
+    if (!gdrive) throw new Error('Google Drive engine is still starting');
+    return gdrive;
+  };
+  handle('gdriveState', () => gd().getPublicState());
+  handle('gdriveSaveConfig', (_e, p) => {
+    if (typeof p !== 'object' || p === null || Array.isArray(p)) throw new ArgError('invalid config');
+    return gd().saveConfig(p as Record<string, never>);
+  });
+  handle('gdriveAuthStart', async () => {
+    const authUrl = gd().startAuthUrl();
+    await shell.openExternal(authUrl);
+  });
+  handle('gdriveLogout', () => gd().logout());
+  handle('gdriveRefreshAbout', () => gd().refreshAbout());
+  handle('gdriveList', (_e, parentId, search) =>
+    gd().listFiles(str(parentId, 256), search === undefined || search === null ? undefined : str(search, 256)));
+  handle('gdriveCreateFolder', (_e, name, parentId) => gd().findOrCreateFolder(str(name, 256), str(parentId, 256)));
+  handle('gdriveTrash', (_e, id) => gd().trashFile(str(id, 256)));
+  handle('gdriveUploadFolder', (_e, localDir, parentId, del) =>
+    gd().uploadFolder(str(localDir), str(parentId, 256), del === true));
+  handle('gdriveUploadFile', (_e, localPath, parentId, del) =>
+    gd().queueFileUpload(str(localPath), str(parentId, 256), del === true));
+  handle('gdriveDownloadFile', (_e, fileId, fileName, totalBytes) => {
+    const dest = settings?.get().inbox || join(homedir(), 'Downloads');
+    return gd().queueFileDownload(str(fileId, 256), str(fileName, 256), Number(totalBytes ?? 0), dest);
+  });
+  handle('gdrivePause', (_e, id) => gd().pauseTransfer(str(id, 128)));
+  handle('gdriveResume', (_e, id) => gd().resumeTransfer(str(id, 128)));
+  handle('gdriveRemoveTransfer', (_e, id) => gd().removeTransfer(str(id, 128)));
+  handle('gdriveCancelAll', () => gd().cancelAllTransfers());
+  handle('gdriveLiveAdd', (_e, localPath, folderId, folderName, del) =>
+    gd().addLiveRule(str(localPath), str(folderId, 256), str(folderName, 256), del === true));
+  handle('gdriveLiveRemove', (_e, id) => gd().removeLiveRule(str(id, 128)));
+  handle('gdriveLiveSyncNow', (_e, id) => gd().runLiveSync(str(id, 128)));
+  handle('gdriveMountStart', () => gd().startMount());
+  handle('gdriveMountStop', () => gd().stopMount());
 }
 
 async function startController(): Promise<void> {
@@ -643,6 +728,8 @@ async function startController(): Promise<void> {
     for (const w of [win, picker]) if (w && !w.isDestroyed()) w.webContents.send('meshdrop:state', s);
   });
   await controller.start();
+  // Device files for Harbor Files / the file manager: a saved dav:// location works from the start
+  void controller.fsDavUrl().catch(() => undefined);
   // the browser extension's door (127.0.0.1 only); tests use their own ports, so not under MESHDROP_TEST
   if (!process.env.MESHDROP_TEST || process.env.MESHDROP_HANDOFF_PORT) {
     const c = controller;
@@ -688,6 +775,8 @@ if (CLIP_HELPER) {
     const hidden = process.argv.includes('--hidden') || settings.get().startHidden;
     if (!clip && (!hidden || !tray)) showMain();
     try {
+      gdrive = new GDriveManager(HOME);
+      if (!TEST) void gdrive.start();
       await startController();
     } catch (x) {
       const msg = x instanceof Error ? x.message : String(x);
@@ -732,8 +821,10 @@ if (CLIP_HELPER) {
     quitting = true;
   });
   app.on('will-quit', (e) => {
+    gdrive?.stop();
     // Killed, not asked: a helper stuck in a clipboard read never sees its stdin close, and would
     // outlive the app holding the fds it inherited (a launcher waiting on them waits forever).
+    disposeEngines();
     clipReader?.close();
     if (!controller) return;
     e.preventDefault();

@@ -7,17 +7,23 @@ export type PageId =
   | 'Home'
   | 'Send'
   | 'Received'
+  | 'Messages'
+  | 'Calls'
   | 'Remote'
   | 'Keyboard and mouse'
   | 'Webcam'
   | 'Sound'
   | 'Android Desk'
   | 'Extendo'
+  | 'With PC'
   | 'Continue'
   | 'Watch party'
   | 'Share to Xiaomi'
+  | 'Device files'
+  | 'Google Drive'
   | 'Sync'
   | 'Guests'
+  | 'Connection'
   | 'Devices'
   | 'Mesh'
   | 'Transfers'
@@ -39,12 +45,14 @@ export interface PageInfo {
   icon: string;
   /** The square's gradient, from → to. */
   colors: [string, string];
-  group: 'main' | 'tools' | 'devices' | 'settings' | 'end';
+  group: 'main' | 'phone' | 'across' | 'share' | 'devices' | 'settings' | 'end';
 }
 
 export const GROUP_NAME: Record<PageInfo['group'], string> = {
   main: '',
-  tools: mark('Features'),
+  phone: mark('Your phone on this PC'),
+  across: mark('Work across devices'),
+  share: mark('Share'),
   devices: mark('Your devices'),
   settings: mark('Settings'),
   end: '',
@@ -54,22 +62,25 @@ export const PAGES: PageInfo[] = [
   { id: 'Home', name: mark('Home'), hint: '', icon: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10', colors: ['#6366f1', '#a855f7'], group: 'main' },
   { id: 'Send', name: mark('Send'), hint: mark('Files, folders, text'), icon: 'M4 12l16-8-6 16-2-7-8-1z', colors: ['#3b82f6', '#6366f1'], group: 'main' },
   { id: 'Received', name: mark('Received'), hint: mark('Your inbox'), icon: 'M12 4v11M7 10l5 5 5-5M5 20h14', colors: ['#06b6d4', '#3b82f6'], group: 'main' },
-
-  { id: 'Remote', name: mark('Remote'), hint: mark('Touchpad, keyboard, slides and media for your PC; find a device; notifications'), icon: 'M7 3h10v18H7zM12 17h.01M10 7h4M9 11h6', colors: ['#f43f5e', '#f97316'], group: 'tools' },
-  { id: 'Keyboard and mouse', name: mark('Keyboard and mouse'), hint: mark("Move this PC's mouse and keyboard on to your phones, like one big desk"), icon: 'M3 6h12v8H3zM6 10h6M17 8a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM20 8v3', colors: ['#8b5cf6', '#6366f1'], group: 'tools' },
-  { id: 'Webcam', name: mark('Webcam'), hint: mark("Use a phone's camera and microphone on the PC, for video calls"), icon: 'M23 7l-7 5 7 5V7zM1 5h15v14H1z', colors: ['#ec4899', '#f43f5e'], group: 'tools' },
-  { id: 'Sound', name: mark('Sound'), hint: mark("Play this PC's sound on a phone, or a phone's sound on the PC"), icon: 'M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14', colors: ['#f59e0b', '#ef4444'], group: 'tools' },
-  { id: 'Android Desk', name: mark('Android Desk'), hint: mark('Run phone apps in their own windows on this PC'), icon: 'M2 4h20v13H2zM8 21h8M12 17v4M14 7h4v7h-4z', colors: ['#22c55e', '#14b8a6'], group: 'tools' },
-  { id: 'Extendo', name: mark('Extendo'), hint: mark('Use this phone or tablet as a second monitor for the PC'), icon: 'M3 5h12v9H3zM17 8h4v11h-9v-3', colors: ['#84cc16', '#22c55e'], group: 'tools' },
-  { id: 'Continue', name: mark('Continue'), hint: mark('Carry on with a page on another device, at the same spot'), icon: 'M4 6h10v12H4zM17 9h3v9h-6M14 12h6M17 9l3 3-3 3', colors: ['#0ea5e9', '#8b5cf6'], group: 'tools' },
-  { id: 'Watch party', name: mark('Watch party'), hint: mark('Watch YouTube or any video together, in step: share a 6-character code'), icon: 'M3 5h18v12H3zM8 21h8M10 9l5 3-5 3z', colors: ['#e11d48', '#a855f7'], group: 'tools' },
-  { id: 'Share to Xiaomi', name: mark('Share to Xiaomi'), hint: mark('Send to and receive from Xiaomi phones (ShareMe)'), icon: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4', colors: ['#f97316', '#f59e0b'], group: 'tools' },
-  { id: 'Sync', name: mark('Sync'), hint: mark('Keep one folder the same on your devices; phone photo backup'), icon: 'M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4', colors: ['#22c55e', '#84cc16'], group: 'tools' },
-  { id: 'Guests', name: mark('Guests'), hint: mark('Let someone without the app send or get files from a browser'), icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', colors: ['#f97316', '#ec4899'], group: 'tools' },
-
-  { id: 'Devices', name: mark('Devices'), hint: mark('Paired devices: unpair, or pair again'), icon: 'M4 5h10v14H4zM16 9h4v10h-4M8 16h2', colors: ['#3b82f6', '#06b6d4'], group: 'devices' },
-  { id: 'Mesh', name: mark('Mesh'), hint: mark('Link your devices so they reach each other from anywhere'), icon: 'M5 12a2 2 0 1 0 0 .01M19 5a2 2 0 1 0 0 .01M19 19a2 2 0 1 0 0 .01M7 11l10-5M7 13l10 5', colors: ['#06b6d4', '#6366f1'], group: 'devices' },
-  { id: 'Transfers', name: mark('Transfers'), hint: mark('Unfinished sends and transfer history'), icon: 'M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4', colors: ['#10b981', '#06b6d4'], group: 'devices' },
+  { id: 'Messages', name: mark('Phone messages'), hint: mark('Read and send SMS and reply to phone chats from this PC'), icon: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z', colors: ['#3b82f6', '#0ea5e9'], group: 'phone' },
+  { id: 'Calls', name: mark('Phone calls'), hint: mark('Dial, answer and see recent calls of your phones from this PC'), icon: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z', colors: ['#22c55e', '#10b981'], group: 'phone' },
+  { id: 'Android Desk', name: mark('Phone apps & screen'), hint: mark('Run phone apps in their own windows and mirror your phone screen on this PC'), icon: 'M2 4h20v13H2zM8 21h8M12 17v4M14 7h4v7h-4z', colors: ['#22c55e', '#14b8a6'], group: 'phone' },
+  { id: 'Webcam', name: mark('Phone as webcam'), hint: mark("Use a phone's camera and microphone on the PC, for video calls"), icon: 'M23 7l-7 5 7 5V7zM1 5h15v14H1z', colors: ['#ec4899', '#f43f5e'], group: 'phone' },
+  { id: 'With PC', name: mark('With your PC'), hint: mark('Second screen, this phone on the PC, the PC mouse and keyboard, camera and sound'), icon: 'M2 4h13v10H2zM6 18h5M8.5 14v4M17 7h5v13h-5zM19.5 17h.01', colors: ['#84cc16', '#14b8a6'], group: 'phone' },
+  { id: 'Keyboard and mouse', name: mark('Shared mouse & keyboard'), hint: mark("Move this PC's mouse and keyboard on to your phones, like one big desk"), icon: 'M3 6h12v8H3zM6 10h6M17 8a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM20 8v3', colors: ['#8b5cf6', '#6366f1'], group: 'across' },
+  { id: 'Extendo', name: mark('Second screen'), hint: mark('Use your phone or tablet as a second monitor for this PC'), icon: 'M3 5h12v9H3zM17 8h4v11h-9v-3', colors: ['#84cc16', '#22c55e'], group: 'across' },
+  { id: 'Remote', name: mark('Remote control & find'), hint: mark('Touchpad, keyboard, slides and media for your PC; find a device; notifications'), icon: 'M7 3h10v18H7zM12 17h.01M10 7h4M9 11h6', colors: ['#f43f5e', '#f97316'], group: 'across' },
+  { id: 'Sound', name: mark('Sound between devices'), hint: mark("Play this PC's sound on a phone, or a phone's sound on the PC"), icon: 'M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14', colors: ['#f59e0b', '#ef4444'], group: 'across' },
+  { id: 'Continue', name: mark('Continue on another device'), hint: mark('Carry on with a page on another device, at the same spot'), icon: 'M4 6h10v12H4zM17 9h3v9h-6M14 12h6M17 9l3 3-3 3', colors: ['#0ea5e9', '#8b5cf6'], group: 'across' },
+  { id: 'Device files', name: mark('Device files'), hint: mark("Open your phone's or PC's files and copy both ways, no code needed"), icon: 'M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5 12 16l2.5-2.5', colors: ['#0ea5e9', '#22c55e'], group: 'share' },
+  { id: 'Google Drive', name: mark('Google Drive'), hint: mark('5 TB parallel upload, live sync, reboot auto-resume & Harbor Files mount'), icon: 'M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z', colors: ['#3b82f6', '#10b981'], group: 'share' },
+  { id: 'Sync', name: mark('Folder sync & photo backup'), hint: mark('Keep one folder the same on your devices; phone photo backup'), icon: 'M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4', colors: ['#22c55e', '#84cc16'], group: 'share' },
+  { id: 'Guests', name: mark('Share with a browser'), hint: mark('Let someone without the app send or get files from a browser'), icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', colors: ['#f97316', '#ec4899'], group: 'share' },
+  { id: 'Watch party', name: mark('Watch together'), hint: mark('Watch YouTube or any video together, in step: share a 6-character code'), icon: 'M3 5h18v12H3zM8 21h8M10 9l5 3-5 3z', colors: ['#e11d48', '#a855f7'], group: 'share' },
+  { id: 'Share to Xiaomi', name: mark('Xiaomi ShareMe'), hint: mark('Send to and receive from Xiaomi phones (ShareMe)'), icon: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4', colors: ['#f97316', '#f59e0b'], group: 'share' },
+  { id: 'Connection', name: mark('Add a device'), hint: mark('Add a phone or tablet: as a web page, with the app, or into your mesh'), icon: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM18 18h3v3h-3z', colors: ['#8b5cf6', '#ec4899'], group: 'devices' },
+  { id: 'Devices', name: mark('Devices & Mesh'), hint: mark('Paired devices, mesh hub, internet access and USB phone setup'), icon: 'M4 5h10v14H4zM16 9h4v10h-4M8 16h2', colors: ['#3b82f6', '#06b6d4'], group: 'devices' },
+  { id: 'Transfers', name: mark('Transfer history'), hint: mark('Unfinished sends and transfer history'), icon: 'M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4', colors: ['#10b981', '#06b6d4'], group: 'devices' },
 
   { id: 'General', name: mark('General'), hint: mark('Permissions, device name, start-up and shortcuts'), icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', colors: ['#64748b', '#94a3b8'], group: 'settings' },
   { id: 'Appearance', name: mark('Appearance'), hint: mark('Language, light or dark, and the colours of the app'), icon: 'M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1-.8-1.4-.8-2.3 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5zM7.5 11h.01M10 7h.01M15 7.5h.01', colors: ['#8b5cf6', '#d946ef'], group: 'settings' },
@@ -78,7 +89,6 @@ export const PAGES: PageInfo[] = [
   { id: 'Notifications', name: mark('Notifications'), hint: mark('What MeshDrop tells you, and what your phone shows here'), icon: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0', colors: ['#ef4444', '#f97316'], group: 'settings' },
   { id: 'Network', name: mark('Network'), hint: mark('How your devices find each other, guest links and add-ons'), icon: 'M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01', colors: ['#2563eb', '#38bdf8'], group: 'settings' },
   { id: 'No Wi-Fi', name: mark('No Wi-Fi'), hint: mark('Bluetooth and hotspots, for when there is no shared network'), icon: 'M7 7l10 10-5 4V3l5 4L7 17', colors: ['#4f46e5', '#0ea5e9'], group: 'settings' },
-
   { id: 'About', name: mark('About'), hint: mark('Version, licence, source code'), icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01', colors: ['#64748b', '#475569'], group: 'end' },
 ];
 
@@ -97,6 +107,8 @@ export const FINDABLE: [PageId, string, string][] = [
   ['General', mark('Start in the tray (no window)'), 'startup hidden minimized tray background'],
   ['General', mark('Keep running in the tray when the window is closed'), 'close minimize tray background quit'],
   ['General', mark('Keyboard shortcut'), 'hotkey keybinding ctrl alt clipboard'],
+  ['General', mark('Devices that may control this PC'), 'remote control touchpad keyboard allow phone'],
+  ['General', mark('Open links my devices send with "Open on device"'), 'links browser url open'],
   ['General', mark('Open config folder'), 'keys configuration files data'],
   ['General', mark('Show the setup again'), 'first start wizard welcome permissions'],
   ['Appearance', mark('Language'), 'translate english turkish bangla'],
@@ -111,6 +123,7 @@ export const FINDABLE: [PageId, string, string][] = [
   ['Clipboard', mark('Shared clipboard: text I copy goes to my online devices'), 'copy paste sync universal clipboard'],
   ['Clipboard', mark('Put received clipboard text on my clipboard'), 'copy paste receive'],
   ['Notifications', mark('Show notifications'), 'alerts popups sound mute silence'],
+  ['Notifications', mark('Show notifications from my phones'), 'phone notifications mirror alerts sms'],
   ['Notifications', mark('Notifications from your phone'), 'mirror phone alerts messages'],
   ['Network', mark('Find devices on this network automatically'), 'discovery scan lan wifi nearby auto'],
   ['Network', mark('A guest link works for'), 'guest expiry time minutes hours'],
@@ -132,10 +145,11 @@ export const FEATURE_FIND: [PageId, string, string][] = [
   ['Remote', mark('Touchpad'), 'trackpad mouse remote control'],
   ['Android Desk', mark('Phone as a desktop'), 'android desk dex big screen phone apps windows scrcpy'],
   ['Extendo', mark('Second screen'), 'extendo second monitor display tablet extend'],
+  ['Device files', mark('Browse phone files'), 'files file manager browse folders storage harbor copy phone pc explorer'],
   ['Sync', mark('Photo backup'), 'camera gallery pictures backup'],
   ['Guests', mark('Show a guest QR code'), 'guest browser visitor friend share qr'],
-  ['Mesh', mark('Internet access'), 'remote anywhere tailscale cloudflare tunnel internet relay'],
-  ['Mesh', mark('Invite QR code'), 'join add devices pair qr'],
+  ['Devices', mark('Internet access'), 'remote anywhere tailscale cloudflare tunnel internet relay'],
+  ['Devices', mark('Invite QR code'), 'join add devices pair qr'],
   ['Devices', mark('Set up a phone (USB)'), 'adb usb cable phone setup pair'],
   ['Continue', mark('Set up the browser extension'), 'chrome firefox browser handoff tab'],
 ];

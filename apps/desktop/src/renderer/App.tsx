@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BgArt } from './components/BgArt.tsx';
-import type { AppState } from '../shared/api.ts';
+import type { AppState, EngineStatusView } from '../shared/api.ts';
 import { Toasts, type ToastItem } from './components/Toast.tsx';
 import { errorText } from './format.ts';
 import { mark, t } from './i18n.ts';
@@ -11,18 +11,26 @@ import { Search } from './components/Search.tsx';
 import { SETUP_EVENT, Setup, permissionsMissing, setupPending } from './components/Permissions.tsx';
 import { GROUP_NAME, PAGE, PAGES, type PageId, type PageInfo } from './registry.ts';
 import { Devices } from './pages/Devices.tsx';
+import { Connection } from './pages/Connection.tsx';
 import { Guests } from './pages/Guests.tsx';
 import { Home } from './pages/Home.tsx';
 import { Inbox } from './pages/Inbox.tsx';
 import { Mesh } from './pages/Mesh.tsx';
 import { PairedDevices } from './pages/PairedDevices.tsx';
+import { DeviceControlView } from './components/DeviceDeck.tsx';
+import { DeviceApps } from './components/AndroidDesk.tsx';
+import { Calls } from './pages/Calls.tsx';
+import { Messages } from './pages/Messages.tsx';
 import { AndroidDeskPage, ExtendoPage, KvmPage, Remote, SoundPage, WebcamPage } from './pages/Remote.tsx';
 import { WatchParty } from './pages/WatchParty.tsx';
 import { Handoff } from './pages/Handoff.tsx';
 import { About, AppearancePage, ClipboardPage, FilesPage, GeneralPage, MAIN_SWITCH, NetworkPage, NoWifiPage, NotificationsPage } from './pages/Settings.tsx';
 import { Sync } from './pages/Sync.tsx';
+import { GoogleDrive } from './pages/GoogleDrive.tsx';
 import { Transfers } from './pages/Transfers.tsx';
 import { QrShare } from './pages/QrShare.tsx';
+import { WithPc } from './pages/WithPc.tsx';
+import { DeviceFiles } from './pages/DeviceFiles.tsx';
 
 /** Home, Send, Received are tabs; every other page is a "sub" page (under More on a phone). */
 type Tab = 'Home' | 'Send' | 'Received' | 'More';
@@ -81,27 +89,155 @@ function flash(key: string): void {
   setTimeout(go, 30);
 }
 
-/** One sub page: its head (with the main switch on settings pages), picture and body. */
+/** One sub page: its head (with the central on/off switch), picture and body. */
 function SubPage({ sub, state, run, back, onBack, go }: { sub: Sub; state: AppState; run: Run; back?: string; onBack?: () => void; go: (s: Sub) => void }) {
   const [value, set] = useSettings(state, run);
+  const [engines, setEngines] = useState<EngineStatusView>({
+    androidDesk: false,
+    deskCount: 0,
+    extendo: false,
+    extendoLogs: [],
+    windows: [],
+  });
+  const pollEngines = useCallback(() => {
+    void window.meshdrop.engineStatus?.().then(setEngines, () => undefined);
+  }, []);
+  useEffect(() => {
+    if ((sub !== 'Android Desk' && sub !== 'Extendo') || !window.meshdrop.engineStatus) return;
+    pollEngines();
+    const id = setInterval(pollEngines, 1500);
+    return () => clearInterval(id);
+  }, [sub, pollEngines]);
   const main = MAIN_SWITCH[sub];
+  const android = state.platform === 'android';
+  const phones = state.devices.filter((d) => d.trusted && d.role !== 'localsend' && d.role !== 'hub' && d.deviceType !== 'desktop' && d.deviceType !== 'headless');
+  const onlinePhone = phones.find((d) => d.reach !== 'offline') ?? phones[0];
+
+  let toggle:
+    | {
+        checked: boolean;
+        onChange: (on: boolean) => void;
+        label: string;
+        disabled?: boolean;
+      }
+    | undefined;
+  if (main) {
+    toggle = {
+      checked: value[main[0]] as boolean,
+      onChange: (on) => set({ [main[0]]: on }),
+      label: main[1],
+    };
+  } else if (!android && sub === 'Keyboard and mouse' && value.kvm) {
+    const kvm = value.kvm;
+    toggle = {
+      checked: kvm.on,
+      onChange: (on) => set({ kvm: { ...kvm, on } }),
+      label: mark('Keyboard and mouse'),
+    };
+  } else if (!android && sub === 'Webcam') {
+    const cam = value.webcam ?? {
+      on: false,
+      camera: 'back' as const,
+      mirror: false,
+      rotate: 0 as const,
+    };
+    const deviceId = phones.some((p) => p.deviceId === cam.deviceId) ? cam.deviceId : onlinePhone?.deviceId;
+    toggle = {
+      checked: cam.on,
+      disabled: !cam.on && !deviceId,
+      onChange: (on) => set({ webcam: { ...cam, on, ...(deviceId ? { deviceId } : {}) } }),
+      label: mark('Webcam'),
+    };
+  } else if (!android && sub === 'Remote') {
+    toggle = {
+      checked: value.phoneNotifications,
+      onChange: (on) => set({ phoneNotifications: on }),
+      label: mark('Remote'),
+    };
+  } else if (!android && sub === 'Continue') {
+    toggle = {
+      checked: value.openLinks,
+      onChange: (on) => set({ openLinks: on }),
+      label: mark('Continue'),
+    };
+  } else if (!android && sub === 'Sound') {
+    const active = (state.streams ?? []).filter((s) => s.kind === 'sound' || s.kind === 'sound-out' || s.kind === 'audio' || s.kind === 'bt-audio');
+    const on = active.length > 0;
+    const readyPhone = phones.find((p) => p.reach !== 'offline');
+    toggle = {
+      checked: on,
+      disabled: !on && (!readyPhone || !window.meshdrop.streamStart),
+      onChange: (want) =>
+        void run(async () => {
+          if (!want) {
+            for (const st of active) await window.meshdrop.streamStop(st.id);
+          } else if (readyPhone && window.meshdrop.streamStart) {
+            await window.meshdrop.streamStart(readyPhone.deviceId, 'sound');
+          }
+        }),
+      label: mark('Sound'),
+    };
+  } else if (!android && sub === 'Android Desk' && window.meshdrop.deskLaunch) {
+    const firstAdb = (state.kvm?.adb ?? []).find((d) => d.state === 'device')?.serial;
+    toggle = {
+      checked: engines.androidDesk,
+      disabled: !engines.androidDesk && !firstAdb,
+      onChange: (want) =>
+        void run(async () => {
+          if (want && firstAdb)
+            await window.meshdrop.deskLaunch!({
+              serial: firstAdb,
+              mode: 'desktop',
+              resolution: '1920x1080',
+              fps: 60,
+              bitrate: 16,
+              audio: true,
+              stayAwake: true,
+            });
+          else await window.meshdrop.deskStopAll?.();
+          pollEngines();
+        }),
+      label: mark('Android Desk & Mirroring'),
+    };
+  } else if (!android && sub === 'Extendo' && window.meshdrop.extendoStart) {
+    toggle = {
+      checked: engines.extendo,
+      onChange: (want) =>
+        void run(async () => {
+          if (want)
+            await window.meshdrop.extendoStart!({
+              mode: 'extend',
+              fps: 60,
+              bitrate: 16,
+              scale: 1,
+              usb: true,
+              wifi: true,
+            });
+          else await window.meshdrop.extendoStop?.();
+          pollEngines();
+        }),
+      label: mark('Extendo'),
+    };
+  }
+
+  const pageHint = !android && sub === 'Remote' ? mark('Find a device and view or reply to notifications from your phones') : undefined;
+
   return (
     <div className={`subpage page-${sub.replace(/ /g, '-')}`}>
-      <PageHead
-        id={sub}
-        back={back}
-        onBack={onBack}
-        toggle={main ? { checked: value[main[0]] as boolean, onChange: (on) => set({ [main[0]]: on }), label: main[1] } : undefined}
-      />
-      <Intro id={sub} />
-      {sub === 'Remote' ? (
+      <PageHead id={sub} hint={pageHint} back={back} onBack={onBack} toggle={toggle} />
+      <Intro id={sub} hint={pageHint} />
+      {sub === 'Messages' ? (
+        <Messages state={state} run={run} />
+      ) : sub === 'Calls' ? (
+        <Calls state={state} run={run} />
+      ) : sub === 'Remote' ? (
         <Remote state={state} run={run} />
       ) : sub === 'Keyboard and mouse' ? (
         <KvmPage state={state} run={run} />
       ) : sub === 'Android Desk' ? (
-        <AndroidDeskPage run={run} />
+        <AndroidDeskPage state={state} run={run} windows={engines.windows ?? []} onRefreshStatus={pollEngines} onSetup={() => go('Keyboard and mouse')} />
       ) : sub === 'Extendo' ? (
-        <ExtendoPage run={run} />
+        <ExtendoPage state={state} run={run} running={engines.extendo} logs={engines.extendoLogs} onChange={() => pollEngines()} />
       ) : sub === 'Webcam' ? (
         <WebcamPage state={state} run={run} />
       ) : sub === 'Sound' ? (
@@ -112,8 +248,16 @@ function SubPage({ sub, state, run, back, onBack, go }: { sub: Sub; state: AppSt
         <WatchParty state={state} run={run} />
       ) : sub === 'Share to Xiaomi' ? (
         <QrShare state={state} run={run} />
+      ) : sub === 'With PC' ? (
+        <WithPc state={state} run={run} onOpen={(p) => go(p)} />
+      ) : sub === 'Connection' ? (
+        <Connection state={state} run={run} onOpen={(p) => go(p)} />
       ) : sub === 'Devices' ? (
         <PairedDevices state={state} run={run} />
+      ) : sub === 'Device files' ? (
+        <DeviceFiles state={state} run={run} />
+      ) : sub === 'Google Drive' ? (
+        <GoogleDrive run={run} />
       ) : sub === 'Sync' ? (
         <Sync state={state} run={run} />
       ) : sub === 'Guests' ? (
@@ -146,7 +290,7 @@ function SubPage({ sub, state, run, back, onBack, go }: { sub: Sub; state: AppSt
 }
 
 export function App() {
-  const wide = useWide();
+  const wideWindow = useWide();
   const [tab, setTab] = useState<Tab>('Home');
   const [sub, setSub] = useState<Sub | null>(null);
   // Where a page's back step goes: Home when it was opened from Home, else the More list.
@@ -168,7 +312,16 @@ export function App() {
   const openPage = (id: PageId, from: 'Home' | 'More' = 'More') =>
     id === 'Home' || id === 'Send' || id === 'Received' ? open(id) : open('More', id, from);
   const [state, setState] = useState<AppState | null>(null);
+  // Android tablets (shortest side 600 dp or more) get the sidebar layout at any width; phones keep
+  // the bottom tabs. "md.layout" (phone | tablet) overrides the guess.
+  const forced = localStorage.getItem('md.layout');
+  const tablet = state?.platform === 'android' && (forced ? forced === 'tablet' : Math.min(screen.width, screen.height) >= 600);
+  useEffect(() => {
+    document.documentElement.classList.toggle('tablet', tablet);
+  }, [tablet]);
+  const wide = wideWindow || tablet;
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [pickedDevice, setPickedDevice] = useState<string | null>(null);
   const nextId = useRef(1);
 
   const toast = useCallback((text: string, kind: ToastItem['kind']) => {
@@ -250,7 +403,7 @@ export function App() {
 
   // Android: an invite link opened the app: show the Mesh page with it in the join box.
   useEffect(() => {
-    if (state?.joinLink) open('More', 'Mesh');
+    if (state?.joinLink) open('More', 'Devices');
   }, [state?.joinLink]);
 
   useEffect(() => {
@@ -266,12 +419,17 @@ export function App() {
   /** The pages this device has (some need a platform part or an add-on switched on). */
   const has = (p: PageInfo): boolean =>
     !(p.id === 'Guests' && !state?.guest) &&
+    !(p.id === 'Connection' && !window.meshdrop.connectStart) &&
     !(p.id === 'Sync' && !state?.sync) &&
     !(p.id === 'Watch party' && !window.meshdrop.watchCreate) &&
     !(p.id === 'Share to Xiaomi' && !window.meshdrop.qrShareStatus) &&
-    // Android Desk runs on a Linux PC; Extendo on the phone or tablet that becomes the second screen
-    !(p.id === 'Android Desk' && (!window.meshdrop.openAndroidDesk || /Windows NT/.test(navigator.userAgent))) &&
-    !(p.id === 'Extendo' && state?.platform !== 'android');
+    // Messages, Calls, Android Desk & Mirroring and Extendo run built-in on Linux PC; Extendo also on Android
+    !((p.id === 'Messages' || p.id === 'Calls') && (!window.meshdrop.phoneDial || /Windows NT/.test(navigator.userAgent))) &&
+    !(p.id === 'Android Desk' && (!window.meshdrop.deskLaunch || /Windows NT/.test(navigator.userAgent))) &&
+    !(p.id === 'With PC' && state?.platform !== 'android') &&
+    // On the phone, Extendo is a card on With your PC
+    !(p.id === 'Extendo' && state?.platform === 'android') &&
+    !(p.id === 'Extendo' && (!window.meshdrop.extendoStart || /Windows NT/.test(navigator.userAgent)));
   const pages = PAGES.filter(has);
   const status = !state
     ? ''
@@ -286,14 +444,18 @@ export function App() {
   const online = trusted.filter((d) => d.reach !== 'offline').length;
   const notes = (state?.phoneNotes ?? []).length;
   const missing = state ? permissionsMissing(state) : 0;
-  const isActive = (id: PageId) => (id === 'Home' || id === 'Send' || id === 'Received' ? tab === id : tab === 'More' && sub === id);
+  const isActive = (id: PageId) => !pickedDevice && (id === 'Home' || id === 'Send' || id === 'Received' ? tab === id : tab === 'More' && sub === id);
   // Home's "Most used": the four pages opened most here (at least 3 times), only those this device shows.
   const shown = new Set<string>(pages.map((p) => p.id));
   const frequent = Object.entries(usage)
     .filter(([p, n]) => n >= 3 && shown.has(p))
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4)
-    .map(([p]) => ({ label: PAGE[p as PageId].name, icon: PAGE[p as PageId].icon, onOpen: () => openPage(p as PageId, 'Home') }));
+    .map(([p]) => ({
+      label: PAGE[p as PageId].name,
+      icon: PAGE[p as PageId].icon,
+      onOpen: () => openPage(p as PageId, 'Home'),
+    }));
 
   const dot = (id: PageId) =>
     id === 'General' && missing > 0 ? <span className="nav-dot warn" aria-label={t('Needs attention')} /> :
@@ -301,14 +463,35 @@ export function App() {
     id === 'Transfers' && (state?.outbox.length ?? 0) > 0 ? <span className="nav-count">{state!.outbox.length}</span> :
     null;
   const navButton = (p: PageInfo, core = false) => (
-    <button key={p.id} className={`nav-item${isActive(p.id) ? ' active' : ''}${core ? '' : ' side-only'}`} onClick={() => openPage(p.id)} aria-current={isActive(p.id) ? 'page' : undefined}>
+    <button
+      key={p.id}
+      className={`nav-item${isActive(p.id) ? ' active' : ''}${core ? '' : ' side-only'}`}
+      onClick={() => {
+        setPickedDevice(null);
+        openPage(p.id);
+      }}
+      aria-current={isActive(p.id) ? 'page' : undefined}
+    >
       <PageIcon id={p.id} />
       <span className="nav-label">{t(p.name)}</span>
       {dot(p.id)}
     </button>
   );
-  const groups = (['main', 'tools', 'devices', 'settings', 'end'] as const).map((g) => ({ g, list: pages.filter((p) => p.group === g) })).filter((x) => x.list.length > 0);
-  const search = <Search pages={pages} onPick={(id, key) => { openPage(id); if (key) flash(key); }} />;
+  // on a phone, the "phone" group holds what it does with the PC
+  const groupName = (g: PageInfo['group']) => (g === 'phone' && state?.platform === 'android' ? mark('With your PC') : GROUP_NAME[g]);
+  const groups = (['main', 'phone', 'across', 'share', 'devices', 'settings', 'end'] as const).map((g) => ({ g, list: pages.filter((p) => p.group === g) })).filter((x) => x.list.length > 0);
+  const search = (
+    <Search
+      pages={pages}
+      onPick={(id, key) => {
+        setPickedDevice(null);
+        openPage(id);
+        if (key) flash(key);
+      }}
+    />
+  );
+  const sideDevices = [...trusted].filter((d) => d.role !== 'hub').sort((a, b) => Number(a.reach === 'offline') - Number(b.reach === 'offline'));
+  const activeDeviceView = pickedDevice ? (sideDevices.find((d) => d.deviceId === pickedDevice) ?? null) : null;
 
   return (
     <div className="app">
@@ -328,10 +511,44 @@ export function App() {
           </span>
         </div>
         <div className="side-only side-search">{search}</div>
+        {sideDevices.length > 0 && (
+          <div className="side-only side-devices" aria-label={t('Connected devices')}>
+            {sideDevices.map((d) => {
+              const st = state?.deviceStatus?.[d.deviceId];
+              const away = d.reach === 'offline';
+              const active = pickedDevice === d.deviceId;
+              return (
+                <div key={d.deviceId} className="side-dev-wrap">
+                  <button
+                    type="button"
+                    className={`side-dev${active ? ' active' : ''}${away ? ' away' : ''}`}
+                    onClick={() => {
+                      setPickedDevice(d.deviceId);
+                      void window.meshdrop.kvmAdbRefresh?.().catch(() => undefined);
+                    }}
+                  >
+                    <span className="side-dev-ico" aria-hidden="true">
+                      <Glyph d={d.deviceType === 'desktop' || d.deviceType === 'headless' ? 'M2 4h20v13H2zM8 21h8M12 17v4' : 'M7 2h10v20H7zM11 18h2'} />
+                    </span>
+                    <span className="side-dev-text">
+                      <span className="side-dev-name">{d.alias}</span>
+                      <span className="side-dev-sub">
+                        <span className={`status-dot${away ? '' : ' on'}`} aria-hidden="true" />
+                        {away ? t('Away') : d.reach === 'bt' ? t('Bluetooth') : t('Nearby')}
+                        {st?.battery ? ` · ${st.battery.level}%${st.battery.charging ? ' ⚡' : ''}` : ''}
+                      </span>
+                    </span>
+                  </button>
+                  {state && state.platform !== 'android' && <DeviceApps state={state} run={run} deviceId={d.deviceId} />}
+                </div>
+              );
+            })}
+          </div>
+        )}
         <nav className="nav" aria-label={t('Pages')}>
           {groups.map(({ g, list }) => (
             <div key={g} className={`nav-group${g === 'main' ? '' : ' side-only'}`}>
-              {GROUP_NAME[g] && <div className="nav-group-title">{t(GROUP_NAME[g])}</div>}
+              {groupName(g) && <div className="nav-group-title">{t(groupName(g))}</div>}
               {list.map((p) => navButton(p, g === 'main'))}
             </div>
           ))}
@@ -364,6 +581,8 @@ export function App() {
         )}
         {!state ? (
           <p className="muted">{t('Starting…')}</p>
+        ) : activeDeviceView ? (
+          <DeviceControlView state={state} run={run} device={activeDeviceView} onBack={() => setPickedDevice(null)} />
         ) : tab === 'Home' ? (
           <Home state={state} run={run} wide={wide} frequent={frequent} go={(to) => ('tab' in to ? open(to.tab) : openPage(to.sub === 'Settings' ? 'General' : (to.sub as PageId), 'Home'))} />
         ) : tab === 'Send' ? (
@@ -378,7 +597,7 @@ export function App() {
               .filter(({ g }) => g !== 'main')
               .map(({ g, list }) => (
                 <section key={g} className="more-group">
-                  {GROUP_NAME[g] && <h2 className="sgroup-title">{t(GROUP_NAME[g])}</h2>}
+                  {groupName(g) && <h2 className="sgroup-title">{t(groupName(g))}</h2>}
                   <ul className="menu">
                     {list.map((p) => (
                       <li key={p.id}>

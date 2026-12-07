@@ -1,0 +1,1242 @@
+// Google Drive 5 TB parallel sync, boot-time auto-resume (100-200 GB files),
+// live folder sync (fs.watch), MD5-verified local space offload, and Harbor Files WebDAV/rclone mount.
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import {
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  watch,
+  writeFileSync,
+  type FSWatcher,
+} from 'node:fs';
+import { open as fsOpen } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { homedir } from 'node:os';
+import { basename, dirname, join, relative } from 'node:path';
+
+const _localCreds = Object.values(
+  import.meta.glob<{ LOCAL_GDRIVE_CLIENT_ID?: string; LOCAL_GDRIVE_CLIENT_SECRET?: string }>('./gdrive-defaults.local.ts', { eager: true }),
+)[0];
+const LOCAL_GDRIVE_CLIENT_ID = _localCreds?.LOCAL_GDRIVE_CLIENT_ID ?? '';
+const LOCAL_GDRIVE_CLIENT_SECRET = _localCreds?.LOCAL_GDRIVE_CLIENT_SECRET ?? '';
+
+const DRIVE_API = 'https://www.googleapis.com/drive/v3';
+const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
+const OAUTH_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
+const SMALL_THRESHOLD = 5 * 1024 * 1024; // 5 MB
+
+export interface GDriveFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  md5Checksum?: string;
+  modifiedTime?: string;
+  isFolder: boolean;
+}
+
+export interface GDriveTransfer {
+  id: string;
+  direction: 'upload' | 'download';
+  localPath: string;
+  driveId: string;
+  fileName: string;
+  sessionUri?: string;
+  totalBytes: number;
+  doneBytes: number;
+  deleteLocalAfter: boolean;
+  status: 'active' | 'paused' | 'completed' | 'failed';
+  speedBps: number;
+  message: string;
+  updatedAt: number;
+}
+
+export interface GDriveLiveRule {
+  id: string;
+  localPath: string;
+  driveFolderId: string;
+  driveFolderName: string;
+  deleteLocalAfter: boolean;
+  enabled: boolean;
+  lastSyncAt?: number;
+  lastStatus?: string;
+  synced?: Record<string, string>;
+}
+
+export interface GDriveConfig {
+  clientId: string;
+  clientSecret: string;
+  accessToken?: string;
+  refreshToken?: string;
+  expiresAt?: number;
+  accountEmail?: string;
+  quotaUsageBytes?: number;
+  quotaLimitBytes?: number;
+  smallConcurrency: number;
+  largeConcurrency: number;
+  chunkSizeMb: number;
+  mountPath: string;
+  rcloneRemote: string;
+  webdavPort: number;
+}
+
+interface PersistedState {
+  config: GDriveConfig;
+  transfers: GDriveTransfer[];
+  liveRules: GDriveLiveRule[];
+  totalFreedBytes: number;
+}
+
+export interface GDrivePublicState {
+  authenticated: boolean;
+  accountEmail?: string;
+  quotaUsageBytes: number;
+  quotaLimitBytes: number;
+  totalFreedBytes: number;
+  config: {
+    clientId: string;
+    hasClientSecret: boolean;
+    smallConcurrency: number;
+    largeConcurrency: number;
+    chunkSizeMb: number;
+    mountPath: string;
+    rcloneRemote: string;
+    webdavUrl: string;
+  };
+  mount: {
+    rcloneInstalled: boolean;
+    mounted: boolean;
+    mountPath: string;
+  };
+  transfers: GDriveTransfer[];
+  liveRules: Omit<GDriveLiveRule, 'synced'>[];
+}
+
+function defaultState(): PersistedState {
+  return {
+    config: {
+      clientId: LOCAL_GDRIVE_CLIENT_ID,
+      clientSecret: LOCAL_GDRIVE_CLIENT_SECRET,
+      smallConcurrency: 8,
+      largeConcurrency: 4,
+      chunkSizeMb: 64,
+      mountPath: join(homedir(), 'GoogleDrive'),
+      rcloneRemote: 'gdrive:',
+      webdavPort: 47295,
+    },
+    transfers: [],
+    liveRules: [],
+    totalFreedBytes: 0,
+  };
+}
+
+function b64url(buf: Buffer): string {
+  return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function computeMd5(filePath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = createHash('md5');
+    const stream = createReadStream(filePath, { highWaterMark: 1024 * 1024 });
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
+
+function walkFiles(dir: string): string[] {
+  const out: string[] = [];
+  const stack = [dir];
+  while (stack.length > 0) {
+    const cur = stack.pop()!;
+    let entries;
+    try {
+      entries = readdirSync(cur, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      if (e.name.startsWith('.') || e.name.endsWith('.part')) continue;
+      const full = join(cur, e.name);
+      if (e.isDirectory()) stack.push(full);
+      else if (e.isFile()) out.push(full);
+    }
+  }
+  return out;
+}
+
+function xmlEscape(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+export class GDriveManager {
+  private readonly statePath: string;
+  private state: PersistedState;
+  private server: Server | null = null;
+  private pendingPkce: { verifier: string; state: string; redirectUri: string } | null = null;
+  private pausedIds = new Set<string>();
+  private runningIds = new Set<string>();
+  private smallLaneEpoch = 0;
+  private watchers = new Map<string, FSWatcher>();
+  private debounceTimers = new Map<string, NodeJS.Timeout>();
+  private liveSyncing = new Set<string>();
+  private rcloneProc: ChildProcess | null = null;
+  private periodicTimer: NodeJS.Timeout | null = null;
+
+  constructor(homeDir: string) {
+    this.statePath = join(homeDir, 'gdrive-state.json');
+    this.state = this.load();
+  }
+
+  private load(): PersistedState {
+    const def = defaultState();
+    try {
+      if (existsSync(this.statePath)) {
+        const parsed = JSON.parse(readFileSync(this.statePath, 'utf8')) as Partial<PersistedState>;
+        const mergedCfg = { ...def.config, ...(parsed.config ?? {}) };
+        if (!mergedCfg.clientId) mergedCfg.clientId = LOCAL_GDRIVE_CLIENT_ID;
+        if (!mergedCfg.clientSecret) mergedCfg.clientSecret = LOCAL_GDRIVE_CLIENT_SECRET;
+        return {
+          config: mergedCfg,
+          transfers: Array.isArray(parsed.transfers) ? parsed.transfers : [],
+          liveRules: Array.isArray(parsed.liveRules) ? parsed.liveRules : [],
+          totalFreedBytes: typeof parsed.totalFreedBytes === 'number' ? parsed.totalFreedBytes : 0,
+        };
+      }
+    } catch {
+      // fall through
+    }
+    return def;
+  }
+
+  private save(): void {
+    mkdirSync(dirname(this.statePath), { recursive: true });
+    writeFileSync(this.statePath, JSON.stringify(this.state, null, 2), { mode: 0o600 });
+  }
+
+  private isAuthenticated(): boolean {
+    return Boolean(this.state.config.accessToken || this.state.config.refreshToken);
+  }
+
+  private hasRclone(): boolean {
+    const res = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['rclone'], { stdio: 'ignore' });
+    return res.status === 0;
+  }
+
+  public getPublicState(): GDrivePublicState {
+    const c = this.state.config;
+    return {
+      authenticated: this.isAuthenticated(),
+      accountEmail: c.accountEmail,
+      quotaUsageBytes: c.quotaUsageBytes ?? 0,
+      quotaLimitBytes: c.quotaLimitBytes ?? 0,
+      totalFreedBytes: this.state.totalFreedBytes,
+      config: {
+        clientId: c.clientId,
+        hasClientSecret: Boolean(c.clientSecret),
+        smallConcurrency: c.smallConcurrency,
+        largeConcurrency: c.largeConcurrency,
+        chunkSizeMb: c.chunkSizeMb,
+        mountPath: c.mountPath,
+        rcloneRemote: c.rcloneRemote,
+        webdavUrl: `dav://127.0.0.1:${c.webdavPort}/webdav/`,
+      },
+      mount: {
+        rcloneInstalled: this.hasRclone(),
+        mounted: Boolean(this.rcloneProc && this.rcloneProc.exitCode === null),
+        mountPath: c.mountPath,
+      },
+      transfers: this.state.transfers.slice(0, 60),
+      liveRules: this.state.liveRules.map(({ synced: _s, ...rest }) => rest),
+    };
+  }
+
+  public async start(): Promise<void> {
+    this.startLocalHttpServer();
+    try {
+      writeFileSync(join(dirname(this.statePath), 'gdrive-dav-url'), `dav://127.0.0.1:${this.state.config.webdavPort}/webdav/\n`, { mode: 0o600 });
+    } catch {
+      /* ignore */
+    }
+
+    if (this.isAuthenticated()) {
+      void this.refreshAbout().catch(() => {});
+      for (const t of this.state.transfers) {
+        if (t.status === 'active') this.kickTransfer(t.id);
+      }
+      for (const rule of this.state.liveRules) {
+        if (rule.enabled) {
+          this.attachWatcher(rule);
+          void this.runLiveSync(rule.id).catch(() => {});
+        }
+      }
+    }
+
+    this.periodicTimer = setInterval(() => {
+      if (!this.isAuthenticated()) return;
+      for (const rule of this.state.liveRules) {
+        if (rule.enabled) void this.runLiveSync(rule.id).catch(() => {});
+      }
+    }, 120_000);
+  }
+
+  public stop(): void {
+    if (this.periodicTimer) clearInterval(this.periodicTimer);
+    for (const w of this.watchers.values()) w.close();
+    this.watchers.clear();
+    for (const t of this.debounceTimers.values()) clearTimeout(t);
+    this.debounceTimers.clear();
+    if (this.server) {
+      this.server.close();
+      this.server = null;
+    }
+    try {
+      unlinkSync(join(dirname(this.statePath), 'gdrive-dav-url'));
+    } catch {
+      /* ignore */
+    }
+    this.stopMount();
+  }
+
+  public saveConfig(patch: {
+    clientId?: string;
+    clientSecret?: string;
+    smallConcurrency?: number;
+    largeConcurrency?: number;
+    chunkSizeMb?: number;
+    mountPath?: string;
+    rcloneRemote?: string;
+  }): GDrivePublicState {
+    const c = this.state.config;
+    if (patch.clientId !== undefined) c.clientId = patch.clientId.trim();
+    if (patch.clientSecret !== undefined && patch.clientSecret.trim() !== '') {
+      c.clientSecret = patch.clientSecret.trim();
+    }
+    if (patch.smallConcurrency !== undefined) c.smallConcurrency = Math.max(1, Math.min(16, Math.round(patch.smallConcurrency)));
+    if (patch.largeConcurrency !== undefined) c.largeConcurrency = Math.max(1, Math.min(8, Math.round(patch.largeConcurrency)));
+    if (patch.chunkSizeMb !== undefined) c.chunkSizeMb = Math.max(4, Math.min(64, Math.round(patch.chunkSizeMb)));
+    if (patch.mountPath !== undefined && patch.mountPath.trim()) c.mountPath = patch.mountPath.trim();
+    if (patch.rcloneRemote !== undefined && patch.rcloneRemote.trim()) c.rcloneRemote = patch.rcloneRemote.trim();
+    this.save();
+    return this.getPublicState();
+  }
+
+  public startAuthUrl(): string {
+    const c = this.state.config;
+    if (!c.clientId.trim()) {
+      throw new Error('Google OAuth Client ID is not configured.');
+    }
+    const verifier = b64url(randomBytes(32));
+    const state = b64url(randomBytes(16));
+    const challenge = b64url(createHash('sha256').update(verifier).digest());
+    const redirectUri = `http://127.0.0.1:${c.webdavPort}/oauth/callback`;
+    this.pendingPkce = { verifier, state, redirectUri };
+
+    const u = new URL(OAUTH_AUTH_URL);
+    u.searchParams.set('client_id', c.clientId.trim());
+    u.searchParams.set('redirect_uri', redirectUri);
+    u.searchParams.set('response_type', 'code');
+    u.searchParams.set('scope', 'https://www.googleapis.com/auth/drive');
+    u.searchParams.set('access_type', 'offline');
+    u.searchParams.set('prompt', 'consent');
+    u.searchParams.set('state', state);
+    u.searchParams.set('code_challenge', challenge);
+    u.searchParams.set('code_challenge_method', 'S256');
+    return u.toString();
+  }
+
+  public logout(): GDrivePublicState {
+    this.state.config.accessToken = undefined;
+    this.state.config.refreshToken = undefined;
+    this.state.config.expiresAt = undefined;
+    this.state.config.accountEmail = undefined;
+    this.save();
+    return this.getPublicState();
+  }
+
+  private async exchangeCode(code: string, state: string): Promise<string> {
+    if (!this.pendingPkce || this.pendingPkce.state !== state) {
+      throw new Error('OAuth state mismatch or expired');
+    }
+    const pkce = this.pendingPkce;
+    this.pendingPkce = null;
+    const c = this.state.config;
+    const body = new URLSearchParams({
+      client_id: c.clientId.trim(),
+      code,
+      code_verifier: pkce.verifier,
+      grant_type: 'authorization_code',
+      redirect_uri: pkce.redirectUri,
+    });
+    if (c.clientSecret.trim()) body.set('client_secret', c.clientSecret.trim());
+
+    const resp = await fetch(OAUTH_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+    });
+    const tok = (await resp.json()) as {
+      access_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+      error_description?: string;
+    };
+    if (!resp.ok || !tok.access_token) {
+      throw new Error(tok.error_description || `Token exchange failed (${resp.status})`);
+    }
+    c.accessToken = tok.access_token;
+    if (tok.refresh_token) c.refreshToken = tok.refresh_token;
+    c.expiresAt = Date.now() + ((tok.expires_in ?? 3500) - 60) * 1000;
+    this.save();
+    await this.refreshAbout();
+    for (const rule of this.state.liveRules) {
+      if (rule.enabled) {
+        this.attachWatcher(rule);
+        void this.runLiveSync(rule.id).catch(() => {});
+      }
+    }
+    return c.accountEmail ?? 'Google Drive';
+  }
+
+  private async getAccessToken(): Promise<string> {
+    const c = this.state.config;
+    if (c.accessToken && c.expiresAt && c.expiresAt > Date.now()) return c.accessToken;
+    if (!c.refreshToken) throw new Error('Not connected to Google Drive');
+    const body = new URLSearchParams({
+      client_id: c.clientId.trim(),
+      refresh_token: c.refreshToken,
+      grant_type: 'refresh_token',
+    });
+    if (c.clientSecret.trim()) body.set('client_secret', c.clientSecret.trim());
+    const resp = await fetch(OAUTH_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+    });
+    const tok = (await resp.json()) as { access_token?: string; expires_in?: number; error_description?: string };
+    if (!resp.ok || !tok.access_token) {
+      throw new Error(tok.error_description || 'Failed to refresh Google token');
+    }
+    c.accessToken = tok.access_token;
+    c.expiresAt = Date.now() + ((tok.expires_in ?? 3500) - 60) * 1000;
+    this.save();
+    return tok.access_token;
+  }
+
+  public async refreshAbout(): Promise<GDrivePublicState> {
+    const token = await this.getAccessToken();
+    const r = await fetch(`${DRIVE_API}/about?fields=user(emailAddress),storageQuota`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!r.ok) throw new Error(`Drive about failed (${r.status})`);
+    const j = (await r.json()) as {
+      user?: { emailAddress?: string };
+      storageQuota?: { usage?: string; limit?: string };
+    };
+    this.state.config.accountEmail = j.user?.emailAddress;
+    this.state.config.quotaUsageBytes = Number(j.storageQuota?.usage ?? 0);
+    this.state.config.quotaLimitBytes = Number(j.storageQuota?.limit ?? 0);
+    this.save();
+    return this.getPublicState();
+  }
+
+  public async listFiles(parentId = 'root', search?: string): Promise<GDriveFile[]> {
+    const token = await this.getAccessToken();
+    const q = search?.trim()
+      ? `trashed = false and name contains '${search.trim().replace(/'/g, "\\'")}'`
+      : `'${parentId}' in parents and trashed = false`;
+
+    const out: GDriveFile[] = [];
+    let pageToken: string | undefined;
+    do {
+      const u = new URL(`${DRIVE_API}/files`);
+      u.searchParams.set('q', q);
+      u.searchParams.set('pageSize', '200');
+      u.searchParams.set('orderBy', 'folder,name_natural');
+      u.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType,size,md5Checksum,modifiedTime)');
+      if (pageToken) u.searchParams.set('pageToken', pageToken);
+
+      const r = await fetch(u, { headers: { Authorization: `Bearer ${token}` } });
+      if (!r.ok) {
+        const errJ = (await r.json().catch(() => ({}))) as { error?: { message?: string } };
+        throw new Error(errJ.error?.message || `Drive list failed (${r.status})`);
+      }
+      const j = (await r.json()) as { nextPageToken?: string; files?: Array<Record<string, string>> };
+      for (const f of j.files ?? []) {
+        out.push({
+          id: f.id ?? '',
+          name: f.name ?? '',
+          mimeType: f.mimeType ?? '',
+          size: Number(f.size ?? 0),
+          md5Checksum: f.md5Checksum,
+          modifiedTime: f.modifiedTime,
+          isFolder: f.mimeType === FOLDER_MIME,
+        });
+      }
+      pageToken = j.nextPageToken;
+    } while (pageToken);
+
+    return out;
+  }
+
+  public async findOrCreateFolder(name: string, parentId = 'root'): Promise<string> {
+    const token = await this.getAccessToken();
+    const escaped = name.replace(/'/g, "\\'");
+    const u = new URL(`${DRIVE_API}/files`);
+    u.searchParams.set(
+      'q',
+      `mimeType = '${FOLDER_MIME}' and name = '${escaped}' and '${parentId}' in parents and trashed = false`,
+    );
+    u.searchParams.set('fields', 'files(id)');
+    u.searchParams.set('pageSize', '1');
+    const existing = await fetch(u, { headers: { Authorization: `Bearer ${token}` } });
+    if (existing.ok) {
+      const ej = (await existing.json()) as { files?: Array<{ id: string }> };
+      if (ej.files?.[0]?.id) return ej.files[0].id;
+    }
+
+    const created = await fetch(`${DRIVE_API}/files?fields=id`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, mimeType: FOLDER_MIME, parents: [parentId] }),
+    });
+    if (!created.ok) {
+      const errJ = (await created.json().catch(() => ({}))) as { error?: { message?: string } };
+      throw new Error(errJ.error?.message || `Create folder failed (${created.status})`);
+    }
+    const cj = (await created.json()) as { id: string };
+    return cj.id;
+  }
+
+  public async trashFile(fileId: string): Promise<void> {
+    const token = await this.getAccessToken();
+    const r = await fetch(`${DRIVE_API}/files/${encodeURIComponent(fileId)}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trashed: true }),
+    });
+    if (!r.ok) throw new Error(`Trash failed (${r.status})`);
+  }
+
+  public queueFileUpload(localPath: string, driveParentId: string, deleteLocalAfter: boolean): GDriveTransfer {
+    const st = statSync(localPath);
+    const t: GDriveTransfer = {
+      id: randomUUID(),
+      direction: 'upload',
+      localPath,
+      driveId: driveParentId,
+      fileName: basename(localPath),
+      totalBytes: st.size,
+      doneBytes: 0,
+      deleteLocalAfter,
+      status: 'active',
+      speedBps: 0,
+      message: 'Queued for persistent upload (survives PC reboots)',
+      updatedAt: Date.now(),
+    };
+    this.state.transfers.unshift(t);
+    this.save();
+    this.kickTransfer(t.id);
+    return t;
+  }
+
+  public queueFileDownload(driveFileId: string, fileName: string, totalBytes: number, destDir: string): GDriveTransfer {
+    mkdirSync(destDir, { recursive: true });
+    const t: GDriveTransfer = {
+      id: randomUUID(),
+      direction: 'download',
+      localPath: join(destDir, fileName),
+      driveId: driveFileId,
+      fileName,
+      totalBytes,
+      doneBytes: 0,
+      deleteLocalAfter: false,
+      status: 'active',
+      speedBps: 0,
+      message: 'Queued for resumable download (survives PC reboots)',
+      updatedAt: Date.now(),
+    };
+    this.state.transfers.unshift(t);
+    this.save();
+    this.kickTransfer(t.id);
+    return t;
+  }
+
+  public async uploadFolder(localDir: string, driveParentId: string, deleteLocalAfter: boolean): Promise<{ queued: number }> {
+    const files = walkFiles(localDir);
+    if (files.length === 0) throw new Error('Folder has no files to upload');
+
+    const rootFolderId = await this.findOrCreateFolder(basename(localDir), driveParentId);
+    const dirCache = new Map<string, string>([['', rootFolderId]]);
+
+    const ensureDir = async (relDir: string): Promise<string> => {
+      if (dirCache.has(relDir)) return dirCache.get(relDir)!;
+      const parts = relDir.split(/[\\/]/).filter(Boolean);
+      let curPath = '';
+      let curId = rootFolderId;
+      for (const p of parts) {
+        curPath = curPath ? `${curPath}/${p}` : p;
+        if (dirCache.has(curPath)) curId = dirCache.get(curPath)!;
+        else {
+          curId = await this.findOrCreateFolder(p, curId);
+          dirCache.set(curPath, curId);
+        }
+      }
+      return curId;
+    };
+
+    const smallFiles: Array<{ path: string; parentId: string; size: number }> = [];
+    for (const f of files) {
+      const relDir = relative(localDir, dirname(f));
+      const parentId = await ensureDir(relDir);
+      const size = statSync(f).size;
+      if (size < SMALL_THRESHOLD) smallFiles.push({ path: f, parentId, size });
+      else this.queueFileUpload(f, parentId, deleteLocalAfter);
+    }
+
+    if (smallFiles.length > 0) void this.runSmallLane(smallFiles, deleteLocalAfter, localDir);
+    return { queued: files.length };
+  }
+
+  private async runSmallLane(
+    items: Array<{ path: string; parentId: string; size: number }>,
+    deleteLocalAfter: boolean,
+    cleanupRoot: string,
+  ): Promise<void> {
+    const epoch = this.smallLaneEpoch;
+    const conc = this.state.config.smallConcurrency;
+    const queue = [...items];
+    const worker = async () => {
+      while (queue.length > 0) {
+        if (this.smallLaneEpoch !== epoch || this.isOnMeteredOrCellular()) break;
+        const item = queue.shift();
+        if (!item) break;
+        try {
+          const uploaded = await this.uploadSmallMultipart(item.path, item.parentId);
+          if (deleteLocalAfter && uploaded.md5Checksum) {
+            const localMd5 = await computeMd5(item.path);
+            if (localMd5.toLowerCase() === uploaded.md5Checksum.toLowerCase()) {
+              unlinkSync(item.path);
+              this.state.totalFreedBytes += item.size;
+              this.save();
+            }
+          }
+        } catch {
+          if (this.smallLaneEpoch === epoch) this.queueFileUpload(item.path, item.parentId, deleteLocalAfter);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(conc, items.length) }, () => worker()));
+    if (deleteLocalAfter && this.smallLaneEpoch === epoch) this.pruneEmptyDirs(cleanupRoot);
+  }
+
+  private pruneEmptyDirs(root: string): void {
+    try {
+      for (const e of readdirSync(root, { withFileTypes: true })) {
+        if (e.isDirectory()) this.pruneEmptyDirs(join(root, e.name));
+      }
+      if (readdirSync(root).length === 0) rmSync(root, { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private async uploadSmallMultipart(localPath: string, parentId: string): Promise<{ id: string; md5Checksum?: string }> {
+    const data = readFileSync(localPath);
+    const boundary = `meshdrop_${randomUUID().replace(/-/g, '')}`;
+    const meta = JSON.stringify({ name: basename(localPath), parents: [parentId] });
+    const head = Buffer.from(
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n`,
+    );
+    const tail = Buffer.from(`\r\n--${boundary}--`);
+    const body = Buffer.concat([head, data, tail]);
+
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      const token = await this.getAccessToken();
+      const r = await fetch(`${DRIVE_UPLOAD_API}/files?uploadType=multipart&fields=id,md5Checksum`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': `multipart/related; boundary=${boundary}`,
+        },
+        body,
+      });
+      if (r.ok) return (await r.json()) as { id: string; md5Checksum?: string };
+      if ((r.status === 429 || r.status === 403 || r.status >= 500) && attempt < 5) {
+        await new Promise((res) => setTimeout(res, 400 * (1 << attempt)));
+        continue;
+      }
+      throw new Error(`Multipart upload failed (${r.status})`);
+    }
+    throw new Error('Multipart upload exhausted retries');
+  }
+
+  public pauseTransfer(id: string): GDrivePublicState {
+    this.pausedIds.add(id);
+    const t = this.state.transfers.find((x) => x.id === id);
+    if (t && t.status === 'active') {
+      t.status = 'paused';
+      t.speedBps = 0;
+      t.message = 'Paused — will resume from exact byte';
+      t.updatedAt = Date.now();
+      this.save();
+    }
+    return this.getPublicState();
+  }
+
+  public resumeTransfer(id: string): GDrivePublicState {
+    this.pausedIds.delete(id);
+    const t = this.state.transfers.find((x) => x.id === id);
+    if (t) {
+      t.status = 'active';
+      t.message = 'Resuming from last saved byte...';
+      t.updatedAt = Date.now();
+      this.save();
+      this.kickTransfer(id);
+    }
+    return this.getPublicState();
+  }
+
+  public removeTransfer(id: string): GDrivePublicState {
+    this.pausedIds.add(id);
+    this.state.transfers = this.state.transfers.filter((x) => x.id !== id);
+    this.save();
+    return this.getPublicState();
+  }
+
+  public cancelAllTransfers(): GDrivePublicState {
+    this.smallLaneEpoch += 1;
+    for (const t of this.state.transfers) {
+      if (t.status === 'active' || t.status === 'paused') {
+        this.pausedIds.add(t.id);
+      }
+    }
+    this.state.transfers = this.state.transfers.filter((t) => t.status === 'completed');
+    this.save();
+    return this.getPublicState();
+  }
+
+  private kickTransfer(id: string): void {
+    if (this.runningIds.has(id)) return;
+    const t = this.state.transfers.find((x) => x.id === id);
+    if (!t || t.status !== 'active') return;
+    this.runningIds.add(id);
+
+    const run = t.direction === 'upload' ? this.runResumableUpload(t) : this.runResumableDownload(t);
+    void run
+      .catch((err: unknown) => {
+        if (t.status !== 'paused') {
+          t.status = 'failed';
+          t.speedBps = 0;
+          t.message = err instanceof Error ? err.message : String(err);
+          t.updatedAt = Date.now();
+          this.save();
+        }
+      })
+      .finally(() => {
+        this.runningIds.delete(id);
+      });
+  }
+
+  private isOnMeteredOrCellular(): boolean {
+    if (process.platform !== 'linux') return false;
+    try {
+      const r = spawnSync('nmcli', ['-t', '-f', 'TYPE,STATE,METERED', 'device', 'status'], { encoding: 'utf8', timeout: 1500 });
+      if (r.status !== 0 || !r.stdout) return false;
+      const lines = r.stdout.split('\n').filter(Boolean);
+      const connected = lines.filter((l) => l.includes(':connected:'));
+      if (connected.length === 0) return false;
+      const hasUnmetered = connected.some((l) => {
+        const [type, , metered] = l.split(':');
+        return (type === 'wifi' || type === 'ethernet') && metered !== 'yes';
+      });
+      return !hasUnmetered;
+    } catch {
+      return false;
+    }
+  }
+
+  private async runResumableUpload(t: GDriveTransfer): Promise<void> {
+    if (this.isOnMeteredOrCellular()) {
+      t.message = 'Waiting for unmetered Wi-Fi (cellular/metered connection detected)';
+      t.speedBps = 0;
+      t.updatedAt = Date.now();
+      this.save();
+      return;
+    }
+    if (!existsSync(t.localPath)) throw new Error(`Local file missing: ${t.localPath}`);
+    const totalSize = statSync(t.localPath).size;
+    t.totalBytes = totalSize;
+
+    if (totalSize < SMALL_THRESHOLD) {
+      const up = await this.uploadSmallMultipart(t.localPath, t.driveId);
+      t.doneBytes = totalSize;
+      await this.finalizeUpload(t, up.md5Checksum);
+      return;
+    }
+
+    let offset = 0;
+    if (t.sessionUri) {
+      try {
+        const probe = await fetch(t.sessionUri, {
+          method: 'PUT',
+          headers: { 'Content-Length': '0', 'Content-Range': `bytes */${totalSize}` },
+        });
+        if (probe.status === 308) {
+          const range = probe.headers.get('Range');
+          if (range) {
+            const end = Number(range.split('-')[1]);
+            if (Number.isFinite(end)) offset = end + 1;
+          }
+        } else if (probe.ok) {
+          const j = (await probe.json()) as { md5Checksum?: string };
+          t.doneBytes = totalSize;
+          await this.finalizeUpload(t, j.md5Checksum);
+          return;
+        } else {
+          t.sessionUri = undefined;
+          offset = 0;
+        }
+      } catch {
+        t.sessionUri = undefined;
+        offset = 0;
+      }
+    }
+
+    if (!t.sessionUri) {
+      const token = await this.getAccessToken();
+      const init = await fetch(`${DRIVE_UPLOAD_API}/files?uploadType=resumable&fields=id,md5Checksum`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json; charset=UTF-8',
+          'X-Upload-Content-Type': 'application/octet-stream',
+          'X-Upload-Content-Length': String(totalSize),
+        },
+        body: JSON.stringify({ name: t.fileName, parents: [t.driveId] }),
+      });
+      const loc = init.headers.get('Location');
+      if (!init.ok || !loc) throw new Error(`Failed to start resumable session (${init.status})`);
+      t.sessionUri = loc;
+      t.doneBytes = 0;
+      t.message = `Uploading in ${this.state.config.chunkSizeMb} MB chunks (safe to reboot PC)`;
+      t.updatedAt = Date.now();
+      this.save();
+    }
+
+    const chunkSize = this.state.config.chunkSizeMb * 1024 * 1024;
+    const fh = await fsOpen(t.localPath, 'r');
+    const buf = Buffer.allocUnsafe(chunkSize);
+    const startTs = Date.now();
+    const startOffset = offset;
+
+    try {
+      while (offset < totalSize) {
+        if (this.pausedIds.has(t.id)) return;
+        const toRead = Math.min(chunkSize, totalSize - offset);
+        const { bytesRead } = await fh.read(buf, 0, toRead, offset);
+        if (bytesRead <= 0) break;
+
+        const slice = buf.subarray(0, bytesRead);
+        const rangeHeader = `bytes ${offset}-${offset + bytesRead - 1}/${totalSize}`;
+
+        let doneChunk = false;
+        for (let attempt = 1; attempt <= 5; attempt++) {
+          const r = await fetch(t.sessionUri!, {
+            method: 'PUT',
+            headers: { 'Content-Length': String(bytesRead), 'Content-Range': rangeHeader },
+            body: slice,
+          });
+          if (r.status === 308) {
+            offset += bytesRead;
+            t.doneBytes = offset;
+            const elapsed = Math.max(0.2, (Date.now() - startTs) / 1000);
+            t.speedBps = Math.round((offset - startOffset) / elapsed);
+            t.updatedAt = Date.now();
+            this.save();
+            doneChunk = true;
+            break;
+          }
+          if (r.ok) {
+            const j = (await r.json()) as { md5Checksum?: string };
+            t.doneBytes = totalSize;
+            await this.finalizeUpload(t, j.md5Checksum);
+            return;
+          }
+          if ((r.status === 429 || r.status >= 500) && attempt < 5) {
+            await new Promise((res) => setTimeout(res, 600 * (1 << attempt)));
+            continue;
+          }
+          throw new Error(`Upload chunk failed (${r.status})`);
+        }
+        if (!doneChunk) throw new Error('Chunk upload retries exhausted');
+      }
+    } finally {
+      await fh.close();
+    }
+  }
+
+  private async finalizeUpload(t: GDriveTransfer, remoteMd5?: string): Promise<void> {
+    if (t.deleteLocalAfter && remoteMd5) {
+      t.message = 'Verifying MD5 before deleting local copy...';
+      this.save();
+      const localMd5 = await computeMd5(t.localPath);
+      if (localMd5.toLowerCase() === remoteMd5.toLowerCase()) {
+        unlinkSync(t.localPath);
+        this.state.totalFreedBytes += t.totalBytes;
+        t.message = 'Uploaded, verified MD5 & deleted offline copy';
+      } else {
+        t.message = 'Uploaded, but MD5 mismatch — kept local copy safe';
+      }
+    } else {
+      t.message = 'Upload completed';
+    }
+    t.status = 'completed';
+    t.speedBps = 0;
+    t.updatedAt = Date.now();
+    this.save();
+  }
+
+  private async runResumableDownload(t: GDriveTransfer): Promise<void> {
+    const partPath = `${t.localPath}.part`;
+    let downloaded = existsSync(partPath) ? statSync(partPath).size : 0;
+    const token = await this.getAccessToken();
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+    if (downloaded > 0) headers.Range = `bytes=${downloaded}-`;
+
+    const r = await fetch(`${DRIVE_API}/files/${encodeURIComponent(t.driveId)}?alt=media`, { headers });
+    if (!r.ok || !r.body) throw new Error(`Download failed (${r.status})`);
+
+    if (!t.totalBytes) {
+      const cl = Number(r.headers.get('content-length') ?? 0);
+      if (cl > 0) t.totalBytes = downloaded + cl;
+    }
+
+    const ws = createWriteStream(partPath, { flags: 'a' });
+    const reader = r.body.getReader();
+    const startTs = Date.now();
+    const startBytes = downloaded;
+    let sinceSave = 0;
+
+    try {
+      while (true) {
+        if (this.pausedIds.has(t.id)) {
+          await reader.cancel();
+          return;
+        }
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          ws.write(value);
+          downloaded += value.byteLength;
+          sinceSave += value.byteLength;
+          if (sinceSave >= 4 * 1024 * 1024) {
+            sinceSave = 0;
+            t.doneBytes = downloaded;
+            const elapsed = Math.max(0.2, (Date.now() - startTs) / 1000);
+            t.speedBps = Math.round((downloaded - startBytes) / elapsed);
+            t.message = 'Downloading (safe to pause or reboot PC)';
+            t.updatedAt = Date.now();
+            this.save();
+          }
+        }
+      }
+    } finally {
+      await new Promise<void>((res) => ws.end(res));
+    }
+
+    renameSync(partPath, t.localPath);
+    t.doneBytes = downloaded;
+    if (t.totalBytes < downloaded) t.totalBytes = downloaded;
+    t.status = 'completed';
+    t.speedBps = 0;
+    t.message = `Saved to ${t.localPath}`;
+    t.updatedAt = Date.now();
+    this.save();
+  }
+
+  public addLiveRule(localPath: string, driveFolderId: string, driveFolderName: string, deleteLocalAfter: boolean): GDrivePublicState {
+    const rule: GDriveLiveRule = {
+      id: randomUUID(),
+      localPath,
+      driveFolderId,
+      driveFolderName,
+      deleteLocalAfter,
+      enabled: true,
+      lastStatus: 'Watching for live changes...',
+      synced: {},
+    };
+    this.state.liveRules.unshift(rule);
+    this.save();
+    this.attachWatcher(rule);
+    void this.runLiveSync(rule.id).catch(() => {});
+    return this.getPublicState();
+  }
+
+  public removeLiveRule(id: string): GDrivePublicState {
+    this.watchers.get(id)?.close();
+    this.watchers.delete(id);
+    const timer = this.debounceTimers.get(id);
+    if (timer) clearTimeout(timer);
+    this.debounceTimers.delete(id);
+    this.state.liveRules = this.state.liveRules.filter((r) => r.id !== id);
+    this.save();
+    return this.getPublicState();
+  }
+
+  private attachWatcher(rule: GDriveLiveRule): void {
+    if (this.watchers.has(rule.id) || !existsSync(rule.localPath)) return;
+    try {
+      const w = watch(rule.localPath, { recursive: true }, () => {
+        const existing = this.debounceTimers.get(rule.id);
+        if (existing) clearTimeout(existing);
+        this.debounceTimers.set(
+          rule.id,
+          setTimeout(() => {
+            void this.runLiveSync(rule.id).catch(() => {});
+          }, 2000),
+        );
+      });
+      this.watchers.set(rule.id, w);
+    } catch {
+      // Periodic 2-min sync still covers filesystems without recursive fs.watch
+    }
+  }
+
+  public async runLiveSync(ruleId: string): Promise<GDrivePublicState> {
+    if (this.liveSyncing.has(ruleId)) return this.getPublicState();
+    const rule = this.state.liveRules.find((r) => r.id === ruleId);
+    if (!rule || !existsSync(rule.localPath)) return this.getPublicState();
+
+    this.liveSyncing.add(ruleId);
+    rule.synced ??= {};
+    let uploadedCount = 0;
+
+    try {
+      const files = walkFiles(rule.localPath);
+      const dirCache = new Map<string, string>([['', rule.driveFolderId]]);
+
+      const ensureDir = async (relDir: string): Promise<string> => {
+        if (dirCache.has(relDir)) return dirCache.get(relDir)!;
+        const parts = relDir.split(/[\\/]/).filter(Boolean);
+        let curPath = '';
+        let curId = rule.driveFolderId;
+        for (const p of parts) {
+          curPath = curPath ? `${curPath}/${p}` : p;
+          if (dirCache.has(curPath)) curId = dirCache.get(curPath)!;
+          else {
+            curId = await this.findOrCreateFolder(p, curId);
+            dirCache.set(curPath, curId);
+          }
+        }
+        return curId;
+      };
+
+      for (const f of files) {
+        const st = statSync(f);
+        const rel = relative(rule.localPath, f);
+        const sig = `${st.size}:${Math.floor(st.mtimeMs)}`;
+        if (rule.synced[rel] === sig) continue;
+
+        const parentId = await ensureDir(relative(rule.localPath, dirname(f)));
+        if (st.size < SMALL_THRESHOLD) {
+          const up = await this.uploadSmallMultipart(f, parentId);
+          if (rule.deleteLocalAfter && up.md5Checksum) {
+            const localMd5 = await computeMd5(f);
+            if (localMd5.toLowerCase() === up.md5Checksum.toLowerCase()) {
+              unlinkSync(f);
+              this.state.totalFreedBytes += st.size;
+            }
+          }
+        } else {
+          this.queueFileUpload(f, parentId, rule.deleteLocalAfter);
+        }
+        rule.synced[rel] = sig;
+        uploadedCount++;
+      }
+
+      rule.lastSyncAt = Date.now();
+      rule.lastStatus = uploadedCount > 0 ? `Synced ${uploadedCount} changed file(s)` : 'Up to date (watching live)';
+      this.save();
+    } catch (err) {
+      rule.lastStatus = err instanceof Error ? err.message : String(err);
+      this.save();
+    } finally {
+      this.liveSyncing.delete(ruleId);
+    }
+    return this.getPublicState();
+  }
+
+  public startMount(): GDrivePublicState {
+    if (!this.hasRclone()) {
+      throw new Error('rclone is not installed. Use the built-in WebDAV URL in Harbor Files, or install rclone first.');
+    }
+    if (this.rcloneProc && this.rcloneProc.exitCode === null) return this.getPublicState();
+    const { rcloneRemote, mountPath } = this.state.config;
+    mkdirSync(mountPath, { recursive: true });
+    this.rcloneProc = spawn(
+      'rclone',
+      ['mount', rcloneRemote, mountPath, '--vfs-cache-mode', 'full', '--vfs-cache-max-size', '10G', '--dir-cache-time', '5m'],
+      { stdio: 'ignore' },
+    );
+    return this.getPublicState();
+  }
+
+  public stopMount(): GDrivePublicState {
+    if (process.platform === 'linux') {
+      spawnSync('fusermount3', ['-uz', this.state.config.mountPath], { stdio: 'ignore' });
+    }
+    if (this.rcloneProc) {
+      this.rcloneProc.kill();
+      this.rcloneProc = null;
+    }
+    return this.getPublicState();
+  }
+
+  private startLocalHttpServer(): void {
+    if (this.server) return;
+    const srv = createServer((req, res) => {
+      void this.handleHttp(req, res).catch((err) => {
+        res.statusCode = 500;
+        res.end(err instanceof Error ? err.message : String(err));
+      });
+    });
+    srv.on('error', () => {
+      /* ignore if port busy */
+    });
+    srv.listen(this.state.config.webdavPort, '127.0.0.1');
+    this.server = srv;
+  }
+
+  private async handleHttp(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? '/', `http://127.0.0.1:${this.state.config.webdavPort}`);
+
+    if (url.pathname === '/oauth/callback') {
+      const err = url.searchParams.get('error');
+      const code = url.searchParams.get('code');
+      const state = url.searchParams.get('state');
+      if (err || !code || !state) {
+        res.writeHead(400, { 'Content-Type': 'text/html' });
+        res.end(`<h2>Sign-in cancelled</h2><p>${xmlEscape(err ?? 'Missing OAuth parameters')}</p>`);
+        return;
+      }
+      const email = await this.exchangeCode(code, state);
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end(
+        `<html><body style="font-family:sans-serif;background:#0b0f19;color:#f1f5f9;padding:40px"><h2>Google Drive Connected!</h2><p>Signed in as <b>${xmlEscape(email)}</b>. You can close this tab and return to MeshDrop.</p></body></html>`,
+      );
+      return;
+    }
+
+    if (url.pathname === '/webdav' || url.pathname.startsWith('/webdav/')) {
+      await this.handleWebdav(req, res, url.pathname.replace(/^\/webdav\/?/, ''));
+      return;
+    }
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, webdav: '/webdav/' }));
+  }
+
+  private async handleWebdav(req: IncomingMessage, res: ServerResponse, relRaw: string): Promise<void> {
+    const method = req.method ?? 'GET';
+    if (method === 'OPTIONS') {
+      res.writeHead(200, { DAV: '1', Allow: 'OPTIONS, GET, HEAD, PROPFIND' });
+      res.end();
+      return;
+    }
+
+    const segments = relRaw.split('/').filter(Boolean).map((s) => decodeURIComponent(s));
+    let cur: GDriveFile = { id: 'root', name: 'My Drive', mimeType: FOLDER_MIME, size: 0, isFolder: true };
+    for (const seg of segments) {
+      const children = await this.listFiles(cur.id);
+      const found = children.find((c) => c.name === seg);
+      if (!found) {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
+      cur = found;
+    }
+
+    if (method === 'PROPFIND') {
+      const depth = req.headers.depth ?? '1';
+      const baseHref =
+        segments.length === 0
+          ? '/webdav/'
+          : `/webdav/${segments.map((s) => encodeURIComponent(s)).join('/')}${cur.isFolder ? '/' : ''}`;
+
+      const entryXml = (href: string, f: GDriveFile) =>
+        `<D:response><D:href>${xmlEscape(href)}</D:href><D:propstat><D:prop><D:displayname>${xmlEscape(f.name)}</D:displayname>${
+          f.isFolder
+            ? '<D:resourcetype><D:collection/></D:resourcetype>'
+            : `<D:resourcetype/><D:getcontentlength>${f.size}</D:getcontentlength><D:getcontenttype>${xmlEscape(f.mimeType)}</D:getcontenttype>`
+        }</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`;
+
+      let body = entryXml(baseHref, cur);
+      if (cur.isFolder && depth !== '0') {
+        const children = await this.listFiles(cur.id);
+        for (const ch of children) {
+          body += entryXml(`${baseHref}${encodeURIComponent(ch.name)}${ch.isFolder ? '/' : ''}`, ch);
+        }
+      }
+      res.writeHead(207, { 'Content-Type': 'application/xml; charset=utf-8' });
+      res.end(`<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">${body}</D:multistatus>`);
+      return;
+    }
+
+    if (method === 'HEAD' || method === 'GET') {
+      if (cur.isFolder) {
+        res.writeHead(200);
+        res.end('MeshDrop Google Drive WebDAV');
+        return;
+      }
+      if (method === 'HEAD') {
+        res.writeHead(200, {
+          'Content-Type': cur.mimeType || 'application/octet-stream',
+          'Content-Length': String(cur.size),
+          'Accept-Ranges': 'bytes',
+        });
+        res.end();
+        return;
+      }
+      const token = await this.getAccessToken();
+      const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+      if (typeof req.headers.range === 'string') headers.Range = req.headers.range;
+      const upstream = await fetch(`${DRIVE_API}/files/${encodeURIComponent(cur.id)}?alt=media`, { headers });
+      const outHeaders: Record<string, string> = {
+        'Content-Type': cur.mimeType || 'application/octet-stream',
+        'Accept-Ranges': 'bytes',
+      };
+      const cl = upstream.headers.get('content-length');
+      const cr = upstream.headers.get('content-range');
+      if (cl) outHeaders['Content-Length'] = cl;
+      if (cr) outHeaders['Content-Range'] = cr;
+      res.writeHead(upstream.status, outHeaders);
+      if (!upstream.body) {
+        res.end();
+        return;
+      }
+      const reader = upstream.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) res.write(value);
+      }
+      res.end();
+      return;
+    }
+
+    res.writeHead(405);
+    res.end('Method Not Allowed');
+  }
+}

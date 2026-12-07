@@ -11,7 +11,7 @@ test('room mode: open a room, a guest posts a photo, the PC saves it', async () 
   try {
     const win = await app.firstWindow();
     await openSend(win);
-    await openPage(win, 'Guests');
+    await openPage(win, 'Share with a browser');
     await win.getByLabel('Room name').fill('Party');
     await win.getByRole('button', { name: 'Open a room' }).click();
     await expect(win.getByAltText('Room QR code')).toBeVisible();

@@ -8,7 +8,8 @@ async function launch(home: string, extra: Record<string, string> = {}): Promise
   const app = await electron.launch({ args: [MAIN], env: appEnv(home, extra) });
   const win = await app.firstWindow();
   await expect(win.getByText('Starting…')).toHaveCount(0);
-  await openPage(win, 'Mesh');
+  await openPage(win, 'Devices & Mesh');
+  await win.getByRole('tab', { name: 'Mesh', exact: true }).click();
   return { app, win };
 }
 

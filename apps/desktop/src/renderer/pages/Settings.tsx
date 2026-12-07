@@ -6,7 +6,8 @@ import type { Run } from '../App.tsx';
 import { QrShareSwitch } from './QrShare.tsx';
 import { mark, t } from '../i18n.ts';
 import { PALETTES, THEMES, onThemeChange, palette, setPalette, setThemeChoice, themeChoice, type Palette } from '../theme.ts';
-import { Group, Row, SaveField, SectionedPage, SettingSwitch, introsHidden, showAllIntros, useSettings } from '../components/Kit.tsx';
+import { Group, Row, SaveField, SectionedPage, SettingSwitch, Switch, introsHidden, showAllIntros, useSettings } from '../components/Kit.tsx';
+import { Peer } from '../components/Peer.tsx';
 import { DEFAULT_BINDING, keysLabel, LanguageSelect, PermissionRows, showSetup } from '../components/Permissions.tsx';
 
 /** Windows: MeshDrop holds the shortcut itself (GNOME keeps it in its settings on Linux). */
@@ -219,7 +220,15 @@ export function GeneralPage({ state, run }: PageProps) {
   const [confirm, setConfirm] = useState(false);
   // a PC's permissions are only the mouse-and-keyboard access (start-up and the shortcut have their groups here)
   const perms = android || !!(state.kvm && window.meshdrop.kvmDirect);
-  const sections = [...(perms ? [mark('Permissions')] : []), mark('This device'), ...(android ? [] : [mark('Start-up'), mark('Keyboard shortcut')]), mark('Advanced')];
+  const trusted = state.devices.filter((d) => d.trusted && d.role !== 'localsend');
+  const allowRemote = (id: string, on: boolean) =>
+    set({ remoteFrom: on ? [...value.remoteFrom.filter((x) => x !== id), id] : value.remoteFrom.filter((x) => x !== id) });
+  const sections = [
+    ...(perms ? [mark('Permissions')] : []),
+    mark('This device'),
+    ...(android ? [] : [mark('Start-up'), mark('Keyboard shortcut'), mark('Devices that may control this PC')]),
+    mark('Advanced'),
+  ];
   return (
     <SectionedPage sections={sections}>
       {perms && (
@@ -254,6 +263,31 @@ export function GeneralPage({ state, run }: PageProps) {
               <button onClick={() => setConfirm(true)}>{t('Set up keyboard shortcut')}</button>
             </span>
           </Row>
+        </Group>
+      )}
+      {!android && (
+        <Group
+          title={mark('Devices that may control this PC')}
+          hint={`${t('They can move the pointer, type, press media keys, lock, sleep or shut down this PC, and open apps.')}${WINDOWS ? t(' Windows does not ask first; windows of apps run as administrator ignore it.') : t(' The first time, GNOME asks you to allow remote interaction.')}`}
+        >
+          {state.inputError && <p className="error-text sgroup-pad">{state.inputError}</p>}
+          {trusted.length === 0 ? (
+            <div className="sgroup-pad muted">{t('No paired device yet.')}</div>
+          ) : (
+            trusted.map((d) => (
+              <label key={d.deviceId} className="srow srow-click">
+                <span className="srow-text">
+                  <span className="srow-label">
+                    <Peer text={d.alias} />
+                  </span>
+                </span>
+                <span className="srow-ctrl">
+                  <Switch checked={value.remoteFrom.includes(d.deviceId)} label={d.alias} onChange={(on) => allowRemote(d.deviceId, on)} />
+                </span>
+              </label>
+            ))
+          )}
+          <SettingSwitch k="openLinks" label={mark('Open links my devices send with "Open on device"')} value={value} set={set} />
         </Group>
       )}
       <Group title={mark('Advanced')}>
@@ -369,6 +403,7 @@ export function FilesPage({ state, run }: PageProps) {
       </Group>
       <Group title={mark('When something arrives')}>
         <SettingSwitch k="sendReceipts" label={mark('Read receipts: tell the sender when I open what it sent')} value={value} set={set} />
+        <SettingSwitch k="shareFiles" label={mark('Let my devices open my files')} hint={android ? t('Your paired PCs can open this phone’s storage (Device files)') : t('Your paired devices can open your Home folder and drives (Device files)')} value={value} set={set} />
         {!android && <SettingSwitch k="printFromDevices" label={mark('Print files my devices send with "Print on PC"')} value={value} set={set} />}
       </Group>
     </>
@@ -394,6 +429,9 @@ export function NotificationsPage({ state, value, set, go }: { state: AppState; 
         <SettingSwitch k="notifications" label={mark('Show notifications')} hint={t('When files arrive or a device asks for something')} value={value} set={set} />
       </Group>
       <Group title={mark('Notifications from your phone')}>
+        {state.platform !== 'android' && (
+          <SettingSwitch k="phoneNotifications" label={mark('Show notifications from my phones')} value={value} set={set} />
+        )}
         <Row
           label={mark('Notifications from your phone')}
           hint={notes ? (notes === 1 ? t('1 notification from your phone') : t('{n} notifications from your phone', { n: notes })) : t('They show under Remote, where you can answer or dismiss them')}

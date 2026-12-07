@@ -10,3 +10,8 @@ pnpm exec electron-builder --linux deb --config electron-builder.yml --publish n
 mkdir -p dist-deb
 cp "$out"/*.deb dist-deb/
 ls -l dist-deb/*.deb
+SOFTWARE_SELF_DEB="/mnt/BA8EBF6B8EBF1EB7/Software (self)/Ubuntu DEB"
+if [ -d "$SOFTWARE_SELF_DEB" ]; then
+  cp -f "$out"/*.deb "$SOFTWARE_SELF_DEB/"
+  echo "Copied .deb to $SOFTWARE_SELF_DEB/"
+fi

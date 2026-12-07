@@ -34,6 +34,7 @@ export function defaultSettings(over: Partial<Settings> = {}): Settings {
     phoneMic: { on: false },
     kvm: { on: false, targets: [], speed: 1, accel: 'medium', rightClick: 'back' },
     openLinks: true,
+    shareFiles: true,
     phoneNotifications: true,
     printFromDevices: true,
     sortInbox: false,

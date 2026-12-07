@@ -14,7 +14,7 @@ test('an internet link opens in a browser, decrypts with the key from its fragme
     const gift = join(home, 'gift for you.txt');
     writeFileSync(gift, 'hello over the internet');
     const l = await win.evaluate((f) => window.meshdrop.linkCreate({ files: [f], days: 1, allowUploads: false }), gift);
-    await openPage(win, 'Guests');
+    await openPage(win, 'Share with a browser');
     await expect(win.locator(`[data-link="${l.id}"]`)).toBeVisible();
 
     const opened = app.waitForEvent('window');

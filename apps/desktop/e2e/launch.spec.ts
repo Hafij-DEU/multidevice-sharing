@@ -12,7 +12,7 @@ test('the app starts on Home; its tiles and tabs lead to every page', async () =
     await expect(win).toHaveTitle('MeshDrop');
     for (const tile of ['send', 'received', 'remote', 'find', 'watch', 'devices', 'mesh', 'settings']) await expect(win.locator(`[data-tile="${tile}"]`)).toBeVisible();
     await win.locator('[data-tile="remote"]').click();
-    await expect(win.getByRole('heading', { name: 'Remote' })).toBeVisible();
+    await expect(win.getByRole('heading', { name: 'Remote control & find' })).toBeVisible();
     // A page opened from Home goes back to Home, not to More.
     expect(await win.evaluate(() => (window as unknown as { __mdBack: () => boolean }).__mdBack())).toBe(true);
     await expect(win.locator('[data-tile="send"]')).toBeVisible();
@@ -21,7 +21,7 @@ test('the app starts on Home; its tiles and tabs lead to every page', async () =
     const nav = win.getByRole('navigation', { name: 'Pages' });
     for (const tab of ['Home', 'Send', 'Received']) await expect(nav.getByRole('button', { name: tab, exact: true })).toBeVisible();
     // every page sits in the sidebar, the settings split into pages of their own
-    for (const page of ['Remote', 'Keyboard and mouse', 'Webcam', 'Sound', 'Android Desk', 'Transfers', 'Mesh', 'General', 'Clipboard', 'No Wi-Fi', 'About']) await expect(nav.getByRole('button', { name: page, exact: true })).toBeVisible();
+    for (const page of ['Remote control & find', 'Shared mouse & keyboard', 'Phone as webcam', 'Sound between devices', 'Phone apps & screen', 'Add a device', 'Devices & Mesh', 'Transfer history', 'General', 'Clipboard', 'No Wi-Fi', 'About']) await expect(nav.getByRole('button', { name: page, exact: true })).toBeVisible();
     // Android's back button: a page → the More list → Home → not handled (the app goes to the background).
     await openPage(win, 'General');
     await expect(win.getByRole('heading', { name: 'General', exact: true })).toBeVisible();
@@ -44,7 +44,7 @@ test('More has no Wi-Fi page: saved networks live in the Band Lock app now', asy
     const win = await app.firstWindow();
     await expect(win.getByText('Starting…')).toHaveCount(0);
     const nav = win.getByRole('navigation', { name: 'Pages' });
-    await expect(nav.getByRole('button', { name: 'Remote', exact: true })).toBeVisible();
+    await expect(nav.getByRole('button', { name: 'Remote control & find', exact: true })).toBeVisible();
     await expect(nav.getByRole('button', { name: /^Wi-Fi/ })).toHaveCount(0);
   } finally {
     await app.close();
@@ -59,11 +59,14 @@ test('the PC offers Android Desk (phone desktop) on Home and on its own page', a
     const win = await app.firstWindow();
     const tile = win.locator('[data-tile="androiddesk"]');
     await expect(tile).toBeVisible();
-    await expect(tile).toContainText('Phone Desktop');
+    await expect(tile).toContainText('Phone desktop');
     await expect(tile).toContainText('Android Desk');
-    await openPage(win, 'Android Desk');
-    await expect(win.getByRole('heading', { name: 'Phone as a desktop' })).toBeVisible();
-    await expect(win.getByRole('button', { name: 'Open Android Desk' })).toBeVisible();
+    await openPage(win, 'Phone apps & screen');
+    const shape = win.getByRole('radiogroup', { name: 'New app windows' });
+    await expect(shape.getByRole('radio', { name: /Portrait/ })).toBeVisible();
+    await expect(shape.getByRole('radio', { name: /Landscape/ })).toBeVisible();
+    await expect(win.getByRole('radio', { name: /App Group|Standalone/ })).toHaveCount(0);
+    await expect(win.getByRole('toolbar', { name: 'Taskbar' })).toBeVisible();
   } finally {
     await app.close();
     rmSync(home, { recursive: true, force: true });

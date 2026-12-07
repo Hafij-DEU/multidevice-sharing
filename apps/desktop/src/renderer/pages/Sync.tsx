@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { AppState, SyncPartnerView, SyncView } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
+import { Switch } from '../components/Kit.tsx';
 import { Peer } from '../components/Peer.tsx';
 import { fmtTime } from '../format.ts';
 import { t } from '../i18n.ts';
@@ -21,7 +22,7 @@ function partnerStatus(p: SyncPartnerView | undefined): { text: string; bad: boo
   return { text: `${t('Synced {time}', { time: fmtTime(last.at) })}${changed}${last.conflicts ? ` · ${t('{n} conflict(s)', { n: last.conflicts })}` : ''}`, bad: false };
 }
 
-/** One synced folder: its name (what matches it on the other devices), path, partners and actions. */
+/** One synced folder: modern card with name, path pill, actions and partner switches. */
 function FolderCard({ f, state, run }: { f: SyncView['folders'][number]; state: AppState; run: Run }) {
   const [name, setName] = useState(f.name);
   const [removing, setRemoving] = useState(false);
@@ -29,54 +30,67 @@ function FolderCard({ f, state, run }: { f: SyncView['folders'][number]; state: 
   const candidates = state.devices.filter((d) => d.trusted && d.role !== 'localsend');
   const put = (partners: string[], newName = f.name) => run(() => window.meshdrop.syncPut(newName, f.folder, partners, f.name));
   return (
-    <section className="sync-folder" data-sync-folder={f.name}>
-      <div className="row">
-        <input aria-label={t('Sync name')} className="grow" value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
-        {name.trim() !== f.name && (
-          <button className="primary" onClick={() => void put([...ticked], name.trim())}>
-            {t('Rename')}
+    <section className="rcard sync-card" data-sync-folder={f.name}>
+      <div className="sync-card-top">
+        <div className="row grow">
+          <input aria-label={t('Sync name')} className="grow sync-name-input" value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
+          {name.trim() !== f.name && (
+            <button className="primary" onClick={() => void put([...ticked], name.trim())}>
+              {t('Rename')}
+            </button>
+          )}
+        </div>
+        <div className="row wrap">
+          {window.meshdrop.openSyncFolder && <button onClick={() => void run(() => window.meshdrop.openSyncFolder!(f.name))}>{t('Open')}</button>}
+          {ticked.size > 0 && (
+            <button className="primary" onClick={() => void run(() => window.meshdrop.syncNow(f.name), t('Synced'))}>
+              {t('Sync now')}
+            </button>
+          )}
+          <button
+            className={removing ? 'danger' : ''}
+            onClick={() => {
+              if (!removing) {
+                setRemoving(true);
+                setTimeout(() => setRemoving(false), 4000);
+                return;
+              }
+              void run(() => window.meshdrop.syncRemove(f.name), t('No longer synced (its files stay)'));
+            }}
+          >
+            {removing ? t('Tap again to stop syncing') : t('Stop syncing')}
           </button>
-        )}
+        </div>
       </div>
-      <div className="row">
-        <code className="grow">{shown(f.folder)}</code>
-        {window.meshdrop.openSyncFolder && <button onClick={() => void run(() => window.meshdrop.openSyncFolder!(f.name))}>{t('Open')}</button>}
-        {ticked.size > 0 && <button onClick={() => void run(() => window.meshdrop.syncNow(f.name), t('Synced'))}>{t('Sync now')}</button>}
-        <button
-          className={removing ? 'danger' : ''}
-          onClick={() => {
-            if (!removing) {
-              setRemoving(true);
-              setTimeout(() => setRemoving(false), 4000);
-              return;
-            }
-            void run(() => window.meshdrop.syncRemove(f.name), t('No longer synced (its files stay)'));
-          }}
-        >
-          {removing ? t('Tap again to stop syncing') : t('Stop syncing')}
-        </button>
-      </div>
+
+      <code className="sync-path">{shown(f.folder)}</code>
+
       {candidates.length === 0 ? (
         <p className="muted">{t('Pair a device first (Send → Add a device).')}</p>
       ) : (
-        <ul className="list">
+        <div className="sgroup-card kvm-sgroup sync-partners">
           {candidates.map((d) => {
             const st = partnerStatus(f.partners.find((x) => x.deviceId === d.deviceId));
+            const on = ticked.has(d.deviceId);
             return (
-              <li key={d.deviceId} className="row space" data-sync={d.deviceId}>
-                <label className="toggle">
-                  <input
-                    type="checkbox"
-                    checked={ticked.has(d.deviceId)}
-                    onChange={() => void put(ticked.has(d.deviceId) ? [...ticked].filter((x) => x !== d.deviceId) : [...ticked, d.deviceId])}
-                  />{' '}
-                  <Peer text={d.alias} />
-                </label>
-                <span className={st.bad ? 'error-text' : 'muted'}>{st.text}</span>
-              </li>
+              <label key={d.deviceId} className="srow srow-click" data-sync={d.deviceId}>
+                <span className="srow-text">
+                  <span className="srow-label">
+                    <Peer text={d.alias} />
+                  </span>
+                  <span className={st.bad ? 'error-text srow-hint' : 'srow-hint'}>{st.text}</span>
+                </span>
+                <span className="srow-ctrl">
+                  <Switch
+                    checked={on}
+                    label={d.alias}
+                    onChange={() => void put(on ? [...ticked].filter((x) => x !== d.deviceId) : [...ticked, d.deviceId])}
+                  />
+                </span>
+              </label>
             );
           })}
-        </ul>
+        </div>
       )}
     </section>
   );
@@ -93,27 +107,38 @@ export function Sync({ state, run }: { state: AppState; run: Run }) {
       if (p) await window.meshdrop.syncPut('', p, []);
     });
   return (
-    <section>
-      <p className="muted">
-        {t('Folders you add here stay the same on the devices you tick for them, whenever both are on the same Wi-Fi. Folders match by name: give a folder the same name on each device (it starts as the folder\'s own name). Use folders made for this, not your working folders.')}
-      </p>
+    <section className="modern-stack">
       {s.folders.map((f) => (
         <FolderCard key={f.name} f={f} state={state} run={run} />
       ))}
-      <h2>{s.folders.length === 0 ? t('Add a folder') : t('Add another folder')}</h2>
-      <div className="row">
-        {s.suggested !== '' && (
-          <button className={s.folders.length === 0 ? 'primary' : ''} onClick={() => void add(s.suggested)}>
-            {t('Use {name}', { name: s.suggested })}
+
+      <div className="rcard">
+        <div className="rcard-head">
+          <div>
+            <h2>{s.folders.length === 0 ? t('Add a folder') : t('Add another folder')}</h2>
+            <p className="muted rcard-sub">
+              {t('Folders you add here stay the same on the devices you tick for them, whenever both are on the same Wi-Fi. Folders match by name: give a folder the same name on each device (it starts as the folder\'s own name). Use folders made for this, not your working folders.')}
+            </p>
+          </div>
+        </div>
+        <div className="row wrap">
+          {s.suggested !== '' && (
+            <button className={s.folders.length === 0 ? 'primary' : ''} onClick={() => void add(s.suggested)}>
+              {t('Use {name}', { name: s.suggested })}
+            </button>
+          )}
+          <button className={s.suggested === '' && s.folders.length === 0 ? 'primary' : ''} onClick={choose}>
+            {t('Choose a folder…')}
           </button>
-        )}
-        <button className={s.suggested === '' && s.folders.length === 0 ? 'primary' : ''} onClick={choose}>
-          {t('Choose a folder…')}
-        </button>
+        </div>
+        <details className="help kvm-help">
+          <summary>{t('Deleted')}</summary>
+          <p className="muted">
+            {t('A file deleted or replaced on another device is kept here in that folder\'s')} <strong>{t('Deleted')}</strong> {t('folder (same path), so nothing is lost by accident. Deleted is not synced; empty it yourself when you no longer need it. If a file changed on both sides, both versions are kept.')}
+          </p>
+        </details>
       </div>
-      <p className="muted hint">
-        {t('A file deleted or replaced on another device is kept here in that folder\'s')} <strong>{t('Deleted')}</strong> {t('folder (same path), so nothing is lost by accident. Deleted is not synced; empty it yourself when you no longer need it. If a file changed on both sides, both versions are kept.')}
-      </p>
+
       <PhotoBackup state={state} run={run} />
     </section>
   );
@@ -127,9 +152,13 @@ function PhotoBackup({ state, run }: { state: AppState; run: Run }) {
   const pcs = state.devices.filter((d) => d.trusted && d.role !== 'localsend' && d.deviceType !== 'mobile');
   const target = state.devices.find((d) => d.deviceId === b.target);
   return (
-    <>
-      <h2>{t('Photo backup')}</h2>
-      <p className="muted">{t('New photos and videos from the camera go to a PC by themselves when both are on the same Wi-Fi. On the PC they land in Pictures/MeshDrop Backup.')}</p>
+    <div className="rcard">
+      <div className="rcard-head">
+        <div>
+          <h2>{t('Photo backup')}</h2>
+          <p className="muted rcard-sub">{t('New photos and videos from the camera go to a PC by themselves when both are on the same Wi-Fi. On the PC they land in Pictures/MeshDrop Backup.')}</p>
+        </div>
+      </div>
       {!b.permission && (
         <div className="row">
           <button className="primary" onClick={() => void run(() => window.meshdrop.backupPermission!())}>
@@ -138,14 +167,19 @@ function PhotoBackup({ state, run }: { state: AppState; run: Run }) {
         </div>
       )}
       {b.target === '' ? (
-        <>
-          <label className="toggle">
-            <input type="checkbox" checked={existing} onChange={() => setExisting(!existing)} /> {t('Also back up the photos already on this phone')}
+        <div className="engine-stack">
+          <label className="srow srow-click">
+            <span className="srow-text">
+              <span className="srow-label">{t('Also back up the photos already on this phone')}</span>
+            </span>
+            <span className="srow-ctrl">
+              <Switch checked={existing} label={t('Also back up the photos already on this phone')} onChange={setExisting} />
+            </span>
           </label>
           {pcs.length === 0 ? (
             <p className="muted">{t('Pair with your PC first (Send → Add a device).')}</p>
           ) : (
-            <div className="row">
+            <div className="row wrap">
               {pcs.map((d) => (
                 <button key={d.deviceId} className="primary" disabled={!b.permission} onClick={() => void run(() => window.meshdrop.backupSet!(d.deviceId, existing), t('Photo backup is on'))}>
                   {t('Back up to {name}', { name: d.alias })}
@@ -153,7 +187,7 @@ function PhotoBackup({ state, run }: { state: AppState; run: Run }) {
               ))}
             </div>
           )}
-        </>
+        </div>
       ) : (
         <div className="row space">
           <span>
@@ -166,6 +200,6 @@ function PhotoBackup({ state, run }: { state: AppState; run: Run }) {
           <button onClick={() => void run(() => window.meshdrop.backupSet!('', false), t('Photo backup is off'))}>{t('Turn off')}</button>
         </div>
       )}
-    </>
+    </div>
   );
 }

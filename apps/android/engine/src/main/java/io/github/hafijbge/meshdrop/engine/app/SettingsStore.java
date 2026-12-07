@@ -128,11 +128,13 @@ public final class SettingsStore {
             case "sendReceipts":
             case "printFromDevices":
             case "sortInbox":
+            case "shareFiles":
                 if (!(v instanceof Boolean)) throw new SettingsError("Invalid value for " + k + ".");
                 if (k.equals("openLinks")) s.openLinks = (Boolean) v;
                 else if (k.equals("phoneNotifications")) s.phoneNotifications = (Boolean) v;
                 else if (k.equals("sendReceipts")) s.sendReceipts = (Boolean) v;
                 else if (k.equals("printFromDevices")) s.printFromDevices = (Boolean) v;
+                else if (k.equals("shareFiles")) s.shareFiles = (Boolean) v;
                 else s.sortInbox = (Boolean) v;
                 break;
             case "cleanupDays": {

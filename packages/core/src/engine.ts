@@ -49,7 +49,9 @@ import { createLinkHandler } from './links/server.ts';
 import { LinkError, LinkStore, type LinkInfo } from './links/store.ts';
 import { HubClient } from './hub/client.ts';
 import { HeldStore } from './hub/held.ts';
-import { DEFAULT_INGRESS_PORT, HubServer, type DirectoryEntry, type LanAddr } from './hub/server.ts';
+import { DEFAULT_INGRESS_PORT, HubServer, isAlias, type DirectoryEntry, type LanAddr } from './hub/server.ts';
+import { PairBook, pairLinkUri, pairProof, parsePairLinkUri } from './mesh/pairlink.ts';
+import { connectPinned, pinnedRequest } from './tls.ts';
 import { spkiSha256 } from './mesh/canonical.ts';
 import { INVITE_GROUP_USES, InviteBook, inviteUri, parseInviteUri, type Invite } from './mesh/invite.ts';
 import { completeJoin, createJoinHandler, joinViaHub, joinViaLan } from './mesh/join.ts';
@@ -91,6 +93,8 @@ export type EngineEvent =
   | { source: 'discovery'; type: 'peer' | 'lost'; peer: PeerInfo }
   /** A Bluetooth link to a trusted device came up or went down (M14). */
   | { source: 'bt'; type: 'up' | 'down'; deviceId: string }
+  /** A phone redeemed this device's QR pair link: it is a paired device now. */
+  | { source: 'pair'; type: 'paired'; deviceId: string; alias: string }
   /** A LocalSend app showed up on the LAN. */
   | { source: 'localsend'; type: 'peer'; fingerprint: string; alias: string }
   /** An add-on transport's peer list changed. */
@@ -1374,6 +1378,78 @@ export class Engine extends EventEmitter {
     return this.trust.get(deviceId)!;
   }
 
+  // ---- QR pair links (the Connection page: pair a phone directly, no mesh) -----------------------
+
+  private readonly pairBook = new PairBook();
+
+  /** A one-time link (10 min) a phone redeems to pair with this device; a new one replaces the last. */
+  createPairLink(): { uri: string; expiresAt: number } {
+    this.requireRunning();
+    const lan = this.lanAddrs(this.port);
+    if (lan.length === 0) throw new Error('pair link: this device has no LAN address');
+    const link = this.pairBook.create(this.identity.deviceId, this.alias, lan);
+    return { uri: pairLinkUri(link), expiresAt: link.expiresAt };
+  }
+
+  endPairLink(): void {
+    this.pairBook.clear();
+  }
+
+  /** This device's side of `POST /mesh/v1/pair`. */
+  private async onPair(peer: string, body: unknown): Promise<{ status: number; body: object }> {
+    const b = body as Record<string, unknown>;
+    if (typeof b !== 'object' || b === null || b.deviceId !== peer || !isAlias(b.alias) || typeof b.proof !== 'string') {
+      return { status: 400, body: { error: 'bad-request' } };
+    }
+    if (typeof b.cert !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(b.cert) || b.cert.length > 8192) return { status: 400, body: { error: 'bad-request' } };
+    const der = Buffer.from(b.cert, 'base64');
+    if (deviceIdOf(der) !== peer || peer === this.identity.deviceId) return { status: 400, body: { error: 'bad-request' } };
+    let publicKeyPem: string;
+    try {
+      publicKeyPem = new X509Certificate(der).publicKey.export({ type: 'spki', format: 'pem' }) as string;
+    } catch {
+      return { status: 400, body: { error: 'bad-request' } };
+    }
+    const res = this.pairBook.consume(peer, this.identity.deviceId, b.proof);
+    if (res !== 'ok') return { status: 403, body: { error: res } };
+    this.trust.add({ deviceId: peer, alias: b.alias, publicKeyPem, addedAt: Date.now() }); // validates SPKI P-256
+    this.emitEvent({ source: 'pair', type: 'paired', deviceId: peer, alias: b.alias });
+    return { status: 200, body: { alias: this.alias } };
+  }
+
+  /**
+   * The phone side: redeems a pair link. Proves the link's secret over TLS pinned to the device that
+   * made it, then trusts that device in turn (pairManual pins it by id again).
+   */
+  async pairByLink(uri: string): Promise<TrustedDevice> {
+    this.requireRunning();
+    const link = parsePairLinkUri(uri.trim());
+    if (link.owner === this.identity.deviceId) throw new Error('pair: that is this device; you cannot pair with yourself');
+    const body = Buffer.from(
+      JSON.stringify({
+        deviceId: this.identity.deviceId,
+        alias: this.alias,
+        cert: this.identity.certDer.toString('base64'),
+        proof: pairProof(link.secret, this.identity.deviceId, link.owner),
+      }),
+    );
+    let lastErr: unknown = new Error('pair: no address of the link answered');
+    for (const a of link.lan) {
+      let res;
+      try {
+        const sock = await connectPinned(a.host, a.port, this.identity, link.owner, { timeoutMs: 5000 });
+        res = await pinnedRequest(sock, 'POST', '/mesh/v1/pair', body, { 'content-type': 'application/json' }, { timeoutMs: 15_000 });
+      } catch (e) {
+        lastErr = e;
+        continue;
+      }
+      const j = res.json as Record<string, unknown> | undefined;
+      if (res.status !== 200) throw new Error(`pair refused: ${typeof j?.error === 'string' ? j.error : res.status}`);
+      return this.pairManual(a.host, a.port, link.alias, link.owner);
+    }
+    throw lastErr;
+  }
+
   // ---- device view, nearby, auto-resume (M3) ------------------------------------------------------
 
   /** Every device worth showing: mesh members, paired devices and LAN peers (never this one). */
@@ -1556,6 +1632,7 @@ export class Engine extends EventEmitter {
         if (r.status === 200) this.markInviteUsed(); // single use, also across restarts
         return r;
       },
+      onPair: (peer, body) => this.onPair(peer, body),
       membership: () => this.mesh?.current() ?? null,
       accepting: () => this.accepting,
       sync: syncRoutes({ store: this.syncStore, onPoke: (peer, folder) => this.scheduleSync(folder, peer, 300) }),
