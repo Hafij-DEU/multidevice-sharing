@@ -896,7 +896,6 @@
   "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop henüz bu bilgisayarın faresini ve klavyesini okuyamıyor. Bir kez kur'a basın (parolanızı bir kez sorar; çalıştırdığınız uygulamalar da klavyeyi okuyabilir).",
   "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "Varsayılan olarak kapalı: Ubuntu imlecin nerede olduğunu uygulamalara söylemez, MeshDrop tahmin eder; kayan bir tahmin siz yalnızca tıklarken geçiş yapabilir.",
   "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "Bu telefona USB kablosu ya da kablosuz hata ayıklama yok. Telefonu takın, Kablosuz hata ayıklamayı açın ya da Erişilebilirlik ayarlarında \"MeshDrop: PC mouse and keyboard\" seçeneğini açın.",
-  "Press the shortcut, then push the pointer past the edge where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; the edges stay off until the next shortcut.": "Kısayola basın, sonra imleci bir telefonun bulunduğu kenarın ötesine itin: bu bilgisayarın faresi, dokunmatik yüzeyi ve klavyesi o telefona geçer. Geri dönmek için imleci telefonun kenarından geri itin; kenarlar bir sonraki kısayola kadar kapalı kalır.",
   "Now push the pointer toward a phone.": "Şimdi imleci bir telefona doğru itin.",
   "Ready: push the pointer toward a phone.": "Hazır: imleci bir telefona doğru itin.",
   "Ready: press the shortcut, then push the pointer toward a phone.": "Hazır: kısayola basın, sonra imleci bir telefona doğru itin.",
@@ -909,5 +908,6 @@
   "Not available on this PC.": "Bu bilgisayarda yok.",
   "Turn sharing on first.": "Önce paylaşımı açın.",
   "Press two or three keys together, then let them go.": "İki ya da üç tuşa birlikte basın, sonra bırakın.",
-  "Press your new shortcut now: two or three keys together, then let them go.": "Yeni kısayolunuza şimdi basın: iki ya da üç tuş birlikte, sonra bırakın."
+  "Press your new shortcut now: two or three keys together, then let them go.": "Yeni kısayolunuza şimdi basın: iki ya da üç tuş birlikte, sonra bırakın.",
+  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "Kısayola basın, sonra imleci bir telefonun bulunduğu tarafa doğru götürün: bu bilgisayarın faresi, dokunmatik yüzeyi ve klavyesi o telefona geçer. Geri dönmek için imleci telefonun kenarından geri itin; bir sonraki kısayola kadar hiçbir şey geçmez."
 }

@@ -896,7 +896,6 @@
   "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop ne peut pas encore lire la souris et le clavier de ce PC. Appuyez sur Configurer une fois (le mot de passe est demandé une seule fois ; les applications que vous lancez pourront aussi lire le clavier).",
   "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "Désactivé par défaut : Ubuntu n'indique pas aux applications où est le pointeur, MeshDrop l'estime donc, et une estimation qui dérive peut changer d'appareil pendant que vous cliquez simplement.",
   "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "Ni câble USB ni débogage sans fil vers ce téléphone. Branchez-le, activez le débogage sans fil ou activez « MeshDrop: PC mouse and keyboard » dans ses paramètres d'accessibilité.",
-  "Press the shortcut, then push the pointer past the edge where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; the edges stay off until the next shortcut.": "Appuyez sur le raccourci, puis poussez le pointeur au-delà du bord où se trouve un téléphone : la souris, le pavé tactile et le clavier de ce PC passent à ce téléphone. Pour revenir, repoussez le pointeur au-delà du bord du téléphone ; les bords restent désactivés jusqu'au prochain raccourci.",
   "Now push the pointer toward a phone.": "Poussez maintenant le pointeur vers un téléphone.",
   "Ready: push the pointer toward a phone.": "Prêt : poussez le pointeur vers un téléphone.",
   "Ready: press the shortcut, then push the pointer toward a phone.": "Prêt : appuyez sur le raccourci, puis poussez le pointeur vers un téléphone.",
@@ -909,5 +908,6 @@
   "Not available on this PC.": "Indisponible sur ce PC.",
   "Turn sharing on first.": "Activez d'abord le partage.",
   "Press two or three keys together, then let them go.": "Appuyez sur deux ou trois touches ensemble, puis relâchez-les.",
-  "Press your new shortcut now: two or three keys together, then let them go.": "Appuyez maintenant sur votre nouveau raccourci : deux ou trois touches ensemble, puis relâchez-les."
+  "Press your new shortcut now: two or three keys together, then let them go.": "Appuyez maintenant sur votre nouveau raccourci : deux ou trois touches ensemble, puis relâchez-les.",
+  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "Appuyez sur le raccourci, puis déplacez le pointeur vers le côté où se trouve un téléphone : la souris, le pavé tactile et le clavier de ce PC passent à ce téléphone. Pour revenir, repoussez le pointeur au-delà du bord du téléphone ; rien ne change jusqu'au prochain raccourci."
 }

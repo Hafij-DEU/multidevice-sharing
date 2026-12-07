@@ -58,7 +58,7 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
     <>
       <h2>{t('Keyboard and mouse')}</h2>
       <p className="muted">
-        {t("Press the shortcut, then push the pointer past the edge where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; the edges stay off until the next shortcut.")}
+        {t("Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.")}
       </p>
       <div className="kvm-switch">
         <strong>{t('Share my mouse and keyboard with phones')}</strong>

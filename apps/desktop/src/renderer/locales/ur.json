@@ -896,7 +896,6 @@
   "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop ابھی اس پی سی کا ماؤس اور کی بورڈ نہیں پڑھ سکتا۔ ایک بار سیٹ اپ کریں دبائیں (ایک بار پاس ورڈ مانگے گا؛ آپ کی چلائی گئی ایپس بھی تب کی بورڈ پڑھ سکیں گی)۔",
   "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "ڈیفالٹ طور پر بند: Ubuntu ایپس کو نہیں بتاتا کہ پوائنٹر کہاں ہے، اس لیے MeshDrop اندازہ لگاتا ہے؛ اندازہ کھسک جائے تو صرف کلک کرتے ہوئے بھی ڈیوائس بدل سکتی ہے۔",
   "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "اس فون سے نہ USB کیبل ہے نہ وائرلیس ڈیبگنگ۔ کیبل لگائیں، وائرلیس ڈیبگنگ آن کریں، یا اس کی ایکسیسبلٹی سیٹنگز میں \"MeshDrop: PC mouse and keyboard\" آن کریں۔",
-  "Press the shortcut, then push the pointer past the edge where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; the edges stay off until the next shortcut.": "شارٹ کٹ دبائیں، پھر پوائنٹر کو اس کنارے سے آگے دھکیلیں جہاں فون ہے: اس پی سی کا ماؤس، ٹچ پیڈ اور کی بورڈ اس فون پر چلا جاتا ہے۔ واپس آنے کے لیے پوائنٹر کو فون کے کنارے سے واپس دھکیلیں؛ اگلے شارٹ کٹ تک کنارے بند رہتے ہیں۔",
   "Now push the pointer toward a phone.": "اب پوائنٹر کو کسی فون کی طرف دھکیلیں۔",
   "Ready: push the pointer toward a phone.": "تیار: پوائنٹر کو کسی فون کی طرف دھکیلیں۔",
   "Ready: press the shortcut, then push the pointer toward a phone.": "تیار: شارٹ کٹ دبائیں، پھر پوائنٹر کو کسی فون کی طرف دھکیلیں۔",
@@ -909,5 +908,6 @@
   "Not available on this PC.": "اس پی سی پر دستیاب نہیں۔",
   "Turn sharing on first.": "پہلے شیئرنگ آن کریں۔",
   "Press two or three keys together, then let them go.": "دو یا تین کیز ایک ساتھ دبائیں، پھر چھوڑ دیں۔",
-  "Press your new shortcut now: two or three keys together, then let them go.": "اب اپنا نیا شارٹ کٹ دبائیں: دو یا تین کیز ایک ساتھ، پھر چھوڑ دیں۔"
+  "Press your new shortcut now: two or three keys together, then let them go.": "اب اپنا نیا شارٹ کٹ دبائیں: دو یا تین کیز ایک ساتھ، پھر چھوڑ دیں۔",
+  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "شارٹ کٹ دبائیں، پھر پوائنٹر کو اس طرف لے جائیں جہاں فون ہے: اس پی سی کا ماؤس، ٹچ پیڈ اور کی بورڈ اس فون پر چلا جاتا ہے۔ واپس آنے کے لیے پوائنٹر کو فون کے کنارے سے واپس دھکیلیں؛ اگلے شارٹ کٹ تک کچھ نہیں بدلتا۔"
 }

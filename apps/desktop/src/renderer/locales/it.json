@@ -896,7 +896,6 @@
   "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop non può ancora leggere mouse e tastiera di questo PC. Premi Configura una volta (chiede la password una sola volta; anche le app che avvii potranno leggere la tastiera).",
   "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "Disattivato di norma: Ubuntu non dice alle app dove si trova il puntatore, quindi MeshDrop lo stima, e una stima che deriva può cambiare dispositivo mentre stai solo facendo clic.",
   "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "Nessun cavo USB né debug wireless verso questo telefono. Collegalo, attiva il Debug wireless o attiva \"MeshDrop: PC mouse and keyboard\" nelle impostazioni di Accessibilità.",
-  "Press the shortcut, then push the pointer past the edge where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; the edges stay off until the next shortcut.": "Premi la scorciatoia, poi spingi il puntatore oltre il bordo dove si trova un telefono: mouse, touchpad e tastiera di questo PC passano a quel telefono. Per tornare, spingi il puntatore oltre il bordo del telefono; i bordi restano disattivati fino alla scorciatoia successiva.",
   "Now push the pointer toward a phone.": "Ora spingi il puntatore verso un telefono.",
   "Ready: push the pointer toward a phone.": "Pronto: spingi il puntatore verso un telefono.",
   "Ready: press the shortcut, then push the pointer toward a phone.": "Pronto: premi la scorciatoia, poi spingi il puntatore verso un telefono.",
@@ -909,5 +908,6 @@
   "Not available on this PC.": "Non disponibile su questo PC.",
   "Turn sharing on first.": "Prima attiva la condivisione.",
   "Press two or three keys together, then let them go.": "Premi due o tre tasti insieme, poi rilasciali.",
-  "Press your new shortcut now: two or three keys together, then let them go.": "Premi ora la nuova scorciatoia: due o tre tasti insieme, poi rilasciali."
+  "Press your new shortcut now: two or three keys together, then let them go.": "Premi ora la nuova scorciatoia: due o tre tasti insieme, poi rilasciali.",
+  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "Premi la scorciatoia, poi muovi il puntatore verso il lato dove si trova un telefono: mouse, touchpad e tastiera di questo PC passano a quel telefono. Per tornare, spingi il puntatore oltre il bordo del telefono; nulla cambia fino alla scorciatoia successiva."
 }

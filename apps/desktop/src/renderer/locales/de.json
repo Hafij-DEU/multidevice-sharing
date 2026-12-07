@@ -896,7 +896,6 @@
   "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop darf Maus und Tastatur dieses PCs noch nicht lesen. Drücken Sie Einmal einrichten (fragt einmal nach Ihrem Passwort; auch von Ihnen gestartete Apps können dann die Tastatur lesen).",
   "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "Standardmäßig aus: Ubuntu verrät Apps nicht, wo der Zeiger ist; MeshDrop schätzt das, und eine abdriftende Schätzung kann wechseln, während Sie nur klicken.",
   "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "Kein USB-Kabel und kein Debugging über WLAN zu diesem Telefon. Schließen Sie es an, schalten Sie Debugging über WLAN ein oder aktivieren Sie „MeshDrop: PC mouse and keyboard“ in den Bedienungshilfen.",
-  "Press the shortcut, then push the pointer past the edge where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; the edges stay off until the next shortcut.": "Drücken Sie das Tastenkürzel und schieben Sie den Zeiger dann über den Rand, an dem ein Telefon steht: Maus, Touchpad und Tastatur dieses PCs gehen an dieses Telefon. Zurück geht es, indem Sie den Zeiger über den Rand des Telefons zurückschieben; die Ränder bleiben bis zum nächsten Kürzel aus.",
   "Now push the pointer toward a phone.": "Schieben Sie den Zeiger jetzt zu einem Telefon.",
   "Ready: push the pointer toward a phone.": "Bereit: Schieben Sie den Zeiger zu einem Telefon.",
   "Ready: press the shortcut, then push the pointer toward a phone.": "Bereit: Drücken Sie das Kürzel und schieben Sie den Zeiger dann zu einem Telefon.",
@@ -909,5 +908,6 @@
   "Not available on this PC.": "Auf diesem PC nicht verfügbar.",
   "Turn sharing on first.": "Schalten Sie zuerst das Teilen ein.",
   "Press two or three keys together, then let them go.": "Drücken Sie zwei oder drei Tasten zusammen und lassen Sie sie dann los.",
-  "Press your new shortcut now: two or three keys together, then let them go.": "Drücken Sie jetzt Ihr neues Kürzel: zwei oder drei Tasten zusammen, dann loslassen."
+  "Press your new shortcut now: two or three keys together, then let them go.": "Drücken Sie jetzt Ihr neues Kürzel: zwei oder drei Tasten zusammen, dann loslassen.",
+  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "Drücken Sie das Kürzel und bewegen Sie den Zeiger dann zu der Seite, an der ein Telefon steht: Maus, Touchpad und Tastatur dieses PCs gehen an dieses Telefon. Zurück geht es, indem Sie den Zeiger über den Rand des Telefons zurückschieben; bis zum nächsten Kürzel wechselt nichts."
 }

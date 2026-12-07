@@ -896,7 +896,6 @@
   "MeshDrop may not read this PC's mouse and keyboard yet. Press Set up once (it asks for your password one time; apps you run can then read the keyboard too).": "MeshDrop এখনও এই পিসির মাউস ও কীবোর্ড পড়তে পারে না। একবার সেটআপ করুন চাপুন (একবার পাসওয়ার্ড চাইবে; আপনার চালানো অ্যাপগুলোও তখন কীবোর্ড পড়তে পারবে)।",
   "Off by default: Ubuntu does not tell apps where the pointer is, so MeshDrop guesses, and a guess that drifts can switch while you are only clicking.": "ডিফল্টভাবে বন্ধ: পয়েন্টার কোথায় তা Ubuntu অ্যাপকে জানায় না, তাই MeshDrop অনুমান করে; অনুমান সরে গেলে শুধু ক্লিক করার সময়ও বদলে যেতে পারে।",
   "No USB cable or wireless debugging to this phone. Plug it in, turn on Wireless debugging, or turn on \"MeshDrop: PC mouse and keyboard\" in its Accessibility settings.": "এই ফোনে USB কেবল বা ওয়্যারলেস ডিবাগিং নেই। কেবল লাগান, ওয়্যারলেস ডিবাগিং চালু করুন, অথবা এর অ্যাক্সেসিবিলিটি সেটিংসে \"MeshDrop: PC mouse and keyboard\" চালু করুন।",
-  "Press the shortcut, then push the pointer past the edge where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; the edges stay off until the next shortcut.": "শর্টকাট চাপুন, তারপর যে দিকে ফোন আছে সেই কিনারা পেরিয়ে পয়েন্টার ঠেলুন: এই পিসির মাউস, টাচপ্যাড ও কীবোর্ড সেই ফোনে যাবে। ফিরতে ফোনের কিনারা পেরিয়ে পয়েন্টার ফিরিয়ে ঠেলুন; পরের শর্টকাট পর্যন্ত কিনারাগুলো বন্ধ থাকে।",
   "Now push the pointer toward a phone.": "এখন পয়েন্টার একটি ফোনের দিকে ঠেলুন।",
   "Ready: push the pointer toward a phone.": "প্রস্তুত: পয়েন্টার একটি ফোনের দিকে ঠেলুন।",
   "Ready: press the shortcut, then push the pointer toward a phone.": "প্রস্তুত: শর্টকাট চাপুন, তারপর পয়েন্টার একটি ফোনের দিকে ঠেলুন।",
@@ -909,5 +908,6 @@
   "Not available on this PC.": "এই পিসিতে নেই।",
   "Turn sharing on first.": "আগে শেয়ারিং চালু করুন।",
   "Press two or three keys together, then let them go.": "দুটি বা তিনটি কী একসাথে চাপুন, তারপর ছেড়ে দিন।",
-  "Press your new shortcut now: two or three keys together, then let them go.": "এখন নতুন শর্টকাট চাপুন: দুটি বা তিনটি কী একসাথে, তারপর ছেড়ে দিন।"
+  "Press your new shortcut now: two or three keys together, then let them go.": "এখন নতুন শর্টকাট চাপুন: দুটি বা তিনটি কী একসাথে, তারপর ছেড়ে দিন।",
+  "Press the shortcut, then move the pointer toward the side where a phone sits: this PC's mouse, touchpad and keyboard go to that phone. Push the pointer back past the phone's edge to come home; nothing switches until the next shortcut.": "শর্টকাট চাপুন, তারপর যে দিকে ফোন আছে পয়েন্টার সেদিকে নিন: এই পিসির মাউস, টাচপ্যাড ও কীবোর্ড সেই ফোনে যাবে। ফিরতে ফোনের কিনারা পেরিয়ে পয়েন্টার ফিরিয়ে ঠেলুন; পরের শর্টকাট পর্যন্ত কিছুই বদলায় না।"
 }

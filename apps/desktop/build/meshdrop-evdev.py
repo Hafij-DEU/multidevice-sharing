@@ -78,8 +78,9 @@ TAP_S, TAP_MM = 0.22, 1.5
 CTRL_TAP_S = 0.35   # a Ctrl press shorter than this, with no other key, is a tap
 CTRL_TWICE_S = 0.45  # two taps within this make the shortcut
 ARM_S = 15.0  # the shortcut arms the edges for this long
+ARM_PUSH_PX = 200  # after the shortcut, this much motion one way picks the phone on that side
 KEY_LSHIFT, KEY_RSHIFT = 42, 54
-mode = {"hotkey": "superz", "always": False, "armed_until": 0.0}
+mode = {"hotkey": "superz", "always": False, "armed_until": 0.0, "dx": 0.0, "dy": 0.0}
 
 
 def bits(fd, req, nbytes):
@@ -456,8 +457,33 @@ def accel(v, speed, flat, lo, k, hi):
     return (1.0 + 0.6 * speed) * max(lo, min(hi, lo + k * v))
 
 
+def armed_motion(dx, dy, now):
+    """After the shortcut the way the pointer moves picks the phone, wherever it is: the followed
+    position can drift, the direction cannot."""
+    if not (now < mode["armed_until"]) or buttons:
+        return False
+    mode["dx"] += dx
+    mode["dy"] += dy
+    ax, ay = abs(mode["dx"]), abs(mode["dy"])
+    if max(ax, ay) < ARM_PUSH_PX:
+        return False
+    if ax >= ay * 2:
+        side = "right" if mode["dx"] > 0 else "left"
+    elif ay >= ax * 2:
+        side = "bottom" if mode["dy"] > 0 else "top"
+    else:
+        side = None
+    if side not in sides:
+        mode["dx"] = mode["dy"] = 0.0  # no phone that way (or a diagonal): start counting again
+        return False
+    activate(side)
+    return True
+
+
 def home_motion(dx, dy, now):
     """The user moved this PC's pointer by dx dy pixels: follow it and watch the edges."""
+    if armed_motion(dx, dy, now):
+        return
     old = zone_at(pos[0], pos[1]) or zones[0]
     nx, ny = pos[0] + dx, pos[1] + dy
     if zone_at(nx, ny):
@@ -477,7 +503,7 @@ def home_motion(dx, dy, now):
         side, over = "top", -oy
     elif oy > 0 and old[3] + old[1] == desk[3] and (side is None or oy > over):
         side, over = "bottom", oy
-    if side not in sides or buttons or not (mode["always"] or now < mode["armed_until"]):
+    if side not in sides or buttons or not mode["always"]:
         push["side"] = None
         return
     if push["side"] != side or now - push["at"] > PUSH_IDLE_S:
@@ -529,6 +555,7 @@ ctrl = {"down": 0.0, "clean": False, "last": 0.0}
 def set_armed(on, now=0.0):
     was = mode["armed_until"] > 0
     mode["armed_until"] = now + ARM_S if on else 0.0
+    mode["dx"] = mode["dy"] = 0.0
     if on != was:
         out("w %d" % (1 if on else 0))
 
