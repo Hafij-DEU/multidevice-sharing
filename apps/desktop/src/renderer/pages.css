@@ -230,3 +230,35 @@ html:has(.setup), body:has(.setup) { overflow: hidden; }
 .quick-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 0; text-align: start; font-weight: 600; box-shadow: none !important; }
 .quick-open span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 520px) { .quick-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .quick-item { padding: 9px 10px; } }
+
+/* ---- device cards: one tile per thing you can do with a device (Home and the device pages) ------- */
+.ddeck { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; margin: 4px 0 22px; }
+.dcard { background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 14px 14px 16px; box-shadow: 0 1px 2px rgb(0 0 0 / .04); }
+.dcard.away { opacity: .78; }
+.dcard-empty { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
+.dcard-empty p { margin: 0; }
+.dcard-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.dcard-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff; flex: none;
+  background: linear-gradient(135deg, var(--c1), var(--c2)); }
+.dcard-ico svg { width: 22px; height: 22px; }
+.dcard-name { display: flex; flex-direction: column; min-width: 0; }
+.dcard-name strong { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dcard-name .muted { font-size: 12.5px; display: flex; align-items: center; gap: 5px; }
+.dtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.dtile { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 92px; padding: 10px;
+  border-radius: 14px; border: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 70%, var(--bg, transparent));
+  color: inherit; text-align: start; cursor: pointer; transition: transform .12s ease, background .2s ease, box-shadow .2s ease; }
+.dtile:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 14px color-mix(in srgb, var(--t1) 22%, transparent); }
+.dtile:active:not(:disabled) { transform: scale(.97); }
+.dtile:focus-visible { outline: 2px solid var(--t1); outline-offset: 2px; }
+.dtile-ico { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; margin-bottom: auto; color: #fff;
+  background: linear-gradient(135deg, var(--t1), var(--t2)); }
+.dtile-ico svg { width: 18px; height: 18px; }
+.dtile-label { font-size: 13px; font-weight: 600; line-height: 1.2; margin-top: 8px; }
+.dtile-state { font-size: 11.5px; opacity: .72; }
+.dtile.on { background: linear-gradient(135deg, var(--t1), var(--t2)); border-color: transparent; color: #fff; }
+.dtile.on .dtile-ico { background: rgb(255 255 255 / .22); }
+.dtile.on .dtile-state { opacity: .9; }
+.dtile:disabled { cursor: default; opacity: .5; }
+@media (prefers-reduced-motion: reduce) { .dtile { transition: none; } .dtile:hover:not(:disabled), .dtile:active:not(:disabled) { transform: none; } }
+@media (max-width: 560px) { .ddeck { grid-template-columns: 1fr; } .dtiles { grid-template-columns: repeat(3, 1fr); } }

@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
+import { DeviceDeck } from '../components/DeviceDeck.tsx';
 import type { Settings as S } from '../../shared/api.ts';
 import type { AppState } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
@@ -128,6 +129,8 @@ export function Home({ state, run, go, wide, frequent = [] }: { state: AppState;
           </div>
         </nav>
       )}
+      <h2 className="tools-head">{t('Your devices')}</h2>
+      <DeviceDeck state={state} run={run} onPair={() => go({ sub: 'Devices' })} />
       <div className="tiles">{tiles.slice(0, 8).map(tile)}</div>
       <QuickSwitches state={state} run={run} go={go} />
       {wide && <Devices state={state} run={run} compact />}
