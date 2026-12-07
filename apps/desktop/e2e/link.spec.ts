@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron as electron, expect, test } from '@playwright/test';
-import { appEnv, MAIN } from './util.ts';
+import { appEnv, MAIN, openPage } from './util.ts';
 
 test('an internet link opens in a browser, decrypts with the key from its fragment, and stops after removal', async () => {
   const home = mkdtempSync(join(tmpdir(), 'md-e2e-link-'));
@@ -14,8 +14,7 @@ test('an internet link opens in a browser, decrypts with the key from its fragme
     const gift = join(home, 'gift for you.txt');
     writeFileSync(gift, 'hello over the internet');
     const l = await win.evaluate((f) => window.meshdrop.linkCreate({ files: [f], days: 1, allowUploads: false }), gift);
-    await win.getByRole('button', { name: 'More', exact: true }).click();
-    await win.getByRole('button', { name: 'Guests' }).click();
+    await openPage(win, 'Guests');
     await expect(win.locator(`[data-link="${l.id}"]`)).toBeVisible();
 
     const opened = app.waitForEvent('window');

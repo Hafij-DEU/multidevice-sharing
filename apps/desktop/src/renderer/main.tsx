@@ -4,6 +4,7 @@ import { App } from './App.tsx';
 import { ClipboardPicker } from './components/ClipboardPicker.tsx';
 import { lang, loadLang, onLangChange } from './i18n.ts';
 import './styles.css';
+import './pages.css';
 import './theme.ts';
 
 /** Remounts the app in the new language when it changes in Settings. */

@@ -28,3 +28,8 @@ export async function openSend(win: import('@playwright/test').Page): Promise<vo
   await win.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Send', exact: true }).click();
   await expect(win.getByRole('heading', { name: 'Send to' })).toBeVisible();
 }
+
+/** Opens a page from the sidebar (every page is listed there on a wide window). */
+export async function openPage(win: import('@playwright/test').Page, name: string): Promise<void> {
+  await win.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name, exact: true }).click();
+}

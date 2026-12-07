@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron as electron, expect, test } from '@playwright/test';
 import type { AppState } from '../src/shared/api.ts';
-import { appEnv, MAIN, openSend } from './util.ts';
+import { appEnv, MAIN, openSend, openPage } from './util.ts';
 
 test('room mode: open a room, a guest posts a photo, the PC saves it', async () => {
   const home = mkdtempSync(join(tmpdir(), 'md-e2e-room-'));
@@ -11,8 +11,7 @@ test('room mode: open a room, a guest posts a photo, the PC saves it', async () 
   try {
     const win = await app.firstWindow();
     await openSend(win);
-    await win.getByRole('button', { name: 'More', exact: true }).click();
-    await win.getByRole('button', { name: /^Guests/ }).click();
+    await openPage(win, 'Guests');
     await win.getByLabel('Room name').fill('Party');
     await win.getByRole('button', { name: 'Open a room' }).click();
     await expect(win.getByAltText('Room QR code')).toBeVisible();
