@@ -960,5 +960,7 @@
   "Linux only": "Yalnızca Linux",
   "Driving now": "Şu an sürüyor",
   "Online": "Çevrimiçi",
-  "Pair a device": "Cihaz eşleştir"
+  "Pair a device": "Cihaz eşleştir",
+  "Allow this PC": "Bu bilgisayara izin ver",
+  "Mouse, camera, sound": "Fare, kamera, ses"
 }

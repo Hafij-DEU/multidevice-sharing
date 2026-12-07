@@ -9,7 +9,7 @@ import { mark, t } from '../i18n.ts';
 import { openAndroidDesk } from '../pages/Remote.tsx';
 import { Peer } from './Peer.tsx';
 
-export type TileId = 'send' | 'webcam' | 'mic' | 'flip' | 'phoneSound' | 'pcSound' | 'btAudio' | 'kvm' | 'control' | 'desk' | 'extendo' | 'ring';
+export type TileId = 'allow' | 'send' | 'webcam' | 'mic' | 'flip' | 'phoneSound' | 'pcSound' | 'btAudio' | 'kvm' | 'control' | 'desk' | 'extendo' | 'ring';
 
 interface Tile {
   id: TileId;
@@ -27,6 +27,7 @@ interface Tile {
 }
 
 const ICON: Record<TileId, string> = {
+  allow: 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5zM8.5 12l2.5 2.5 4.5-5',
   send: 'M4 12l16-8-6 16-2-7-8-1z',
   webcam: 'M23 7l-7 5 7 5V7zM1 5h15v14H1z',
   mic: 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3',
@@ -42,6 +43,7 @@ const ICON: Record<TileId, string> = {
 };
 
 const NAME: Record<TileId, string> = {
+  allow: mark('Allow this PC'),
   send: mark('Send files'),
   webcam: mark('Webcam'),
   mic: mark('Microphone'),
@@ -57,6 +59,7 @@ const NAME: Record<TileId, string> = {
 };
 
 const COLORS: Record<TileId, [string, string]> = {
+  allow: ['#10b981', '#14b8a6'],
   send: ['#3b82f6', '#6366f1'],
   webcam: ['#ec4899', '#f43f5e'],
   mic: ['#f43f5e', '#f97316'],
@@ -82,7 +85,7 @@ const WINDOWS = /Windows NT/.test(navigator.userAgent);
  * Starts or stops one of the phone's media on the PC from the PC's side. Needs the next engine
  * update (a message that asks the phone to start it); until then the tile says so.
  */
-type Ask = (deviceId: string, kind: 'camera' | 'mic' | 'sound', on: boolean) => Promise<void>;
+type Ask = (deviceId: string, kind: 'camera' | 'mic' | 'sound', on: boolean, camera?: 'front' | 'back') => Promise<void>;
 const ask: Ask | undefined = (window.meshdrop as unknown as { streamAsk?: Ask }).streamAsk?.bind(window.meshdrop);
 
 function tilesFor(state: AppState, run: Run, d: DeviceView, ringing: boolean, setRinging: (on: boolean) => void): Tile[] {
@@ -139,12 +142,14 @@ function tilesFor(state: AppState, run: Run, d: DeviceView, ringing: boolean, se
           }),
       });
     }
-    // the PC's mouse and keyboard may drive this phone
-    const kvmOn = s.remoteFrom.includes(d.deviceId);
-    add('kvm', {
-      on: kvmOn,
+    // one switch for everything the PC may do here: drive it with its mouse and keyboard, and
+    // start this phone's camera, microphone or sound from the PC
+    const allowed = s.remoteFrom.includes(d.deviceId);
+    add('allow', {
+      on: allowed,
       ready: true,
-      tap: () => run(() => window.meshdrop.setSettings({ remoteFrom: kvmOn ? s.remoteFrom.filter((x) => x !== d.deviceId) : [...s.remoteFrom, d.deviceId] })),
+      note: allowed ? undefined : t('Mouse, camera, sound'),
+      tap: () => run(() => window.meshdrop.setSettings({ remoteFrom: allowed ? s.remoteFrom.filter((x) => x !== d.deviceId) : [...s.remoteFrom, d.deviceId] })),
     });
     add('extendo', { ready: !!window.meshdrop.keepAliveAction, tap: () => run(() => window.meshdrop.keepAliveAction!('extendo')) });
   } else if (!android && d.deviceType !== 'desktop' && d.deviceType !== 'headless') {

@@ -960,5 +960,7 @@
   "Linux only": "Nur Linux",
   "Driving now": "Wird gesteuert",
   "Online": "Online",
-  "Pair a device": "Gerät koppeln"
+  "Pair a device": "Gerät koppeln",
+  "Allow this PC": "Diesen PC erlauben",
+  "Mouse, camera, sound": "Maus, Kamera, Ton"
 }

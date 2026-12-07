@@ -960,5 +960,7 @@
   "Linux only": "仅限 Linux",
   "Driving now": "正在控制",
   "Online": "在线",
-  "Pair a device": "配对设备"
+  "Pair a device": "配对设备",
+  "Allow this PC": "允许这台电脑",
+  "Mouse, camera, sound": "鼠标、摄像头、声音"
 }

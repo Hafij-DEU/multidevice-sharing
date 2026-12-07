@@ -960,5 +960,7 @@
   "Linux only": "Solo Linux",
   "Driving now": "Controlando ahora",
   "Online": "En línea",
-  "Pair a device": "Vincular un dispositivo"
+  "Pair a device": "Vincular un dispositivo",
+  "Allow this PC": "Permitir este PC",
+  "Mouse, camera, sound": "Ratón, cámara, sonido"
 }
