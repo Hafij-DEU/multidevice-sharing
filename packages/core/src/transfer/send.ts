@@ -6,7 +6,8 @@
 //   2. With an Outbox, the entry {sessionId, target, offer, manifest, sources, ctxExport} is written
 //      (atomically, 0600: ctxExport is key material) BEFORE the first request.
 //   3. POST offer (always the byte-identical stored Offer, so the receiver recognises the resume):
-//      200 {have} -> PUT only the missing chunks (default 3 in flight), POST complete per file,
+//      200 {have} -> PUT only the missing chunks (default 8 requests and 16 MiB of chunks in flight),
+//      POST complete per file,
 //      POST finish. 200 {done:true} -> the receiver already finished this session: done.
 //   4. 'done' deletes the outbox entry. 'failed' and 'cancelled' keep it so it can be resumed.
 //
@@ -61,7 +62,7 @@ export interface SendOptions {
   signal?: AbortSignal;
   /** Persist the session so it survives a restart; also lets a repeated sendTo resume it. */
   outbox?: Outbox;
-  /** Chunk PUTs in flight (default 3). */
+  /** Requests in flight (default 8); chunks in flight also stay within MAX_INFLIGHT_BYTES. */
   concurrency?: number;
   /** Backoff before each retry of a transient failure (default [500, 1000, 2000]). */
   retryDelaysMs?: readonly number[];
@@ -83,7 +84,9 @@ export interface SendOptions {
 }
 
 export const DEFAULT_RETRY_DELAYS_MS: readonly number[] = Object.freeze([500, 1000, 2000]);
-const DEFAULT_CONCURRENCY = 3;
+const DEFAULT_CONCURRENCY = 8;
+/** Plaintext of the chunks in flight at once (each is also held sealed): bounds a phone's memory. */
+const MAX_INFLIGHT_BYTES = 16 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_FINALIZE_TIMEOUT_MS = 10 * 60_000;
 const DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
@@ -849,6 +852,17 @@ async function transfer(
     }
   };
 
+  let budget = MAX_INFLIGHT_BYTES;
+  const waiting: (() => void)[] = [];
+  const acquire = async (n: number) => {
+    while (budget < n) await new Promise<void>((r) => waiting.push(r));
+    budget -= n;
+  };
+  const release = (n: number) => {
+    budget += n;
+    for (const w of waiting.splice(0)) w();
+  };
+
   let next = 0;
   let firstErr: unknown;
   const worker = async () => {
@@ -862,9 +876,17 @@ async function transfer(
         }
         const src = srcById.get(file.fileId);
         if (!src) throw new ProtocolError(`no source for file ${file.fileId}`);
-        const pt = await readChunk(src, index);
-        const ct = sealChunk(ctx, sessionId, file.fileId, index, pt);
-        await call('PUT', `chunk/${sessionId}/${file.fileId}/${index}`, ct, { 'content-type': 'application/octet-stream' }, timeoutMs);
+        const len = Math.min(CHUNK_SIZE, file.size - index * CHUNK_SIZE);
+        await acquire(len);
+        let pt: Buffer;
+        try {
+          if (firstErr !== undefined || signal.aborted) return;
+          pt = await readChunk(src, index);
+          const ct = sealChunk(ctx, sessionId, file.fileId, index, pt);
+          await call('PUT', `chunk/${sessionId}/${file.fileId}/${index}`, ct, { 'content-type': 'application/octet-stream' }, timeoutMs);
+        } finally {
+          release(len);
+        }
         const s = sent.get(file.fileId)! + pt.length;
         sent.set(file.fileId, s);
         progress({ fileId: file.fileId, sent: s, total: file.size });

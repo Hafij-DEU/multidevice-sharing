@@ -80,12 +80,16 @@ public final class Sender {
         }
     }
 
+    /** Plaintext of the chunks in flight at once (each is also held sealed): bounds a phone's memory. */
+    static final int MAX_INFLIGHT_BYTES = 16 * 1024 * 1024;
+
     public static final class Options implements Cloneable {
         public Outbox outbox;
         public ProgressListener progress;
         public Control control = new Control();
         public Source.Resolver resolver = PathSource.RESOLVER;
-        public int concurrency = 3;
+        /** Requests in flight; chunks in flight also stay within MAX_INFLIGHT_BYTES. */
+        public int concurrency = 8;
         public int[] retryDelaysMs = {500, 1000, 2000};
         public int timeoutMs = 30_000;
         public int finalizeTimeoutMs = 10 * 60_000;
@@ -436,6 +440,7 @@ public final class Sender {
 
         AtomicInteger next = new AtomicInteger();
         AtomicReference<Throwable> firstErr = new AtomicReference<>();
+        java.util.concurrent.Semaphore budget = new java.util.concurrent.Semaphore(MAX_INFLIGHT_BYTES);
         Runnable worker = () -> {
             while (firstErr.get() == null && !control.paused() && !internal.get()) {
                 int k = next.getAndIncrement();
@@ -448,9 +453,17 @@ public final class Sender {
                         progress(o, t, sid, f.fileId, f.size, f.size);
                         continue;
                     }
-                    byte[] pt = readChunk(sources.get(f.fileId), recs.get(f.fileId), task.index);
-                    byte[] ct = Chunks.seal(ctx, sid, f.fileId, task.index, pt);
-                    caller.call("PUT", "chunk/" + sid + "/" + f.fileId + "/" + task.index, ct, o.timeoutMs);
+                    int len = (int) Math.min(Chunks.CHUNK_SIZE, f.size - task.index * Chunks.CHUNK_SIZE);
+                    budget.acquire(len);
+                    byte[] pt;
+                    try {
+                        if (firstErr.get() != null || control.paused() || internal.get()) return;
+                        pt = readChunk(sources.get(f.fileId), recs.get(f.fileId), task.index);
+                        byte[] ct = Chunks.seal(ctx, sid, f.fileId, task.index, pt);
+                        caller.call("PUT", "chunk/" + sid + "/" + f.fileId + "/" + task.index, ct, o.timeoutMs);
+                    } finally {
+                        budget.release(len);
+                    }
                     long s;
                     synchronized (sent.get(f.fileId)) {
                         s = sent.get(f.fileId)[0] += pt.length;

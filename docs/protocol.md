@@ -208,7 +208,7 @@ Implemented in `packages/core/src/transfer/send.ts` (`sendTo`, `Outbox`) and `mu
    `409 session-conflict`). `200 {have}` gives the chunks to skip; `200 {done: true}` means the receiver already
    finished the session (lost `finish` reply), which is treated as done.
 4. **Chunks.** Each missing chunk is read at offset `index * CHUNK_SIZE` (never the whole file), sealed at its
-   fixed `(fileId, index)` seq and PUT; 3 in flight by default. A file is `complete`d as soon as its last missing
+   fixed `(fileId, index)` seq and PUT; 8 requests and 16 MiB of chunks in flight by default. A file is `complete`d as soon as its last missing
    chunk is acknowledged (files with nothing missing, including 0-byte files, are completed directly). Then
    `finish`. A file of exactly N × 4 MiB has exactly N chunks; a 0-byte file has none.
 5. **Source changes.** Before the session starts and before every chunk read, each source's size and mtime
