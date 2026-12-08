@@ -135,7 +135,11 @@ function BatchQueueView({
     }
     entry.items.push(t);
   }
-  const batches = Array.from(batchMap.values());
+  const batches = Array.from(batchMap.values()).sort((a, b) => {
+    const aLive = a.items.some((x) => x.status === 'active' || x.status === 'paused' || x.status === 'failed') ? 0 : 1;
+    const bLive = b.items.some((x) => x.status === 'active' || x.status === 'paused' || x.status === 'failed') ? 0 : 1;
+    return aLive - bLive;
+  });
   const activeTab = selectedBatch !== 'all' && batchMap.has(selectedBatch) ? selectedBatch : 'all';
   const visible = (activeTab === 'all' ? items : batchMap.get(activeTab)?.items ?? []).slice().sort((a, b) => rank(a.status) - rank(b.status));
 

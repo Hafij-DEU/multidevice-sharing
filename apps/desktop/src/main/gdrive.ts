@@ -221,16 +221,54 @@ export class GDriveManager {
         const mergedCfg = { ...def.config, ...(parsed.config ?? {}) };
         if (!mergedCfg.clientId) mergedCfg.clientId = LOCAL_GDRIVE_CLIENT_ID;
         if (!mergedCfg.clientSecret) mergedCfg.clientSecret = LOCAL_GDRIVE_CLIENT_SECRET;
+        const liveRules: GDriveLiveRule[] = Array.isArray(parsed.liveRules) ? parsed.liveRules : [];
+        const normalizeBatch = (t: GDriveTransfer): GDriveTransfer => {
+          // Only re-group legacy or per-file transfers (where batchId was missing or equal to transfer id)
+          if (t.batchId && t.batchId !== t.id) return t;
+          const lp = t.localPath || '';
+          const matchedRule = liveRules.find((r) => lp === r.localPath || lp.startsWith(`${r.localPath}/`) || lp.startsWith(`${r.localPath}\\`));
+          if (matchedRule) {
+            return {
+              ...t,
+              batchId: `live:${matchedRule.id}`,
+              batchName: `Live Sync: ${basename(matchedRule.localPath) || matchedRule.driveFolderName}`,
+            };
+          }
+          const dfn = (t.driveFolderName || '').trim();
+          const segs = dfn.split(/\s*\/\s*/).filter(Boolean);
+          if (segs.length >= 3) {
+            const rootSegs = segs.slice(0, 3);
+            return {
+              ...t,
+              batchId: `legacy:${rootSegs.join('/')}`,
+              batchName: rootSegs[rootSegs.length - 1] ?? 'Previous uploads',
+            };
+          }
+          if (segs.length === 2) {
+            return {
+              ...t,
+              batchId: `legacy:${segs.join('/')}`,
+              batchName: segs[1] ?? 'Previous uploads',
+            };
+          }
+          const parent = dirname(lp);
+          if (parent && parent !== '.' && parent !== '/') {
+            return {
+              ...t,
+              batchId: `legacy-dir:${parent}`,
+              batchName: basename(parent) || 'Previous uploads',
+            };
+          }
+          return {
+            ...t,
+            batchId: 'legacy:default',
+            batchName: 'Previous uploads',
+          };
+        };
         return {
           config: mergedCfg,
-          transfers: Array.isArray(parsed.transfers)
-            ? parsed.transfers.map((t) => ({
-                ...t,
-                batchId: t.batchId || t.id,
-                batchName: t.batchName || t.fileName || 'Transfer',
-              }))
-            : [],
-          liveRules: Array.isArray(parsed.liveRules) ? parsed.liveRules : [],
+          transfers: Array.isArray(parsed.transfers) ? parsed.transfers.map(normalizeBatch) : [],
+          liveRules,
           totalFreedBytes: typeof parsed.totalFreedBytes === 'number' ? parsed.totalFreedBytes : 0,
         };
       }
@@ -278,7 +316,10 @@ export class GDriveManager {
         mounted: Boolean(this.rcloneProc && this.rcloneProc.exitCode === null),
         mountPath: c.mountPath,
       },
-      transfers: this.state.transfers.slice(0, 60),
+      transfers: [
+        ...this.state.transfers.filter((t) => t.status !== 'completed'),
+        ...this.state.transfers.filter((t) => t.status === 'completed').slice(0, 100),
+      ],
       liveRules: this.state.liveRules.map(({ synced: _s, ...rest }) => rest),
     };
   }
@@ -1279,7 +1320,14 @@ export class GDriveManager {
             }
           }
         } else {
-          this.queueFileUpload(f, parentId, rule.deleteLocalAfter);
+          this.queueFileUpload(
+            f,
+            parentId,
+            rule.deleteLocalAfter,
+            rule.driveFolderName || 'My Drive',
+            `live:${rule.id}`,
+            `Live Sync: ${basename(rule.localPath) || rule.driveFolderName}`,
+          );
         }
         rule.synced[rel] = sig;
         uploadedCount++;
