@@ -730,6 +730,11 @@ function wireIpc(): void {
   handle('gdrivePauseAll', () => gd().pauseAllTransfers());
   handle('gdriveResumeAll', () => gd().resumeAllTransfers());
   handle('gdriveCancelAll', () => gd().cancelAllTransfers());
+  handle('gdriveClearCompleted', (_e, direction, batchId) =>
+    gd().clearCompleted(
+      direction === 'upload' || direction === 'download' ? direction : undefined,
+      batchId ? str(batchId, 128) : undefined,
+    ));
   handle('gdriveLiveAdd', (_e, localPath, folderId, folderName, del) =>
     gd().addLiveRule(str(localPath), str(folderId, 256), str(folderName, 256), del === true));
   handle('gdriveLiveRemove', (_e, id) => gd().removeLiveRule(str(id, 128)));

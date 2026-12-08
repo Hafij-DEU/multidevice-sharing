@@ -828,6 +828,7 @@ export interface DesktopApi {
   gdrivePauseAll?(): Promise<GDriveStateView>;
   gdriveResumeAll?(): Promise<GDriveStateView>;
   gdriveCancelAll?(): Promise<GDriveStateView>;
+  gdriveClearCompleted?(direction?: 'upload' | 'download', batchId?: string): Promise<GDriveStateView>;
   gdriveLiveAdd?(localPath: string, driveFolderId: string, driveFolderName: string, deleteLocalAfter: boolean): Promise<GDriveStateView>;
   gdriveLiveRemove?(id: string): Promise<GDriveStateView>;
   gdriveLiveSyncNow?(id: string): Promise<GDriveStateView>;

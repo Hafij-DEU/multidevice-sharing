@@ -3,7 +3,7 @@ import type { GDriveFileView, GDriveStateView, GDriveTransferView, GDriveVerifyR
 import type { Run } from '../App.tsx';
 import { fmtBytes, fmtTime } from '../format.ts';
 
-export type DriveSubTab = 'browse' | 'uploads' | 'downloads' | 'live' | 'setup';
+export type DriveSubTab = 'browse' | 'uploads' | 'downloads' | 'live' | 'history' | 'setup';
 type SubTab = DriveSubTab;
 
 export interface DriveLiveSummary {
@@ -164,29 +164,48 @@ async function directList(token: string, parentId: string, search?: string): Pro
   }));
 }
 
+const HIDE_DONE_KEY = 'md.gdrive.hideDoneBatches';
+
 function BatchQueueView({
   direction,
+  labelOverride,
   items,
   selectedBatch,
   onSelectBatch,
+  onOpenHistory,
   onVerifyBatch,
   verifying,
   run,
   setGd,
 }: {
   direction: 'upload' | 'download';
+  labelOverride?: string;
   items: GDriveTransferView[];
   selectedBatch: string;
   onSelectBatch: (b: string) => void;
+  onOpenHistory?: () => void;
   onVerifyBatch?: (localDir: string, driveFolderId: string, driveFolderName: string) => void;
   verifying?: boolean;
   run: Run;
   setGd: (s: GDriveStateView) => void;
 }) {
   const desktopApi = window.meshdrop.gdriveState ? window.meshdrop : null;
+  const [hideDoneFiles, setHideDoneFiles] = useState<boolean>(() => localStorage.getItem(HIDE_DONE_KEY) !== '0');
+  const toggleHideDoneFiles = () => {
+    setHideDoneFiles((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(HIDE_DONE_KEY, next ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
   const rank = (s: string) => (s === 'active' ? 0 : s === 'paused' ? 1 : s === 'failed' ? 2 : 3);
 
-  // Group into distinct upload/download batches so each batch has its own tab
+  // Group into distinct upload/download batches; only unfinished batches live on the active screen
+  // (100% completed folders move automatically to the dedicated History tab)
   const batchMap = new Map<string, { id: string; name: string; priority: number; items: GDriveTransferView[] }>();
   for (const t of items) {
     const key = t.batchId || t.id;
@@ -205,42 +224,55 @@ function BatchQueueView({
     if (aLive !== bLive) return aLive - bLive;
     return b.priority - a.priority;
   });
-  const activeTab = selectedBatch !== 'all' && batchMap.has(selectedBatch) ? selectedBatch : 'all';
+  const completedBatches = batches.filter((b) => b.items.every((x) => x.status === 'completed'));
+  const unfinishedBatches = batches.filter((b) => b.items.some((x) => x.status !== 'completed'));
+  const unfinishedItems = unfinishedBatches.flatMap((b) => b.items);
+  const activeTab = selectedBatch !== 'all' && unfinishedBatches.some((b) => b.id === selectedBatch) ? selectedBatch : 'all';
   const activeBatch = activeTab !== 'all' ? batchMap.get(activeTab) : undefined;
-  const visible = (activeTab === 'all' ? items : activeBatch?.items ?? [])
+  const scopeItems = activeTab === 'all' ? unfinishedItems : activeBatch?.items ?? [];
+  const completedInScope = scopeItems.filter((t) => t.status === 'completed').length;
+  const visible = (hideDoneFiles ? scopeItems.filter((t) => t.status !== 'completed') : scopeItems)
     .slice()
     .sort((a, b) => rank(a.status) - rank(b.status) || (b.priority ?? 0) - (a.priority ?? 0));
-  const unfinishedBatches = batches.filter((b) => b.items.some((x) => x.status !== 'completed'));
   const setPrio = (batchId: string, batchName: string, prio: number) => {
     if (!desktopApi?.gdriveSetBatchPriority) return;
     const tag = prio > 0 ? 'High priority (uploading first)' : prio < 0 ? 'Low priority (background)' : 'Normal priority';
     void run(async () => setGd(await desktopApi.gdriveSetBatchPriority!(batchId, prio)), `${batchName}: ${tag}`);
   };
 
-  const ongoing = visible.filter((t) => t.status === 'active' || t.status === 'paused');
+  const ongoing = scopeItems.filter((t) => t.status === 'active' || t.status === 'paused');
   const totalBytes = ongoing.reduce((s, t) => s + t.totalBytes, 0);
   const doneBytes = ongoing.reduce((s, t) => s + t.doneBytes, 0);
   const speedBps = ongoing.reduce((s, t) => s + (t.status === 'active' ? t.speedBps : 0), 0);
   const pct = totalBytes > 0 ? Math.min(100, (doneBytes / totalBytes) * 100) : 0;
   const eta = fmtEta(totalBytes - doneBytes, speedBps);
-  const label = direction === 'upload' ? 'Upload' : 'Download';
+  const label = labelOverride ?? (direction === 'upload' ? 'Upload' : 'Download');
 
-  if (items.length === 0) {
+  if (unfinishedBatches.length === 0) {
     return (
-      <p className="muted">
-        No {direction}s yet. Open <strong>Online Drive</strong> to start a fast parallel {direction} (survives PC restarts automatically).
-      </p>
+      <div className="card row space" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <p className="muted" style={{ margin: 0 }}>
+          {completedBatches.length > 0
+            ? `No active ${label.toLowerCase()}s right now. ${completedBatches.length} completed folder${completedBatches.length === 1 ? '' : 's'} moved to History.`
+            : `No active ${label.toLowerCase()}s. Open Online Drive to start a fast parallel ${direction} (survives PC restarts automatically).`}
+        </p>
+        {completedBatches.length > 0 && onOpenHistory && (
+          <button type="button" className="gdrive-btn-sm" onClick={onOpenHistory}>
+            View History ({completedBatches.length})
+          </button>
+        )}
+      </div>
     );
   }
 
   return (
     <div>
-      {/* Per-batch tabs */}
-      <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+      {/* Per-batch tabs (active/paused folders only; finished folders live in History) */}
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
         <button className={activeTab === 'all' ? 'primary' : ''} onClick={() => onSelectBatch('all')}>
-          All {label}s ({items.length})
+          All Active ({unfinishedItems.filter((t) => t.status !== 'completed').length})
         </button>
-        {batches.map((b) => {
+        {unfinishedBatches.map((b) => {
           const bActive = b.items.some((x) => x.status === 'active');
           const bPaused = !bActive && b.items.some((x) => x.status === 'paused');
           const bDone = b.items.filter((x) => x.status === 'completed').length;
@@ -253,6 +285,23 @@ function BatchQueueView({
             </button>
           );
         })}
+        <div className="row" style={{ marginInlineStart: 'auto', gap: 6 }}>
+          {completedInScope > 0 && (
+            <button
+              type="button"
+              className="gdrive-btn-sm"
+              onClick={toggleHideDoneFiles}
+              title="Hide or show individual completed files inside active batches"
+            >
+              {hideDoneFiles ? `Show ${completedInScope} done files` : `Hide done files (${completedInScope})`}
+            </button>
+          )}
+          {completedBatches.length > 0 && onOpenHistory && (
+            <button type="button" className="gdrive-btn-sm" onClick={onOpenHistory}>
+              History ({completedBatches.length})
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Compact Overall / Batch summary bar */}
@@ -328,6 +377,20 @@ function BatchQueueView({
                   ✕ Cancel
                 </button>
               )}
+              {desktopApi?.gdriveClearCompleted && visible.every((t) => t.status === 'completed') && (
+                <button
+                  className="gdrive-btn-sm"
+                  onClick={() =>
+                    void run(async () => {
+                      setGd(await desktopApi.gdriveClearCompleted!(direction, activeBatch.id));
+                      onSelectBatch('all');
+                    }, `Cleared completed batch "${activeBatch.name}" from list`)
+                  }
+                  title="Remove this finished folder from the transfer history list (does not delete any files)"
+                >
+                  Clear Finished
+                </button>
+              )}
               {direction === 'upload' && onVerifyBatch && (() => {
                 const withRoot = activeBatch.items.find((x) => x.batchRootLocal && x.batchRootDriveId);
                 if (!withRoot?.batchRootLocal || !withRoot.batchRootDriveId) return null;
@@ -355,7 +418,7 @@ function BatchQueueView({
                   ▶ Resume All
                 </button>
               )}
-              {desktopApi?.gdriveCancelAll && visible.some((t) => t.status !== 'completed') && (
+              {desktopApi?.gdriveCancelAll && scopeItems.some((t) => t.status !== 'completed') && (
                 <button
                   className="danger gdrive-btn-sm"
                   onClick={() => {
@@ -514,6 +577,8 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
   }, [initialTab?.seq, initialTab?.tab]);
   const [selectedUploadBatch, setSelectedUploadBatch] = useState('all');
   const [selectedDownloadBatch, setSelectedDownloadBatch] = useState('all');
+  const [selectedSyncBatch, setSelectedSyncBatch] = useState('all');
+  const [historyFilter, setHistoryFilter] = useState<'all' | 'upload' | 'download' | 'live'>('all');
   const [gd, setGd] = useState<GDriveStateView | null>(null);
   const [crumbs, setCrumbs] = useState<Crumb[]>([{ id: 'root', name: 'My Drive' }]);
   const [files, setFiles] = useState<GDriveFileView[]>([]);
@@ -604,9 +669,42 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
     [desktopApi, run],
   );
 
-  const uploads = (gd?.transfers ?? []).filter((t) => t.direction === 'upload');
+  const uploads = (gd?.transfers ?? []).filter((t) => t.direction === 'upload' && !t.batchId.startsWith('live:'));
+  const liveSyncTransfers = (gd?.transfers ?? []).filter((t) => t.direction === 'upload' && t.batchId.startsWith('live:'));
   const downloads = (gd?.transfers ?? []).filter((t) => t.direction === 'download');
   const usagePct = gd && gd.quotaLimitBytes > 0 ? Math.min(100, (gd.quotaUsageBytes / gd.quotaLimitBytes) * 100) : 0;
+
+  // Build compact History log (1 entry per 100%-completed folder/batch across Uploads, Downloads & Live Sync)
+  const historyEntries = (() => {
+    const map = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        kind: 'upload' | 'download' | 'live';
+        direction: 'upload' | 'download';
+        items: GDriveTransferView[];
+        updatedAt: number;
+      }
+    >();
+    for (const t of gd?.transfers ?? []) {
+      const key = t.batchId || t.id;
+      const kind: 'upload' | 'download' | 'live' =
+        t.direction === 'download' ? 'download' : key.startsWith('live:') ? 'live' : 'upload';
+      let e = map.get(key);
+      if (!e) {
+        e = { id: key, name: t.batchName || t.fileName, kind, direction: t.direction, items: [], updatedAt: t.updatedAt };
+        map.set(key, e);
+      }
+      e.items.push(t);
+      if (t.updatedAt > e.updatedAt) e.updatedAt = t.updatedAt;
+    }
+    return Array.from(map.values())
+      .filter((e) => e.items.length > 0 && e.items.every((x) => x.status === 'completed'))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  })();
+  const activeUploadCount = uploads.filter((t) => t.status !== 'completed').length;
+  const activeDownloadCount = downloads.filter((t) => t.status !== 'completed').length;
 
   return (
     <section>
@@ -616,16 +714,19 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
             Online Drive
           </button>
           <button className={subTab === 'uploads' ? 'primary' : ''} onClick={() => setSubTab('uploads')}>
-            Uploads ({uploads.length}){uploads.some((t) => t.status === 'active') ? ' • Live' : ''}
+            Uploads ({activeUploadCount}){uploads.some((t) => t.status === 'active') ? ' • Live' : ''}
           </button>
           <button className={subTab === 'downloads' ? 'primary' : ''} onClick={() => setSubTab('downloads')}>
-            Downloads ({downloads.length}){downloads.some((t) => t.status === 'active') ? ' • Live' : ''}
+            Downloads ({activeDownloadCount}){downloads.some((t) => t.status === 'active') ? ' • Live' : ''}
           </button>
           {desktopApi && (
             <button className={subTab === 'live' ? 'primary' : ''} onClick={() => setSubTab('live')}>
-              Live Sync ({gd?.liveRules.length ?? 0})
+              Live Sync ({gd?.liveRules.length ?? 0}){liveSyncTransfers.some((t) => t.status === 'active') ? ' • Live' : ''}
             </button>
           )}
+          <button className={subTab === 'history' ? 'primary' : ''} onClick={() => setSubTab('history')}>
+            History ({historyEntries.length})
+          </button>
           <button className={subTab === 'setup' ? 'primary' : ''} onClick={() => setSubTab('setup')}>
             Harbor Files &amp; Setup
           </button>
@@ -719,6 +820,114 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
               ))}
             </ul>
           )}
+          {liveSyncTransfers.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <h4 style={{ margin: '0 0 8px' }}>Live Sync Activity</h4>
+              <BatchQueueView
+                direction="upload"
+                labelOverride="Live Sync"
+                items={liveSyncTransfers}
+                selectedBatch={selectedSyncBatch}
+                onSelectBatch={setSelectedSyncBatch}
+                onOpenHistory={() => setSubTab('history')}
+                onVerifyBatch={runVerifyFolder}
+                verifying={verifying}
+                run={run}
+                setGd={setGd}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {subTab === 'history' && (
+        <div>
+          <div className="row space" style={{ marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <button className={historyFilter === 'all' ? 'primary gdrive-btn-sm' : 'gdrive-btn-sm'} onClick={() => setHistoryFilter('all')}>
+                All ({historyEntries.length})
+              </button>
+              <button className={historyFilter === 'upload' ? 'primary gdrive-btn-sm' : 'gdrive-btn-sm'} onClick={() => setHistoryFilter('upload')}>
+                Uploads ({historyEntries.filter((e) => e.kind === 'upload').length})
+              </button>
+              <button className={historyFilter === 'download' ? 'primary gdrive-btn-sm' : 'gdrive-btn-sm'} onClick={() => setHistoryFilter('download')}>
+                Downloads ({historyEntries.filter((e) => e.kind === 'download').length})
+              </button>
+              <button className={historyFilter === 'live' ? 'primary gdrive-btn-sm' : 'gdrive-btn-sm'} onClick={() => setHistoryFilter('live')}>
+                Live Sync ({historyEntries.filter((e) => e.kind === 'live').length})
+              </button>
+            </div>
+            {desktopApi?.gdriveClearCompleted && historyEntries.length > 0 && (
+              <button
+                className="gdrive-btn-sm"
+                onClick={() =>
+                  void run(
+                    async () => setGd(await desktopApi.gdriveClearCompleted!()),
+                    'Cleared transfer history (cloud and local files untouched)',
+                  )
+                }
+                title="Removes entries from this history log only — never deletes any files from Google Drive or your PC"
+              >
+                Clear All History
+              </button>
+            )}
+          </div>
+          {(() => {
+            const shown = historyFilter === 'all' ? historyEntries : historyEntries.filter((e) => e.kind === historyFilter);
+            if (shown.length === 0) {
+              return <p className="muted">No completed folders in history yet. Finished uploads, downloads, and live sync sessions appear here automatically.</p>;
+            }
+            return (
+              <div className="gdrive-prio-list">
+                {shown.map((e) => {
+                  const totalBytes = e.items.reduce((s, x) => s + x.totalBytes, 0);
+                  const verifiedAll = e.items.length > 0 && e.items.every((x) => x.verified === 'sha256' || x.verified === 'md5');
+                  const withRoot = e.items.find((x) => x.batchRootLocal && x.batchRootDriveId);
+                  const kindTag = e.kind === 'upload' ? '↑ Uploaded' : e.kind === 'download' ? '↓ Downloaded' : '↻ Live Sync';
+                  return (
+                    <div key={e.id} className="row space" style={{ padding: '8px 12px', borderBottom: '1px solid var(--border)', gap: 10, flexWrap: 'wrap', fontSize: 13 }}>
+                      <span className="row" style={{ gap: 8, alignItems: 'center', minWidth: 0 }}>
+                        <span style={{ color: '#059669', fontWeight: 700 }}>✓</span>
+                        <strong>{e.name}</strong>
+                        <span className="muted" style={{ fontSize: 12 }}>
+                          {kindTag} · {e.items.length} file{e.items.length === 1 ? '' : 's'} · {fmtBytes(totalBytes)}
+                          {verifiedAll ? ' · SHA-256 verified' : ''}
+                          {e.updatedAt ? ` · ${fmtTime(e.updatedAt)}` : ''}
+                        </span>
+                      </span>
+                      <div className="row" style={{ gap: 6 }}>
+                        {e.direction === 'upload' && withRoot?.batchRootLocal && withRoot.batchRootDriveId && (
+                          <button
+                            type="button"
+                            className="gdrive-btn-sm"
+                            disabled={verifying}
+                            onClick={() => runVerifyFolder(withRoot.batchRootLocal!, withRoot.batchRootDriveId!, e.name)}
+                          >
+                            🛡️ Verify
+                          </button>
+                        )}
+                        {desktopApi?.gdriveClearCompleted && (
+                          <button
+                            type="button"
+                            className="gdrive-btn-sm"
+                            onClick={() =>
+                              void run(
+                                async () => setGd(await desktopApi.gdriveClearCompleted!(e.direction, e.id)),
+                                `Removed "${e.name}" from history`,
+                              )
+                            }
+                            title="Removes from this history log only — never deletes files from Google Drive or your PC"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -998,6 +1207,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
           items={uploads}
           selectedBatch={selectedUploadBatch}
           onSelectBatch={setSelectedUploadBatch}
+          onOpenHistory={() => setSubTab('history')}
           onVerifyBatch={runVerifyFolder}
           verifying={verifying}
           run={run}
@@ -1011,6 +1221,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
           items={downloads}
           selectedBatch={selectedDownloadBatch}
           onSelectBatch={setSelectedDownloadBatch}
+          onOpenHistory={() => setSubTab('history')}
           run={run}
           setGd={setGd}
         />
@@ -1076,6 +1287,114 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
               ))}
             </ul>
           )}
+          {liveSyncTransfers.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <h4 style={{ margin: '0 0 8px' }}>Live Sync Activity</h4>
+              <BatchQueueView
+                direction="upload"
+                labelOverride="Live Sync"
+                items={liveSyncTransfers}
+                selectedBatch={selectedSyncBatch}
+                onSelectBatch={setSelectedSyncBatch}
+                onOpenHistory={() => setSubTab('history')}
+                onVerifyBatch={runVerifyFolder}
+                verifying={verifying}
+                run={run}
+                setGd={setGd}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {subTab === 'history' && (
+        <div>
+          <div className="row space" style={{ marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <button className={historyFilter === 'all' ? 'primary gdrive-btn-sm' : 'gdrive-btn-sm'} onClick={() => setHistoryFilter('all')}>
+                All ({historyEntries.length})
+              </button>
+              <button className={historyFilter === 'upload' ? 'primary gdrive-btn-sm' : 'gdrive-btn-sm'} onClick={() => setHistoryFilter('upload')}>
+                Uploads ({historyEntries.filter((e) => e.kind === 'upload').length})
+              </button>
+              <button className={historyFilter === 'download' ? 'primary gdrive-btn-sm' : 'gdrive-btn-sm'} onClick={() => setHistoryFilter('download')}>
+                Downloads ({historyEntries.filter((e) => e.kind === 'download').length})
+              </button>
+              <button className={historyFilter === 'live' ? 'primary gdrive-btn-sm' : 'gdrive-btn-sm'} onClick={() => setHistoryFilter('live')}>
+                Live Sync ({historyEntries.filter((e) => e.kind === 'live').length})
+              </button>
+            </div>
+            {desktopApi?.gdriveClearCompleted && historyEntries.length > 0 && (
+              <button
+                className="gdrive-btn-sm"
+                onClick={() =>
+                  void run(
+                    async () => setGd(await desktopApi.gdriveClearCompleted!()),
+                    'Cleared transfer history (cloud and local files untouched)',
+                  )
+                }
+                title="Removes entries from this history log only — never deletes any files from Google Drive or your PC"
+              >
+                Clear All History
+              </button>
+            )}
+          </div>
+          {(() => {
+            const shown = historyFilter === 'all' ? historyEntries : historyEntries.filter((e) => e.kind === historyFilter);
+            if (shown.length === 0) {
+              return <p className="muted">No completed folders in history yet. Finished uploads, downloads, and live sync sessions appear here automatically.</p>;
+            }
+            return (
+              <div className="gdrive-prio-list">
+                {shown.map((e) => {
+                  const totalBytes = e.items.reduce((s, x) => s + x.totalBytes, 0);
+                  const verifiedAll = e.items.length > 0 && e.items.every((x) => x.verified === 'sha256' || x.verified === 'md5');
+                  const withRoot = e.items.find((x) => x.batchRootLocal && x.batchRootDriveId);
+                  const kindTag = e.kind === 'upload' ? '↑ Uploaded' : e.kind === 'download' ? '↓ Downloaded' : '↻ Live Sync';
+                  return (
+                    <div key={e.id} className="row space" style={{ padding: '8px 12px', borderBottom: '1px solid var(--border)', gap: 10, flexWrap: 'wrap', fontSize: 13 }}>
+                      <span className="row" style={{ gap: 8, alignItems: 'center', minWidth: 0 }}>
+                        <span style={{ color: '#059669', fontWeight: 700 }}>✓</span>
+                        <strong>{e.name}</strong>
+                        <span className="muted" style={{ fontSize: 12 }}>
+                          {kindTag} · {e.items.length} file{e.items.length === 1 ? '' : 's'} · {fmtBytes(totalBytes)}
+                          {verifiedAll ? ' · SHA-256 verified' : ''}
+                          {e.updatedAt ? ` · ${fmtTime(e.updatedAt)}` : ''}
+                        </span>
+                      </span>
+                      <div className="row" style={{ gap: 6 }}>
+                        {e.direction === 'upload' && withRoot?.batchRootLocal && withRoot.batchRootDriveId && (
+                          <button
+                            type="button"
+                            className="gdrive-btn-sm"
+                            disabled={verifying}
+                            onClick={() => runVerifyFolder(withRoot.batchRootLocal!, withRoot.batchRootDriveId!, e.name)}
+                          >
+                            🛡️ Verify
+                          </button>
+                        )}
+                        {desktopApi?.gdriveClearCompleted && (
+                          <button
+                            type="button"
+                            className="gdrive-btn-sm"
+                            onClick={() =>
+                              void run(
+                                async () => setGd(await desktopApi.gdriveClearCompleted!(e.direction, e.id)),
+                                `Removed "${e.name}" from history`,
+                              )
+                            }
+                            title="Removes from this history log only — never deletes files from Google Drive or your PC"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       )}
 

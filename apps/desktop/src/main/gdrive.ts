@@ -927,6 +927,18 @@ export class GDriveManager {
     return this.getPublicState();
   }
 
+  /** Remove completed transfer history entries (never touches files on disk or Drive). */
+  public clearCompleted(direction?: 'upload' | 'download', batchId?: string): GDrivePublicState {
+    this.state.transfers = this.state.transfers.filter((t) => {
+      if (t.status !== 'completed') return true;
+      if (direction && t.direction !== direction) return true;
+      if (batchId && t.batchId !== batchId) return true;
+      return false;
+    });
+    this.save();
+    return this.getPublicState();
+  }
+
   public pauseBatch(batchId: string): GDrivePublicState {
     this.pausedBatches.add(batchId);
     for (const t of this.state.transfers) {
@@ -1498,12 +1510,53 @@ export class GDriveManager {
       await new Promise<void>((res) => ws.end(res));
     }
 
+    // Verify downloaded file with SHA-256 (or MD5 fallback) before renaming .part -> final file
+    try {
+      const verifyTok = await this.getAccessToken();
+      const metaRes = await fetch(
+        `${DRIVE_API}/files/${encodeURIComponent(t.driveId)}?fields=sha256Checksum,md5Checksum`,
+        { headers: { Authorization: `Bearer ${verifyTok}` } },
+      );
+      if (metaRes.ok) {
+        const meta = (await metaRes.json()) as { sha256Checksum?: string; md5Checksum?: string };
+        if (meta.sha256Checksum) {
+          t.message = 'Verifying SHA-256 checksum...';
+          this.save();
+          const localSha = await computeSha256(partPath);
+          if (localSha.toLowerCase() !== meta.sha256Checksum.toLowerCase()) {
+            try { unlinkSync(partPath); } catch { /* ignore */ }
+            t.verified = 'mismatch';
+            t.doneBytes = 0;
+            throw new Error('Download SHA-256 mismatch — corrupted partial file discarded; click Resume to retry');
+          }
+          t.verified = 'sha256';
+          t.verifiedHash = meta.sha256Checksum.toLowerCase();
+        } else if (meta.md5Checksum) {
+          t.message = 'Verifying MD5 checksum...';
+          this.save();
+          const localMd5 = await computeMd5(partPath);
+          if (localMd5.toLowerCase() !== meta.md5Checksum.toLowerCase()) {
+            try { unlinkSync(partPath); } catch { /* ignore */ }
+            t.verified = 'mismatch';
+            t.doneBytes = 0;
+            throw new Error('Download MD5 mismatch — corrupted partial file discarded; click Resume to retry');
+          }
+          t.verified = 'md5';
+          t.verifiedHash = meta.md5Checksum.toLowerCase();
+        }
+      }
+    } catch (err) {
+      if (t.verified === 'mismatch') throw err;
+      // Non-fatal metadata fetch hiccup: still allow saving downloaded file
+    }
+
     renameSync(partPath, t.localPath);
     t.doneBytes = downloaded;
     if (t.totalBytes < downloaded) t.totalBytes = downloaded;
     t.status = 'completed';
     t.speedBps = 0;
-    t.message = `Saved to ${t.localPath}`;
+    const vLabel = t.verified === 'sha256' ? ' · ✓ SHA-256 verified' : t.verified === 'md5' ? ' · ✓ MD5 verified' : '';
+    t.message = `Saved to ${t.localPath}${vLabel}`;
     t.updatedAt = Date.now();
     this.save();
   }
