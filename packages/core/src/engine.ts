@@ -1480,6 +1480,7 @@ export class Engine extends EventEmitter {
       if (cur) {
         cur.deviceType = p.deviceType;
         cur.lastSeen = p.lastSeen;
+        cur.host = p.host; // LAN address (no port: that marks a pairable Nearby device), so adb phones match by IP
       } else if (!this.mesh?.isRevoked(p.deviceId)) {
         out.set(p.deviceId, { deviceId: p.deviceId, alias: p.alias, role: 'nearby', trusted: false, reach: 'lan', deviceType: p.deviceType, lastSeen: p.lastSeen, host: p.host, port: p.port });
       }

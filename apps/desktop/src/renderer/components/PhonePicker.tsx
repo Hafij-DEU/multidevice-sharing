@@ -26,7 +26,13 @@ export function phonesOf(state: AppState): PickPhone[] {
   for (const a of adb) {
     const ip = a.serial.includes(':') ? a.serial.split(':')[0] : undefined;
     const target = state.settings.kvm?.targets.find((x) => x.serial === a.serial)?.deviceId;
-    const dev = mesh.find((d) => d.deviceId === target) ?? (ip ? mesh.find((d) => d.host === ip) : undefined);
+    const bare = (h?: string) => h?.replace(/^::ffff:/, '');
+    const model = a.model?.replace(/_/g, ' ').toLowerCase();
+    const dev =
+      mesh.find((d) => d.deviceId === target) ??
+      (ip ? mesh.find((d) => bare(d.host) === ip) : undefined) ??
+      // last resort: one mesh phone/tablet not matched yet whose name is the adb model
+      (model ? mesh.find((d) => !used.has(d.deviceId) && d.alias.toLowerCase() === model) : undefined);
     if (dev) used.add(dev.deviceId);
     out.push({
       key: a.serial,
