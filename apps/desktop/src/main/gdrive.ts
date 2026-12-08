@@ -844,6 +844,7 @@ export class GDriveManager {
           headers: { 'Content-Length': '0', 'Content-Range': `bytes */${totalSize}` },
         });
         if (probe.status === 308) {
+          await probe.body?.cancel().catch(() => {});
           const range = probe.headers.get('Range');
           if (range) {
             const end = Number(range.split('-')[1]);
@@ -917,6 +918,8 @@ export class GDriveManager {
               body: slice,
             });
             if (r.status === 308) {
+              // Drain the empty 308 body, or undici keeps each response alive (MeshDrop grew to ~6 GB).
+              await r.body?.cancel().catch(() => {});
               offset += bytesRead;
               t.doneBytes = offset;
               const elapsed = Math.max(0.2, (Date.now() - startTs) / 1000);

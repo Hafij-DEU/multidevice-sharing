@@ -844,6 +844,7 @@ public class AndroidPlatform implements Platform {
     // ---- KVM: a PC's mouse and keyboard on this phone ----
 
     private android.hardware.display.DisplayManager.DisplayListener kvmDisplay;
+    private android.os.HandlerThread kvmDisplayThread;
 
     @Override
     public Map<String, Object> kvmScreen() {
@@ -893,10 +894,15 @@ public class AndroidPlatform implements Platform {
                     if (c != null) c.kvmScreenChanged();
                 }
             };
-            dm.registerDisplayListener(kvmDisplay, new android.os.Handler(android.os.Looper.getMainLooper()));
+            // Off the main thread: kvmScreenChanged() sends UDP (NetworkOnMainThreadException).
+            android.os.HandlerThread t = new android.os.HandlerThread("kvm-display");
+            t.start();
+            kvmDisplayThread = t;
+            dm.registerDisplayListener(kvmDisplay, new android.os.Handler(t.getLooper()));
         } else if (!on && kvmDisplay != null) {
             dm.unregisterDisplayListener(kvmDisplay);
             kvmDisplay = null;
+            if (kvmDisplayThread != null) { kvmDisplayThread.quitSafely(); kvmDisplayThread = null; }
         }
         if (on && "a11y".equals(mode) && KvmService.running == null) {
             String who = pcName == null ? Tr.t("A PC") : pcName;
