@@ -30,7 +30,7 @@ public final class Tr {
         Map<String, String> v = new HashMap<>();
         for (int i = 0; i + 1 < vars.length; i += 2) v.put(String.valueOf(vars[i]), String.valueOf(vars[i + 1]));
         Matcher m = HOLE.matcher(s);
-        StringBuilder b = new StringBuilder();
+        StringBuffer b = new StringBuffer(); // StringBuffer: the StringBuilder overloads need Android 14
         while (m.find()) m.appendReplacement(b, Matcher.quoteReplacement(v.getOrDefault(m.group(1), m.group())));
         return m.appendTail(b).toString();
     }

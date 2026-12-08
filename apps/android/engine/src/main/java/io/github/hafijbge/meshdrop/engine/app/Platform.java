@@ -115,6 +115,34 @@ public interface Platform {
         return false;
     }
 
+    // ---- Messages / Phone calls for paired devices, without USB debugging ----
+
+    /** The SMS ("sms") or call log + calling ("phone") permissions are granted. */
+    default boolean phoneAllowed(String what) {
+        return false;
+    }
+
+    /** A paired device asked for SMS / calls but the permission is missing: tell the owner. */
+    default void phoneAskPermission(String what, String who) {}
+
+    /** Newest SMS first: address, body, date (ms), type (1 inbox, 2 sent); null without permission. */
+    default java.util.List<java.util.Map<String, Object>> phoneSms(int limit) {
+        return null;
+    }
+
+    default boolean phoneSendSms(String to, String text) {
+        return false;
+    }
+
+    /** Newest calls first: number, name, date (ms), type, duration (s); null without permission. */
+    default java.util.List<java.util.Map<String, Object>> phoneCalls(int limit) {
+        return null;
+    }
+
+    default boolean phoneDial(String number) {
+        return false;
+    }
+
     // ---- M10b: live sound, camera, microphone (LAN) ----
 
     /** Throws (with what to do) unless this kind ("audio" | "camera" | "mic") can start now; also keeps the service running for it. */

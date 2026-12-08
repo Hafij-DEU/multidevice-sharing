@@ -1337,6 +1337,43 @@ public final class AppController {
                 status = 404;
                 body.put("error", "gone");
             }
+        } else if ("phone".equals(kind)) {
+            // a paired PC reads / sends SMS, sees calls or dials (instead of needing USB debugging)
+            String op = msg.get("op") instanceof String ? (String) msg.get("op") : "";
+            String what = op.equals("sms") || op.equals("sendSms") ? "sms" : "phone";
+            String to = msg.get("to") instanceof String ? ((String) msg.get("to")).trim() : "";
+            String text = msg.get("text") instanceof String ? (String) msg.get("text") : "";
+            if (!platform.phoneAllowed(what)) {
+                platform.phoneAskPermission(what, aliasOf(peer));
+                status = 403;
+                body.put("error", "permission");
+                body.put("what", what);
+            } else if (op.equals("sms")) {
+                body.put("items", platform.phoneSms(500));
+            } else if (op.equals("calls")) {
+                body.put("items", platform.phoneCalls(300));
+            } else if ((op.equals("sendSms") || op.equals("dial")) && !to.matches("[+0-9*#() -]{1,40}")) {
+                status = 400;
+                body.put("error", "bad-number");
+            } else if (op.equals("sendSms")) {
+                if (text.isEmpty() || text.length() > 2000) {
+                    status = 400;
+                    body.put("error", "bad-text");
+                } else if (platform.phoneSendSms(to, text)) body.put("ok", true);
+                else {
+                    status = 500;
+                    body.put("error", "failed");
+                }
+            } else if (op.equals("dial")) {
+                if (platform.phoneDial(to)) body.put("ok", true);
+                else {
+                    status = 500;
+                    body.put("error", "failed");
+                }
+            } else {
+                status = 400;
+                body.put("error", "unknown");
+            }
         } else if ("fs".equals(kind)) {
             // a paired device opens this phone's files (the route already checked it is trusted)
             List<FsShare.Root> roots = platform.fsRoots();

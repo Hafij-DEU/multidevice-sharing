@@ -320,12 +320,12 @@ public final class FsShare {
             java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocate(WRITE);
             long off = 0;
             for (;;) {
-                buf.clear();
+                ((java.nio.Buffer) buf).clear(); // Buffer: ByteBuffer.clear() is Java 9+, missing on Android 10
                 while (buf.hasRemaining()) {
                     int r = ch.read(buf);
                     if (r < 0) break;
                 }
-                int n = buf.position();
+                int n = ((java.nio.Buffer) buf).position();
                 boolean done = off + n >= size || n < WRITE;
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("op", "write");

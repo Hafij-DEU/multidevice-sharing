@@ -363,6 +363,114 @@ public class AndroidPlatform implements Platform {
         nm.notify(0x5f11e, n);
     }
 
+    // ---- Messages / Phone calls for paired devices (no USB debugging) ----
+
+    private boolean granted(String p) {
+        return ctx.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override
+    public boolean phoneAllowed(String what) {
+        String[] ps = PhonePermsActivity.perms(what);
+        for (String p : ps) if (!granted(p)) return false;
+        return ps.length > 0;
+    }
+
+    private static final String PHONE = "phone-access";
+
+    @Override
+    public void phoneAskPermission(String what, String who) {
+        android.app.NotificationManager nm = ctx.getSystemService(android.app.NotificationManager.class);
+        if (nm == null) return;
+        if (nm.getNotificationChannel(PHONE) == null) {
+            nm.createNotificationChannel(new android.app.NotificationChannel(PHONE, "Messages and calls", android.app.NotificationManager.IMPORTANCE_HIGH));
+        }
+        boolean sms = "sms".equals(what);
+        int id = sms ? 0x5d5 : 0x5d6;
+        android.app.PendingIntent pi = android.app.PendingIntent.getActivity(ctx, id,
+                new Intent(ctx, PhonePermsActivity.class).putExtra("what", what).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+        String name = who == null ? Tr.t("Your PC") : who;
+        nm.notify(id, new android.app.Notification.Builder(ctx, PHONE)
+                .setSmallIcon(R.drawable.ic_notify)
+                .setContentTitle(sms ? Tr.t("{name} wants to show your SMS", "name", name) : Tr.t("{name} wants to show your calls", "name", name))
+                .setContentText(Tr.t("Tap to allow it once. No USB debugging needed."))
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build());
+    }
+
+    @Override
+    public java.util.List<Map<String, Object>> phoneSms(int limit) {
+        if (!phoneAllowed("sms")) return null;
+        java.util.List<Map<String, Object>> out = new java.util.ArrayList<>();
+        String[] cols = {"address", "body", "date", "type"};
+        try (android.database.Cursor c = ctx.getContentResolver().query(Uri.parse("content://sms"), cols, null, null, "date DESC")) {
+            while (c != null && c.moveToNext() && out.size() < limit) {
+                Map<String, Object> m = new java.util.LinkedHashMap<>();
+                m.put("address", c.isNull(0) ? "" : c.getString(0));
+                m.put("body", c.isNull(1) ? "" : c.getString(1));
+                m.put("date", c.getLong(2));
+                m.put("type", (long) c.getInt(3));
+                out.add(m);
+            }
+        } catch (RuntimeException e) {
+            return out;
+        }
+        return out;
+    }
+
+    @Override
+    public boolean phoneSendSms(String to, String text) {
+        if (!phoneAllowed("sms")) return false;
+        try {
+            android.telephony.SmsManager sm = android.os.Build.VERSION.SDK_INT >= 31
+                    ? ctx.getSystemService(android.telephony.SmsManager.class)
+                    : android.telephony.SmsManager.getDefault();
+            java.util.ArrayList<String> parts = sm.divideMessage(text);
+            sm.sendMultipartTextMessage(to, null, parts, null, null);
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    @Override
+    public java.util.List<Map<String, Object>> phoneCalls(int limit) {
+        if (!phoneAllowed("phone")) return null;
+        java.util.List<Map<String, Object>> out = new java.util.ArrayList<>();
+        String[] cols = {android.provider.CallLog.Calls.NUMBER, android.provider.CallLog.Calls.CACHED_NAME, android.provider.CallLog.Calls.DATE,
+                android.provider.CallLog.Calls.TYPE, android.provider.CallLog.Calls.DURATION};
+        try (android.database.Cursor c = ctx.getContentResolver().query(android.provider.CallLog.Calls.CONTENT_URI, cols, null, null,
+                android.provider.CallLog.Calls.DATE + " DESC")) {
+            while (c != null && c.moveToNext() && out.size() < limit) {
+                Map<String, Object> m = new java.util.LinkedHashMap<>();
+                m.put("number", c.isNull(0) ? "" : c.getString(0));
+                if (!c.isNull(1) && !c.getString(1).isEmpty()) m.put("name", c.getString(1));
+                m.put("date", c.getLong(2));
+                m.put("type", (long) c.getInt(3));
+                m.put("duration", c.getLong(4));
+                out.add(m);
+            }
+        } catch (RuntimeException e) {
+            return out;
+        }
+        return out;
+    }
+
+    @Override
+    public boolean phoneDial(String number) {
+        if (!phoneAllowed("phone")) return false;
+        if (ctx.checkSelfPermission(android.Manifest.permission.CALL_PHONE) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false;
+        try {
+            android.telecom.TelecomManager tm = ctx.getSystemService(android.telecom.TelecomManager.class);
+            tm.placeCall(Uri.fromParts("tel", number, null), new android.os.Bundle());
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     private Intent accessIntent() {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             return new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + ctx.getPackageName()));
@@ -413,6 +521,8 @@ public class AndroidPlatform implements Platform {
     public void decorate(Map<String, Object> state) {
         state.put("platform", "android");
         state.put("fsAllowed", fsRoots() != null);
+        state.put("smsAccess", phoneAllowed("sms"));
+        state.put("callAccess", phoneAllowed("phone"));
         android.app.NotificationManager nm = ctx.getSystemService(android.app.NotificationManager.class);
         state.put("keepAlive", io.github.hafijbge.meshdrop.engine.app.KeepAlive.state(rom(), batteryUnrestricted(), nm != null && nm.areNotificationsEnabled()));
         synchronized (shared) {
@@ -560,6 +670,10 @@ public class AndroidPlatform implements Platform {
             }
             case "kvm-accessibility":
                 i = new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                break;
+            case "sms":
+            case "phone":
+                i = new Intent(ctx, PhonePermsActivity.class).putExtra("what", id);
                 break;
             case "kvm-overlay":
                 i = new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + pkg));

@@ -91,6 +91,18 @@ export function PermissionRows({ state, run, inSettings }: { state: AppState; ru
             {!state.notifyAccess && api.keepAliveAction && <button className="primary" onClick={act('notification-access')}>{t('Allow')}</button>}
           </Row>
         )}
+        {state.smsAccess !== undefined && (
+          <Row label={mark('SMS')} hint={t('Lets your PC read and send SMS from this phone, without USB debugging')}>
+            <Chip ok={state.smsAccess} />
+            {!state.smsAccess && api.keepAliveAction && <button className="primary" onClick={act('sms')}>{t('Allow')}</button>}
+          </Row>
+        )}
+        {state.callAccess !== undefined && (
+          <Row label={mark('Phone calls')} hint={t('Lets your PC show recent calls and call from this phone, without USB debugging')}>
+            <Chip ok={state.callAccess} />
+            {!state.callAccess && api.keepAliveAction && <button className="primary" onClick={act('phone')}>{t('Allow')}</button>}
+          </Row>
+        )}
         {k && (
           <>
             <Row label={mark('Accessibility service')} hint={t('Lets your PC’s mouse and keyboard work this phone')}>

@@ -307,6 +307,9 @@ export interface AppState {
   kvm?: KvmView;
   /** Android: notification access is granted (needed to forward notifications). */
   notifyAccess?: boolean;
+  /** Android: SMS / Phone permissions, so paired PCs show Messages and Phone calls without USB debugging. */
+  smsAccess?: boolean;
+  callAccess?: boolean;
   /** Android: what a PC's mouse and keyboard need here (Accessibility service, overlay), and who drives it now. */
   kvmPhone?: { a11y: boolean; overlay: boolean; drivenBy?: string; /** switched on in Settings, but Android stopped it */ a11yStopped?: boolean };
   /** M10b: live streams (PC sound to a phone; a phone's camera or microphone used here; sound between devices). */

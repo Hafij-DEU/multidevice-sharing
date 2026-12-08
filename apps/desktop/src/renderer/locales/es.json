@@ -1217,7 +1217,6 @@
   "Yesterday": "Ayer",
   "No phone yet": "Aún no hay teléfono",
   "{name} has no SIM, so it cannot place calls. Pick a phone with a SIM, or use its calling apps from Android Desk.": "{name} no tiene SIM, así que no puede hacer llamadas. Elige un teléfono con SIM o usa sus apps de llamadas desde Android Desk.",
-  "{name} is reached over the mesh only. Calls need USB or Wireless debugging on it.": "{name} solo es accesible por la malla. Las llamadas necesitan USB o depuración inalámbrica.",
   "During a call": "Durante una llamada",
   "Calls need USB or Wireless debugging.": "Las llamadas necesitan USB o depuración inalámbrica.",
   "Call {num}": "Llamar al {num}",
@@ -1261,7 +1260,6 @@
   "Through the hub": "A través del centro",
   "Same network": "Misma red",
   "{name} has no SIM. Messages it already holds still show here; sending SMS needs a phone with a SIM.": "{name} no tiene SIM. Los mensajes que ya tiene siguen apareciendo aquí; enviar SMS necesita un teléfono con SIM.",
-  "{name} is reached over the mesh only: chat-app replies work, SMS needs USB or Wireless debugging.": "{name} solo es accesible por la malla: las respuestas de las apps de chat funcionan, los SMS necesitan USB o depuración inalámbrica.",
   "SMS": "SMS",
   "Chat apps": "Apps de chat",
   "New": "Nuevo",
@@ -1359,5 +1357,16 @@
   "Don't allow": "No permitir",
   "Google Drive": "Google Drive",
   "Parallel upload, live sync, reboot auto-resume & Harbor Files mount": "Parallel upload, live sync, reboot auto-resume & Harbor Files mount",
-  "This page is off. Turn it on with the switch at the top.": "Esta página está desactivada. Actívala con el interruptor de arriba."
+  "This page is off. Turn it on with the switch at the top.": "Esta página está desactivada. Actívala con el interruptor de arriba.",
+  "Allow SMS on that phone: tap the notification MeshDrop just showed there, or open MeshDrop › Permissions on it.": "Permite SMS en ese teléfono: toca la notificación que MeshDrop acaba de mostrar allí o abre MeshDrop › Permisos en él.",
+  "Allow Phone on that phone: tap the notification MeshDrop just showed there, or open MeshDrop › Permissions on it.": "Permite Teléfono en ese teléfono: toca la notificación que MeshDrop acaba de mostrar allí o abre MeshDrop › Permisos en él.",
+  "That number is not valid.": "Ese número no es válido.",
+  "Update MeshDrop on that phone to read SMS and calls without USB debugging.": "Actualiza MeshDrop en ese teléfono para leer SMS y llamadas sin depuración USB.",
+  "That phone could not do it. Try again.": "Ese teléfono no pudo hacerlo. Inténtalo de nuevo.",
+  "Lets your PC read and send SMS from this phone, without USB debugging": "Tu PC puede leer y enviar SMS desde este teléfono, sin depuración USB",
+  "Lets your PC show recent calls and call from this phone, without USB debugging": "Tu PC puede mostrar llamadas recientes y llamar desde este teléfono, sin depuración USB",
+  "Your PC": "Tu PC",
+  "{name} wants to show your SMS": "{name} quiere mostrar tus SMS",
+  "{name} wants to show your calls": "{name} quiere mostrar tus llamadas",
+  "Tap to allow it once. No USB debugging needed.": "Toca para permitirlo una vez. No hace falta depuración USB."
 }

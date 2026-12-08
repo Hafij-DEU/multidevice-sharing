@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { AppState } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { t } from '../i18n.ts';
+import { errorText } from '../format.ts';
 import { Avatar, PhoneBar, phonesOf, shortTime, usePickedPhone, useSims } from '../components/PhonePicker.tsx';
 
 interface CallEntry {
@@ -51,8 +52,11 @@ export function Calls({ state, run }: { state: AppState; run: Run }) {
   const phones = phonesOf(state);
   const [phone, pick] = usePickedPhone(phones);
   const sims = useSims(phones);
-  const serial = phone?.serial;
+  // adb when the phone has it, else MeshDrop itself (the phone's Phone permission, no USB debugging)
+  const serial = phone?.serial ?? (phone?.deviceId ? `mesh:${phone.deviceId}` : undefined);
+  const adbSerial = phone?.serial; // answer / hang up keys still need adb
   const sim = serial ? sims[serial] : undefined;
+  const [err, setErr] = useState('');
   const [num, setNum] = useState('');
   const [calls, setCalls] = useState<CallEntry[]>([]);
   const [loading, setLoading] = useState(false);
@@ -63,7 +67,16 @@ export function Calls({ state, run }: { state: AppState; run: Run }) {
     setLoading(true);
     void window.meshdrop
       .phoneCalls(s)
-      .then(setCalls, () => setCalls([]))
+      .then(
+        (r) => {
+          setCalls(r);
+          setErr('');
+        },
+        (e: unknown) => {
+          setCalls([]);
+          setErr(errorText(e));
+        },
+      )
       .finally(() => setLoading(false));
   };
 
@@ -133,9 +146,7 @@ export function Calls({ state, run }: { state: AppState; run: Run }) {
       {serial && sim === false && (
         <p className="pnote">{t('{name} has no SIM, so it cannot place calls. Pick a phone with a SIM, or use its calling apps from Android Desk.', { name: phone!.name })}</p>
       )}
-      {!serial && (
-        <p className="pnote">{t('{name} is reached over the mesh only. Calls need USB or Wireless debugging on it.', { name: phone?.name ?? '' })}</p>
-      )}
+      {err && <p className="pnote">{err}</p>}
 
       <div className="pcall-main">
         <div className="rcard pcall-dial">
@@ -166,10 +177,10 @@ export function Calls({ state, run }: { state: AppState; run: Run }) {
           </button>
           <div className="pcall-now">
             <span className="muted">{t('During a call')}</span>
-            <button type="button" disabled={!serial} onClick={() => void run(() => window.meshdrop.deskKey!(serial!, 5))}>
+            <button type="button" disabled={!adbSerial} onClick={() => void run(() => window.meshdrop.deskKey!(adbSerial!, 5))}>
               {t('Answer')}
             </button>
-            <button type="button" className="danger" disabled={!serial} onClick={() => void run(() => window.meshdrop.deskKey!(serial!, 6))}>
+            <button type="button" className="danger" disabled={!adbSerial} onClick={() => void run(() => window.meshdrop.deskKey!(adbSerial!, 6))}>
               {t('End call')}
             </button>
           </div>
@@ -210,7 +221,7 @@ export function Calls({ state, run }: { state: AppState; run: Run }) {
           {!serial ? (
             <p className="muted pcall-empty">{t('Calls need USB or Wireless debugging.')}</p>
           ) : days.length === 0 ? (
-            <p className="muted pcall-empty">{loading ? t('Loading…') : t('No recent calls loaded.')}</p>
+            <p className="muted pcall-empty">{loading ? t('Loading…') : err || t('No recent calls loaded.')}</p>
           ) : (
             <div className="pcall-days">
               {days.map((g) => (

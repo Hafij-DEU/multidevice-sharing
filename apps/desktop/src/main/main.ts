@@ -542,10 +542,30 @@ function wireIpc(): void {
   handle('deskOrient', (_e, id, orient) => deskOrient(Number(id), orient === 'portrait' ? 'portrait' : 'landscape'));
   handle('deskStopAll', () => deskStopAll());
   handle('deskKey', (_e, serial, kc, display) => deskKey(str(serial, 80), Number(kc), display === undefined ? undefined : Number(display)));
-  handle('phoneCalls', (_e, serial) => phoneCalls(str(serial, 80)));
-  handle('phoneDial', (_e, serial, num) => phoneDial(str(serial, 80), str(num, 40)));
-  handle('phoneSms', (_e, serial) => phoneSms(str(serial, 80)));
-  handle('phoneSendSms', (_e, serial, addr, body) => phoneSendSms(str(serial, 80), str(addr, 40), str(body, 2000)));
+  // "mesh:<deviceId>": the phone has no adb, so MeshDrop on it answers (its SMS / Phone permission)
+  const viaMesh = (s: string): string | null => (s.startsWith('mesh:') ? s.slice(5) : null);
+  handle('phoneCalls', async (_e, serial) => {
+    const s = str(serial, 200);
+    const id = viaMesh(s);
+    return id ? ((await ctl().phoneMesh(id, { op: 'calls' })).items ?? []) : phoneCalls(s);
+  });
+  handle('phoneDial', async (_e, serial, num) => {
+    const s = str(serial, 200);
+    const id = viaMesh(s);
+    if (id) await ctl().phoneMesh(id, { op: 'dial', to: str(num, 40) });
+    else await phoneDial(s, str(num, 40));
+  });
+  handle('phoneSms', async (_e, serial) => {
+    const s = str(serial, 200);
+    const id = viaMesh(s);
+    return id ? ((await ctl().phoneMesh(id, { op: 'sms' })).items ?? []) : phoneSms(s);
+  });
+  handle('phoneSendSms', async (_e, serial, addr, body) => {
+    const s = str(serial, 200);
+    const id = viaMesh(s);
+    if (id) await ctl().phoneMesh(id, { op: 'sendSms', to: str(addr, 40), text: str(body, 2000) });
+    else await phoneSendSms(s, str(addr, 40), str(body, 2000));
+  });
   handle('phoneQuickState', (_e, serial) => phoneQuickState(str(serial, 80)));
   handle('phoneQuickSetting', (_e, serial, action) => phoneQuickSetting(str(serial, 80), str(action, 32)));
   handle('extendoMonitors', () => extendoMonitors());

@@ -1217,7 +1217,6 @@
   "Yesterday": "গতকাল",
   "No phone yet": "এখনও কোনো ফোন নেই",
   "{name} has no SIM, so it cannot place calls. Pick a phone with a SIM, or use its calling apps from Android Desk.": "{name}-এ SIM নেই, তাই কল করা যাবে না। SIM আছে এমন ফোন বেছে নিন, অথবা Android Desk থেকে এর কলিং অ্যাপ ব্যবহার করুন।",
-  "{name} is reached over the mesh only. Calls need USB or Wireless debugging on it.": "{name}-এ শুধু মেশের মাধ্যমে পৌঁছানো যায়। কলের জন্য এতে USB বা ওয়্যারলেস ডিবাগিং লাগবে।",
   "During a call": "কলের সময়",
   "Calls need USB or Wireless debugging.": "কলের জন্য USB বা ওয়্যারলেস ডিবাগিং লাগবে।",
   "Call {num}": "{num}-এ কল করুন",
@@ -1261,7 +1260,6 @@
   "Through the hub": "হাবের মাধ্যমে",
   "Same network": "একই নেটওয়ার্ক",
   "{name} has no SIM. Messages it already holds still show here; sending SMS needs a phone with a SIM.": "{name}-এ SIM নেই। এতে আগে থেকে থাকা মেসেজ এখানে দেখায়; SMS পাঠাতে SIM আছে এমন ফোন লাগবে।",
-  "{name} is reached over the mesh only: chat-app replies work, SMS needs USB or Wireless debugging.": "{name}-এ শুধু মেশের মাধ্যমে পৌঁছানো যায়: চ্যাট অ্যাপের উত্তর কাজ করে, SMS-এর জন্য USB বা ওয়্যারলেস ডিবাগিং লাগবে।",
   "SMS": "SMS",
   "Chat apps": "চ্যাট অ্যাপ",
   "New": "নতুন",
@@ -1359,5 +1357,16 @@
   "Don't allow": "অনুমতি দেবেন না",
   "Google Drive": "Google Drive",
   "Parallel upload, live sync, reboot auto-resume & Harbor Files mount": "Parallel upload, live sync, reboot auto-resume & Harbor Files mount",
-  "This page is off. Turn it on with the switch at the top.": "এই পেজটি বন্ধ। চালু করতে উপরের সুইচটি ব্যবহার করুন।"
+  "This page is off. Turn it on with the switch at the top.": "এই পেজটি বন্ধ। চালু করতে উপরের সুইচটি ব্যবহার করুন।",
+  "Allow SMS on that phone: tap the notification MeshDrop just showed there, or open MeshDrop › Permissions on it.": "ওই ফোনে SMS-এর অনুমতি দিন: MeshDrop সেখানে যে নোটিফিকেশন দেখাল তাতে ট্যাপ করুন, অথবা ফোনে MeshDrop › অনুমতি খুলুন।",
+  "Allow Phone on that phone: tap the notification MeshDrop just showed there, or open MeshDrop › Permissions on it.": "ওই ফোনে ফোন-এর অনুমতি দিন: MeshDrop সেখানে যে নোটিফিকেশন দেখাল তাতে ট্যাপ করুন, অথবা ফোনে MeshDrop › অনুমতি খুলুন।",
+  "That number is not valid.": "এই নম্বরটি সঠিক নয়।",
+  "Update MeshDrop on that phone to read SMS and calls without USB debugging.": "USB ডিবাগিং ছাড়া SMS ও কল দেখতে ওই ফোনে MeshDrop আপডেট করুন।",
+  "That phone could not do it. Try again.": "ফোনটি এটি করতে পারেনি। আবার চেষ্টা করুন।",
+  "Lets your PC read and send SMS from this phone, without USB debugging": "USB ডিবাগিং ছাড়াই আপনার PC এই ফোন থেকে SMS পড়তে ও পাঠাতে পারবে",
+  "Lets your PC show recent calls and call from this phone, without USB debugging": "USB ডিবাগিং ছাড়াই আপনার PC এই ফোনের সাম্প্রতিক কল দেখাতে ও কল করতে পারবে",
+  "Your PC": "আপনার PC",
+  "{name} wants to show your SMS": "{name} আপনার SMS দেখাতে চায়",
+  "{name} wants to show your calls": "{name} আপনার কল দেখাতে চায়",
+  "Tap to allow it once. No USB debugging needed.": "একবার অনুমতি দিতে ট্যাপ করুন। USB ডিবাগিং লাগবে না।"
 }

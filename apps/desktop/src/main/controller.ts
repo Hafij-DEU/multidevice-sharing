@@ -1178,6 +1178,25 @@ export class AppController extends EventEmitter {
 
   /** Adds a paired phone to this PC's mesh: it gets a one-time invite over the app channel and joins by itself. */
   /** Device files: one request to a paired device (roots, list, mkdir, delete, rename). */
+  /** SMS / call log / dial on a phone without adb: MeshDrop on it answers with its own permissions. */
+  async phoneMesh(deviceId: string, msg: Record<string, unknown>): Promise<{ items?: never[] } & Record<string, unknown>> {
+    const r = await this.#e.appSend(deviceId, { kind: 'phone', ...msg }, 25_000);
+    const body = (r.body ?? {}) as Record<string, unknown>;
+    if (r.status === 200) return body as { items?: never[] } & Record<string, unknown>;
+    const code = typeof body.error === 'string' ? body.error : '';
+    throw new Error(
+      code === 'permission'
+        ? body.what === 'sms'
+          ? t('Allow SMS on that phone: tap the notification MeshDrop just showed there, or open MeshDrop › Permissions on it.')
+          : t('Allow Phone on that phone: tap the notification MeshDrop just showed there, or open MeshDrop › Permissions on it.')
+        : code === 'bad-number'
+          ? t('That number is not valid.')
+          : code === 'unknown' || r.status === 404
+            ? t('Update MeshDrop on that phone to read SMS and calls without USB debugging.')
+            : t('That phone could not do it. Try again.'),
+    );
+  }
+
   async fsCall(deviceId: string, msg: Record<string, unknown>): Promise<Record<string, unknown>> {
     if (!['roots', 'list', 'mkdir', 'delete', 'rename'].includes(String(msg.op))) throw new Error('bad op');
     return fsCall(this.#fsSend, deviceId, msg);

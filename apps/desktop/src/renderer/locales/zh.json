@@ -1217,7 +1217,6 @@
   "Yesterday": "昨天",
   "No phone yet": "还没有手机",
   "{name} has no SIM, so it cannot place calls. Pick a phone with a SIM, or use its calling apps from Android Desk.": "{name} 没有 SIM 卡，无法拨打电话。请选择带 SIM 卡的手机，或通过 Android Desk 使用其通话应用。",
-  "{name} is reached over the mesh only. Calls need USB or Wireless debugging on it.": "{name} 仅通过网状网络连接。通话需要在其上启用 USB 或无线调试。",
   "During a call": "通话中",
   "Calls need USB or Wireless debugging.": "通话需要 USB 或无线调试。",
   "Call {num}": "呼叫 {num}",
@@ -1261,7 +1260,6 @@
   "Through the hub": "通过中枢",
   "Same network": "同一网络",
   "{name} has no SIM. Messages it already holds still show here; sending SMS needs a phone with a SIM.": "{name} 没有 SIM 卡。其已有的消息仍会显示在这里；发送短信需要带 SIM 卡的手机。",
-  "{name} is reached over the mesh only: chat-app replies work, SMS needs USB or Wireless debugging.": "{name} 仅通过网状网络连接：聊天应用回复可用，短信需要 USB 或无线调试。",
   "SMS": "SMS",
   "Chat apps": "聊天应用",
   "New": "新建",
@@ -1359,5 +1357,16 @@
   "Don't allow": "不允许",
   "Google Drive": "Google Drive",
   "Parallel upload, live sync, reboot auto-resume & Harbor Files mount": "Parallel upload, live sync, reboot auto-resume & Harbor Files mount",
-  "This page is off. Turn it on with the switch at the top.": "此页面已关闭。使用顶部的开关将其打开。"
+  "This page is off. Turn it on with the switch at the top.": "此页面已关闭。使用顶部的开关将其打开。",
+  "Allow SMS on that phone: tap the notification MeshDrop just showed there, or open MeshDrop › Permissions on it.": "请在那部手机上允许短信：点按 MeshDrop 刚在那里显示的通知，或在手机上打开 MeshDrop › 权限。",
+  "Allow Phone on that phone: tap the notification MeshDrop just showed there, or open MeshDrop › Permissions on it.": "请在那部手机上允许电话权限：点按 MeshDrop 刚在那里显示的通知，或在手机上打开 MeshDrop › 权限。",
+  "That number is not valid.": "该号码无效。",
+  "Update MeshDrop on that phone to read SMS and calls without USB debugging.": "请更新那部手机上的 MeshDrop，即可无需 USB 调试读取短信和通话。",
+  "That phone could not do it. Try again.": "那部手机未能完成。请重试。",
+  "Lets your PC read and send SMS from this phone, without USB debugging": "让电脑无需 USB 调试即可读取和发送此手机的短信",
+  "Lets your PC show recent calls and call from this phone, without USB debugging": "让电脑无需 USB 调试即可显示此手机的最近通话并拨打电话",
+  "Your PC": "你的电脑",
+  "{name} wants to show your SMS": "{name} 想显示你的短信",
+  "{name} wants to show your calls": "{name} 想显示你的通话",
+  "Tap to allow it once. No USB debugging needed.": "点按即可一次性允许。无需 USB 调试。"
 }

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppState, PhoneNote } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { t } from '../i18n.ts';
+import { errorText } from '../format.ts';
 import { Avatar, PhoneBar, phonesOf, shortTime, usePickedPhone, useSims } from '../components/PhonePicker.tsx';
 
 interface SmsItem {
@@ -25,8 +26,10 @@ export function Messages({ state, run }: { state: AppState; run: Run }) {
   const phones = phonesOf(state);
   const [phone, pick] = usePickedPhone(phones);
   const sims = useSims(phones);
-  const serial = phone?.serial;
+  // adb when the phone has it, else MeshDrop itself (the phone's SMS permission, no USB debugging)
+  const serial = phone?.serial ?? (phone?.deviceId ? `mesh:${phone.deviceId}` : undefined);
   const sim = serial ? sims[serial] : undefined;
+  const [err, setErr] = useState('');
   const [tab, setTab] = useState<'sms' | 'chat'>('sms');
   const [sms, setSms] = useState<SmsItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -40,7 +43,16 @@ export function Messages({ state, run }: { state: AppState; run: Run }) {
     setLoading(true);
     void window.meshdrop
       .phoneSms(s)
-      .then(setSms, () => setSms([]))
+      .then(
+        (r) => {
+          setSms(r);
+          setErr('');
+        },
+        (e: unknown) => {
+          setSms([]);
+          setErr(errorText(e));
+        },
+      )
       .finally(() => setLoading(false));
   };
 
@@ -95,9 +107,7 @@ export function Messages({ state, run }: { state: AppState; run: Run }) {
           {serial && sim === false && (
             <p className="pnote">{t('{name} has no SIM. Messages it already holds still show here; sending SMS needs a phone with a SIM.', { name: phone!.name })}</p>
           )}
-          {!serial && (
-            <p className="pnote">{t('{name} is reached over the mesh only: chat-app replies work, SMS needs USB or Wireless debugging.', { name: phone?.name ?? '' })}</p>
-          )}
+          {err && <p className="pnote">{err}</p>}
           <div className="pmsg-main">
             <aside className="pmsg-list">
               <div className="pmsg-tabs" role="tablist">
@@ -120,7 +130,7 @@ export function Messages({ state, run }: { state: AppState; run: Run }) {
                 {tab === 'sms' &&
                   (shownConvos.length === 0 ? (
                     <li className="pmsg-empty muted">
-                      {!serial ? t('SMS needs USB or Wireless debugging.') : loading ? t('Loading…') : t('No SMS messages loaded (Android may restrict SMS read over ADB on some phones).')}
+                      {!serial ? t('SMS needs USB or Wireless debugging.') : loading ? t('Loading…') : err ? err : t('No SMS messages loaded (Android may restrict SMS read over ADB on some phones).')}
                     </li>
                   ) : (
                     shownConvos.map((c) => (

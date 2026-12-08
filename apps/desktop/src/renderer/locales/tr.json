@@ -1217,7 +1217,6 @@
   "Yesterday": "Dün",
   "No phone yet": "Henüz telefon yok",
   "{name} has no SIM, so it cannot place calls. Pick a phone with a SIM, or use its calling apps from Android Desk.": "{name} cihazında SIM yok, bu yüzden arama yapamaz. SIM'li bir telefon seç veya arama uygulamalarını Android Desk'ten kullan.",
-  "{name} is reached over the mesh only. Calls need USB or Wireless debugging on it.": "{name} yalnızca mesh üzerinden erişiliyor. Aramalar için üzerinde USB veya Kablosuz hata ayıklama gerekir.",
   "During a call": "Arama sırasında",
   "Calls need USB or Wireless debugging.": "Aramalar için USB veya Kablosuz hata ayıklama gerekir.",
   "Call {num}": "{num} numarasını ara",
@@ -1261,7 +1260,6 @@
   "Through the hub": "Merkez üzerinden",
   "Same network": "Aynı ağ",
   "{name} has no SIM. Messages it already holds still show here; sending SMS needs a phone with a SIM.": "{name} cihazında SIM yok. Zaten sahip olduğu mesajlar burada görünür; SMS göndermek için SIM'li telefon gerekir.",
-  "{name} is reached over the mesh only: chat-app replies work, SMS needs USB or Wireless debugging.": "{name} yalnızca mesh üzerinden erişiliyor: sohbet uygulaması yanıtları çalışır, SMS için USB veya Kablosuz hata ayıklama gerekir.",
   "SMS": "SMS",
   "Chat apps": "Sohbet uygulamaları",
   "New": "Yeni",
@@ -1359,5 +1357,16 @@
   "Don't allow": "İzin verme",
   "Google Drive": "Google Drive",
   "Parallel upload, live sync, reboot auto-resume & Harbor Files mount": "Parallel upload, live sync, reboot auto-resume & Harbor Files mount",
-  "This page is off. Turn it on with the switch at the top.": "Bu sayfa kapalı. Açmak için üstteki anahtarı kullanın."
+  "This page is off. Turn it on with the switch at the top.": "Bu sayfa kapalı. Açmak için üstteki anahtarı kullanın.",
+  "Allow SMS on that phone: tap the notification MeshDrop just showed there, or open MeshDrop › Permissions on it.": "O telefonda SMS izni verin: MeshDrop'un orada gösterdiği bildirime dokunun veya telefonda MeshDrop › İzinler'i açın.",
+  "Allow Phone on that phone: tap the notification MeshDrop just showed there, or open MeshDrop › Permissions on it.": "O telefonda Telefon izni verin: MeshDrop'un orada gösterdiği bildirime dokunun veya telefonda MeshDrop › İzinler'i açın.",
+  "That number is not valid.": "Bu numara geçerli değil.",
+  "Update MeshDrop on that phone to read SMS and calls without USB debugging.": "USB hata ayıklama olmadan SMS ve aramaları okumak için o telefondaki MeshDrop'u güncelleyin.",
+  "That phone could not do it. Try again.": "O telefon bunu yapamadı. Tekrar deneyin.",
+  "Lets your PC read and send SMS from this phone, without USB debugging": "PC'nizin bu telefondan USB hata ayıklama olmadan SMS okumasını ve göndermesini sağlar",
+  "Lets your PC show recent calls and call from this phone, without USB debugging": "PC'nizin bu telefonun son aramalarını göstermesini ve USB hata ayıklama olmadan arama yapmasını sağlar",
+  "Your PC": "PC'niz",
+  "{name} wants to show your SMS": "{name} SMS'lerinizi göstermek istiyor",
+  "{name} wants to show your calls": "{name} aramalarınızı göstermek istiyor",
+  "Tap to allow it once. No USB debugging needed.": "Bir kez izin vermek için dokunun. USB hata ayıklama gerekmez."
 }
