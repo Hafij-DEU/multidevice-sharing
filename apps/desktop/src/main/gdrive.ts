@@ -1005,12 +1005,13 @@ export class GDriveManager {
     if (prio > 0 && inBatch.length > 0) {
       this.state.transfers = [...inBatch, ...others];
     }
-    // Preempt any currently-running lower-priority transfers cleanly after their current chunk
+    // Preempt any currently-running lower-priority transfers of the same direction cleanly after their current chunk
+    const batchDir = inBatch[0]?.direction;
     const hasPendingInBatch = inBatch.some((t) => t.status === 'active' && !this.runningIds.has(t.id) && !this.pausedIds.has(t.id));
-    if (hasPendingInBatch) {
+    if (hasPendingInBatch && batchDir) {
       for (const runId of this.runningIds) {
         const running = this.state.transfers.find((x) => x.id === runId);
-        if (running && running.batchId !== batchId && (running.priority ?? 0) < prio) {
+        if (running && running.direction === batchDir && running.batchId !== batchId && (running.priority ?? 0) < prio) {
           this.yieldedIds.add(runId);
         }
       }
@@ -1050,15 +1051,34 @@ export class GDriveManager {
   }
 
   private pumpQueue(): void {
-    const limit = Math.max(1, this.state.config.largeConcurrency || 4);
-    const candidates = this.state.transfers
-      .filter((t) => t.status === 'active' && !this.runningIds.has(t.id) && !this.pausedIds.has(t.id))
-      .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
-    for (const t of candidates) {
-      if (this.runningIds.size >= limit) break;
-      this.yieldedIds.delete(t.id);
-      this.kickTransfer(t.id);
+    // Independent concurrency pools for uploads vs downloads so active uploads never starve downloads (full-duplex).
+    const upLimit = Math.max(1, this.state.config.largeConcurrency || 4);
+    const downLimit = Math.max(4, upLimit);
+
+    let runningUp = 0;
+    let runningDown = 0;
+    for (const id of this.runningIds) {
+      const tr = this.state.transfers.find((x) => x.id === id);
+      if (tr?.direction === 'download') runningDown += 1;
+      else runningUp += 1;
     }
+
+    const pumpDir = (dir: 'upload' | 'download', current: number, max: number) => {
+      let count = current;
+      if (count >= max) return;
+      const candidates = this.state.transfers
+        .filter((t) => t.direction === dir && t.status === 'active' && !this.runningIds.has(t.id) && !this.pausedIds.has(t.id))
+        .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+      for (const t of candidates) {
+        if (count >= max) break;
+        this.yieldedIds.delete(t.id);
+        this.kickTransfer(t.id);
+        count += 1;
+      }
+    };
+
+    pumpDir('download', runningDown, downLimit);
+    pumpDir('upload', runningUp, upLimit);
   }
 
   private kickTransfer(id: string): void {
