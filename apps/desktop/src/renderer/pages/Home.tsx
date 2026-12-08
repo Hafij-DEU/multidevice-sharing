@@ -3,7 +3,7 @@ import type { AppState, DeviceView, GDriveStateView, Settings as S } from '../..
 import type { Run } from '../App.tsx';
 import { HubBanner } from '../components/HubBanner.tsx';
 import { WirelessDebuggingCard } from '../components/Kvm.tsx';
-import { Glyph, PageIcon, Switch, useSettings } from '../components/Kit.tsx';
+import { Glyph, GoogleDriveLogo, PageIcon, Switch, useSettings } from '../components/Kit.tsx';
 import { Peer } from '../components/Peer.tsx';
 import { fmtBytes } from '../format.ts';
 import { mark, t } from '../i18n.ts';
@@ -167,8 +167,6 @@ function DeviceSpotlight({ state, run, go }: { state: AppState; run: Run; go: Go
   );
 }
 
-const DRIVE_ICON = 'M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z';
-
 /** Dedicated Google Drive section on Home: live upload/sync progress, quota bar, and quick actions. */
 function GoogleDriveHomeCard({
   gd,
@@ -226,7 +224,7 @@ function GoogleDriveHomeCard({
       <div className="gdrive-home-head">
         <div className="gdrive-home-id">
           <span className="gdrive-home-ico" aria-hidden="true">
-            <Glyph d={DRIVE_ICON} />
+            <GoogleDriveLogo />
           </span>
           <div>
             <div className="gdrive-home-title-row">
