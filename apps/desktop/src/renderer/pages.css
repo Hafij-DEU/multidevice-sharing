@@ -680,6 +680,47 @@ button.ext-key-card:hover { transform: translateY(-1px); border-color: color-mix
 .gdrive-home-quota-bar > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0ea5e9, #3b82f6); }
 .gdrive-home-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* ---- Compact Drive Overall Progress + Batch Priority Queue table ------------------------------ */
+.gdrive-summary-card { display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 11px 16px !important; margin-bottom: 10px; flex-wrap: wrap; }
+.gdrive-summary-left { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.gdrive-summary-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; font-size: 13.5px; }
+.gdrive-summary-meta { font-size: 12.5px; }
+.gdrive-summary-actions { gap: 6px; flex-wrap: wrap; align-items: center; flex: none; }
+.gdrive-btn-sm { padding: 5px 11px !important; font-size: 12.5px !important; line-height: 1.2; }
+.gdrive-slim-bar { width: 100%; height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 22%, transparent); overflow: hidden; }
+.gdrive-slim-bar > span { display: block; height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, #22c55e, #10b981); transition: width .25s ease; }
+
+.gdrive-prio-card { padding: 10px 14px !important; margin-bottom: 12px; }
+.gdrive-prio-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 13px; }
+.gdrive-prio-list { border: 1px solid var(--border); border-radius: 11px; overflow: hidden;
+  background: color-mix(in srgb, var(--panel) 88%, transparent); }
+.gdrive-prio-row { display: grid; grid-template-columns: minmax(170px, 1.35fr) auto minmax(90px, 1fr) auto;
+  align-items: center; gap: 12px; padding: 6px 11px; border-bottom: 1px solid var(--border); }
+.gdrive-prio-row:last-child { border-bottom: none; }
+.gdrive-prio-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 0;
+  border: none; background: transparent; box-shadow: none; color: inherit; cursor: pointer; text-align: start;
+  font-size: 13px; font-weight: 600; }
+.gdrive-prio-name:hover { color: var(--accent, #10b981); }
+.gdrive-prio-ico { width: 16px; height: 16px; flex: none; color: #10b981; display: grid; place-items: center; }
+.gdrive-prio-ico svg { width: 15px; height: 15px; }
+.gdrive-prio-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gdrive-prio-stats { font-size: 12px; white-space: nowrap; }
+.gdrive-prio-bar { min-width: 80px; }
+.gdrive-prio-seg { display: inline-flex; align-items: center; padding: 2px; border-radius: 999px;
+  border: 1px solid var(--border); background: color-mix(in srgb, var(--bg, transparent) 55%, var(--panel)); gap: 2px; }
+.gdrive-prio-seg > button { padding: 3px 10px !important; border-radius: 999px !important; border: none !important;
+  background: transparent; box-shadow: none !important; font-size: 12px !important; font-weight: 600; line-height: 1.25;
+  color: inherit; cursor: pointer; white-space: nowrap; }
+.gdrive-prio-seg > button:hover { background: color-mix(in srgb, var(--muted) 14%, transparent); }
+.gdrive-prio-seg > button.on { background: linear-gradient(135deg, #22c55e, #10b981) !important; color: #fff !important;
+  box-shadow: 0 2px 6px rgb(16 185 129 / .28) !important; }
+@media (max-width: 760px) {
+  .gdrive-prio-row { grid-template-columns: 1fr auto; gap: 6px 10px; }
+  .gdrive-prio-bar { grid-column: 1 / -1; }
+}
+
 /* ---------- Android Desk (apps grid, App Group, taskbar), TwinDesk-style ---------- */
 .adesk { display: flex; flex-direction: column; gap: 14px; }
 .adesk-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; justify-content: space-between; }
