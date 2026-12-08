@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import type { AppState, DeviceView, Settings as S } from '../../shared/api.ts';
+import type { AppState, DeviceView, GDriveStateView, Settings as S } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { HubBanner } from '../components/HubBanner.tsx';
 import { WirelessDebuggingCard } from '../components/Kvm.tsx';
@@ -9,6 +9,7 @@ import { fmtBytes } from '../format.ts';
 import { mark, t } from '../i18n.ts';
 import type { PageId } from '../registry.ts';
 import { Devices } from './Devices.tsx';
+import { summarizeDrive, type DriveSubTab } from './GoogleDrive.tsx';
 
 const WINDOWS = /Windows NT/.test(navigator.userAgent);
 const PHONE_ICON = 'M7 2h10v20H7zM11 18h2';
@@ -166,8 +167,211 @@ function DeviceSpotlight({ state, run, go }: { state: AppState; run: Run; go: Go
   );
 }
 
-/** The home page: spotlight device card, controllable quick switches, shortcuts, devices, wireless debugging and tools. */
-export function Home({ state, run, go, wide, frequent = [] }: { state: AppState; run: Run; go: Go; wide: boolean; frequent?: { label: string; icon: string; onOpen: () => void }[] }) {
+const DRIVE_ICON = 'M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z';
+
+/** Dedicated Google Drive section on Home: live upload/sync progress, quota bar, and quick actions. */
+function GoogleDriveHomeCard({
+  gd,
+  run,
+  onRefreshGd,
+  onOpenDrive,
+}: {
+  gd: GDriveStateView | null;
+  run: Run;
+  onRefreshGd?: () => Promise<void>;
+  onOpenDrive?: (tab?: DriveSubTab) => void;
+}) {
+  if (!window.meshdrop.gdriveState) return null;
+  const s = summarizeDrive(gd);
+  const quotaPct = s.quotaLimitBytes > 0 ? Math.min(100, (s.quotaUsageBytes / s.quotaLimitBytes) * 100) : 0;
+  const primaryTab: DriveSubTab =
+    s.activeUploads > 0 || s.pausedUploads > 0
+      ? 'uploads'
+      : s.activeDownloads > 0 || s.pausedDownloads > 0
+        ? 'downloads'
+        : 'browse';
+
+  const quickUploadFolder = () =>
+    void run(async () => {
+      const folder = await window.meshdrop.pickFolder();
+      if (!folder || !window.meshdrop.gdriveUploadFolder) return;
+      const res = await window.meshdrop.gdriveUploadFolder(folder, 'root', false, 'My Drive');
+      await onRefreshGd?.();
+      onOpenDrive?.('uploads');
+      return `Queued ${res.queued} file(s) for fast upload`;
+    });
+
+  const quickUploadFiles = () =>
+    void run(async () => {
+      const paths = await window.meshdrop.pickFiles();
+      if (!paths.length || !window.meshdrop.gdriveUploadFile) return;
+      const batchId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `files-${Date.now()}`;
+      const batchName = paths.length === 1 ? (paths[0]!.split(/[\\/]/).pop() || 'File') : `${paths.length} files`;
+      for (const p of paths) {
+        await window.meshdrop.gdriveUploadFile(p, 'root', false, 'My Drive', batchId, batchName);
+      }
+      await onRefreshGd?.();
+      onOpenDrive?.('uploads');
+      return `Queued ${paths.length} file(s) for upload`;
+    });
+
+  const quickConnect = () =>
+    void run(async () => {
+      await window.meshdrop.gdriveAuthStart?.();
+      return 'Opened Google Sign-In in your browser';
+    });
+
+  return (
+    <div className={`rcard gdrive-home-card${s.isSyncing ? ' live' : ''}`}>
+      <div className="gdrive-home-head">
+        <div className="gdrive-home-id">
+          <span className="gdrive-home-ico" aria-hidden="true">
+            <Glyph d={DRIVE_ICON} />
+          </span>
+          <div>
+            <div className="gdrive-home-title-row">
+              <h2>Google Drive</h2>
+              <span className={`gdrive-home-pill${s.isSyncing ? ' live' : s.hasPaused ? ' paused' : s.authenticated ? ' ok' : ''}`}>
+                {s.isSyncing
+                  ? `Syncing · ${s.pct.toFixed(1)}%`
+                  : s.hasPaused
+                    ? `Paused · ${s.pct.toFixed(1)}%`
+                    : s.authenticated
+                      ? 'Connected'
+                      : 'Not connected'}
+              </span>
+            </div>
+            <p className="muted gdrive-home-sub">
+              {s.authenticated ? (
+                <>
+                  {s.email || 'Google Drive'}
+                  {s.quotaLimitBytes > 0 ? ` · ${fmtBytes(s.quotaUsageBytes)} / ${fmtBytes(s.quotaLimitBytes)}` : ''}
+                  {s.liveRulesCount > 0 ? ` · ${s.liveRulesCount} Live Sync folder${s.liveRulesCount === 1 ? '' : 's'}` : ''}
+                </>
+              ) : (
+                'Connect Google Drive for fast folder uploads, reboot-safe downloads & Live Sync'
+              )}
+            </p>
+          </div>
+        </div>
+        <button type="button" className="link" onClick={() => onOpenDrive?.(primaryTab)}>
+          Open Google Drive ›
+        </button>
+      </div>
+
+      {(s.isSyncing || s.hasPaused) && (
+        <div className={`gdrive-home-sync${s.hasPaused ? ' paused' : ''}`}>
+          <div className="row space" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <div>
+              <strong>
+                {s.isSyncing
+                  ? s.activeUploads > 0 && s.activeDownloads > 0
+                    ? `Uploading ${s.activeUploads} & downloading ${s.activeDownloads}`
+                    : s.activeUploads > 0
+                      ? `Uploading ${s.activeUploads} file${s.activeUploads === 1 ? '' : 's'}`
+                      : `Downloading ${s.activeDownloads} file${s.activeDownloads === 1 ? '' : 's'}`
+                  : `Paused (${s.ongoingCount} transfer${s.ongoingCount === 1 ? '' : 's'})`}
+              </strong>
+              <div className="muted" style={{ fontSize: 12 }}>
+                <strong>{s.pct.toFixed(1)}%</strong> · {fmtBytes(s.doneBytes)} / {fmtBytes(s.totalBytes)}
+                {s.speedBps > 0 ? ` · ${fmtBytes(s.speedBps)}/s` : ''}
+                {s.eta ? ` · ${s.eta}` : ''}
+                {s.activeBatchNames.length > 0 ? ` · ${s.activeBatchNames.slice(0, 3).join(', ')}` : ''}
+              </div>
+            </div>
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              {s.isSyncing && window.meshdrop.gdrivePauseAll && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void run(async () => {
+                      await window.meshdrop.gdrivePauseAll!();
+                      await onRefreshGd?.();
+                    }, 'Paused Drive transfers')
+                  }
+                >
+                  Pause All
+                </button>
+              )}
+              {s.hasPaused && window.meshdrop.gdriveResumeAll && (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() =>
+                    void run(async () => {
+                      await window.meshdrop.gdriveResumeAll!();
+                      await onRefreshGd?.();
+                    }, 'Resumed Drive transfers')
+                  }
+                >
+                  Resume All
+                </button>
+              )}
+              <button type="button" onClick={() => onOpenDrive?.(primaryTab)}>
+                {s.activeDownloads > 0 && s.activeUploads === 0 ? 'View Downloads' : 'View Uploads'}
+              </button>
+            </div>
+          </div>
+          <div className="gdrive-home-bar" aria-label={`${s.pct.toFixed(1)}%`}>
+            <span className={s.hasPaused ? 'paused' : ''} style={{ width: `${Math.max(2, s.pct)}%` }} />
+          </div>
+        </div>
+      )}
+
+      {s.authenticated && s.quotaLimitBytes > 0 && !s.isSyncing && !s.hasPaused && (
+        <div className="gdrive-home-quota">
+          <div className="gdrive-home-quota-bar" aria-label={`${quotaPct.toFixed(1)}% used`}>
+            <span style={{ width: `${Math.max(1, quotaPct)}%` }} />
+          </div>
+        </div>
+      )}
+
+      <div className="gdrive-home-actions">
+        {s.authenticated ? (
+          <>
+            <button type="button" className="primary" onClick={() => onOpenDrive?.('browse')}>
+              Online Drive
+            </button>
+            <button type="button" onClick={quickUploadFolder}>
+              Upload Folder
+            </button>
+            <button type="button" onClick={quickUploadFiles}>
+              Upload Files
+            </button>
+            <button type="button" onClick={() => onOpenDrive?.('live')}>
+              Live Sync{s.liveRulesCount > 0 ? ` (${s.liveRulesCount})` : ''}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="primary" onClick={quickConnect}>
+            Connect Google Drive
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The home page: spotlight device card, Google Drive status/controls, quick switches, shortcuts, devices, wireless debugging and tools. */
+export function Home({
+  state,
+  run,
+  go,
+  wide,
+  frequent = [],
+  gd = null,
+  onRefreshGd,
+  onOpenDrive,
+}: {
+  state: AppState;
+  run: Run;
+  go: Go;
+  wide: boolean;
+  frequent?: { label: string; icon: string; onOpen: () => void }[];
+  gd?: GDriveStateView | null;
+  onRefreshGd?: () => Promise<void>;
+  onOpenDrive?: (tab?: DriveSubTab) => void;
+}) {
   const android = state.platform === 'android';
   const waiting = state.outbox.length;
   const unseen = state.received.length;
@@ -232,6 +436,9 @@ export function Home({ state, run, go, wide, frequent = [] }: { state: AppState;
     </button>
   );
 
+  const driveSummary = summarizeDrive(gd);
+  const driveAtTop = Boolean(window.meshdrop.gdriveState) && (driveSummary.isSyncing || driveSummary.hasPaused);
+
   return (
     <section className="home">
       <HubBanner state={state} />
@@ -249,8 +456,14 @@ export function Home({ state, run, go, wide, frequent = [] }: { state: AppState;
         </button>
       )}
 
+      {/* When uploading/downloading/paused, elevate Google Drive upload & sync status to the very top */}
+      {driveAtTop && <GoogleDriveHomeCard gd={gd} run={run} onRefreshGd={onRefreshGd} onOpenDrive={onOpenDrive} />}
+
       {/* Spotlight card for the primary device (with battery bar, health specs & instant controls) */}
       <DeviceSpotlight state={state} run={run} go={go} />
+
+      {/* Dedicated Google Drive portion on Home when idle */}
+      {!driveAtTop && <GoogleDriveHomeCard gd={gd} run={run} onRefreshGd={onRefreshGd} onOpenDrive={onOpenDrive} />}
 
       {/* 2-column controllable dashboard: Quick shortcuts + Live feature controls */}
       <div className="home-dash">

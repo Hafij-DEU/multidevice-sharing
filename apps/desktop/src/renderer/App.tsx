@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { BgArt } from './components/BgArt.tsx';
-import type { AppState, EngineStatusView } from '../shared/api.ts';
+import type { AppState, EngineStatusView, GDriveStateView } from '../shared/api.ts';
 import { Toasts, type ToastItem } from './components/Toast.tsx';
-import { errorText } from './format.ts';
+import { errorText, fmtBytes } from './format.ts';
 import { mark, t } from './i18n.ts';
 import { GuestOffer } from './components/GuestOffer.tsx';
 import { QuickPrefs } from './components/QuickPrefs.tsx';
@@ -26,7 +26,7 @@ import { WatchParty } from './pages/WatchParty.tsx';
 import { Handoff } from './pages/Handoff.tsx';
 import { About, AppearancePage, ClipboardPage, FilesPage, GeneralPage, MAIN_SWITCH, NetworkPage, NoWifiPage, NotificationsPage } from './pages/Settings.tsx';
 import { Sync } from './pages/Sync.tsx';
-import { GoogleDrive } from './pages/GoogleDrive.tsx';
+import { GoogleDrive, summarizeDrive, type DriveSubTab } from './pages/GoogleDrive.tsx';
 import { Transfers } from './pages/Transfers.tsx';
 import { QrShare } from './pages/QrShare.tsx';
 import { WithPc } from './pages/WithPc.tsx';
@@ -115,7 +115,23 @@ function OffBody({ off, children }: { off: boolean; children: ReactNode }) {
 }
 
 /** One sub page: its head (with the central on/off switch), picture and body. */
-function SubPage({ sub, state, run, back, onBack, go }: { sub: Sub; state: AppState; run: Run; back?: string; onBack?: () => void; go: (s: Sub) => void }) {
+function SubPage({
+  sub,
+  state,
+  run,
+  back,
+  onBack,
+  go,
+  driveTabReq,
+}: {
+  sub: Sub;
+  state: AppState;
+  run: Run;
+  back?: string;
+  onBack?: () => void;
+  go: (s: Sub) => void;
+  driveTabReq?: { tab: DriveSubTab; seq: number };
+}) {
   const [value, set] = useSettings(state, run);
   const [engines, setEngines] = useState<EngineStatusView>({
     androidDesk: false,
@@ -312,7 +328,7 @@ function SubPage({ sub, state, run, back, onBack, go }: { sub: Sub; state: AppSt
       ) : sub === 'Device files' ? (
         <DeviceFiles state={state} run={run} />
       ) : sub === 'Google Drive' ? (
-        <GoogleDrive run={run} />
+        <GoogleDrive run={run} initialTab={driveTabReq} />
       ) : sub === 'Sync' ? (
         <Sync state={state} run={run} />
       ) : sub === 'Guests' ? (
@@ -377,7 +393,36 @@ export function App() {
   const wide = wideWindow || tablet;
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [pickedDevice, setPickedDevice] = useState<string | null>(null);
+  const [gdState, setGdState] = useState<GDriveStateView | null>(null);
+  const [driveTabReq, setDriveTabReq] = useState<{ tab: DriveSubTab; seq: number } | undefined>(undefined);
   const nextId = useRef(1);
+
+  const refreshGd = useCallback(async () => {
+    if (!window.meshdrop.gdriveState) return;
+    try {
+      setGdState(await window.meshdrop.gdriveState());
+    } catch {
+      /* ignore transient ipc errors */
+    }
+  }, []);
+
+  const driveSummary = summarizeDrive(gdState);
+  useEffect(() => {
+    if (!window.meshdrop.gdriveState) return;
+    void refreshGd();
+    const ms = driveSummary.isSyncing ? 1500 : 5000;
+    const id = setInterval(() => void refreshGd(), ms);
+    return () => clearInterval(id);
+  }, [refreshGd, driveSummary.isSyncing]);
+
+  const openDrive = useCallback(
+    (driveTab: DriveSubTab = 'browse', from: 'Home' | 'More' = 'More') => {
+      setPickedDevice(null);
+      setDriveTabReq((prev) => ({ tab: driveTab, seq: (prev?.seq ?? 0) + 1 }));
+      open('More', 'Google Drive', from);
+    },
+    [],
+  );
 
   const toast = useCallback((text: string, kind: ToastItem['kind']) => {
     const id = nextId.current++;
@@ -547,6 +592,75 @@ export function App() {
   );
   const sideDevices = [...trusted].filter((d) => d.role !== 'hub').sort((a, b) => Number(a.reach === 'offline') - Number(b.reach === 'offline'));
   const activeDeviceView = pickedDevice ? (sideDevices.find((d) => d.deviceId === pickedDevice) ?? null) : null;
+  const hasDesktopDrive = Boolean(window.meshdrop.gdriveState);
+  const drivePinnedTop = hasDesktopDrive && (driveSummary.isSyncing || driveSummary.hasPaused);
+  const driveActiveNav = isActive('Google Drive');
+  const driveTargetTab: DriveSubTab =
+    driveSummary.activeUploads > 0 || driveSummary.pausedUploads > 0
+      ? 'uploads'
+      : driveSummary.activeDownloads > 0 || driveSummary.pausedDownloads > 0
+        ? 'downloads'
+        : 'browse';
+
+  const sideDriveCard = hasDesktopDrive ? (
+    <div className="side-dev-wrap">
+      <button
+        type="button"
+        className={`side-dev side-dev-gdrive${driveActiveNav ? ' active' : ''}${driveSummary.isSyncing ? ' gdrive-live' : driveSummary.hasPaused ? ' gdrive-paused' : !driveSummary.authenticated ? ' away' : ''}`}
+        onClick={() => openDrive(driveTargetTab)}
+      >
+        <span className="side-dev-ico gdrive" aria-hidden="true">
+          <Glyph d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" />
+        </span>
+        <span className="side-dev-text">
+          <span className="side-dev-row">
+            <span className="side-dev-name">Google Drive</span>
+            {(driveSummary.isSyncing || driveSummary.hasPaused) && (
+              <span className="side-dev-pct">{driveSummary.pct.toFixed(0)}%</span>
+            )}
+          </span>
+          <span className="side-dev-sub">
+            <span
+              className={`status-dot${driveSummary.isSyncing ? ' on' : driveSummary.hasPaused ? ' warn' : driveSummary.authenticated ? ' on' : ''}`}
+              aria-hidden="true"
+            />
+            {driveSummary.isSyncing ? (
+              <span className="side-dev-ellipsis">
+                {driveSummary.activeUploads > 0 && driveSummary.activeDownloads > 0
+                  ? `↑${driveSummary.activeUploads} ↓${driveSummary.activeDownloads}`
+                  : driveSummary.activeUploads > 0
+                    ? `Uploading ${driveSummary.activeUploads}`
+                    : `Downloading ${driveSummary.activeDownloads}`}
+                {driveSummary.speedBps > 0 ? ` · ${fmtBytes(driveSummary.speedBps)}/s` : ''}
+              </span>
+            ) : driveSummary.hasPaused ? (
+              <span className="side-dev-ellipsis">
+                Paused · {driveSummary.pausedUploads + driveSummary.pausedDownloads} item(s)
+              </span>
+            ) : driveSummary.authenticated ? (
+              <span className="side-dev-ellipsis">
+                {driveSummary.quotaLimitBytes > 0
+                  ? `${fmtBytes(driveSummary.quotaUsageBytes)} / ${fmtBytes(driveSummary.quotaLimitBytes)}`
+                  : driveSummary.liveRulesCount > 0
+                    ? `Live Sync (${driveSummary.liveRulesCount})`
+                    : 'Connected'}
+              </span>
+            ) : (
+              'Not connected'
+            )}
+          </span>
+          {(driveSummary.isSyncing || driveSummary.hasPaused) && (
+            <span className="side-dev-prog" aria-hidden="true">
+              <span
+                className={driveSummary.hasPaused ? 'paused' : ''}
+                style={{ width: `${Math.max(2, driveSummary.pct)}%` }}
+              />
+            </span>
+          )}
+        </span>
+      </button>
+    </div>
+  ) : null;
 
   return (
     <div className="app">
@@ -566,8 +680,9 @@ export function App() {
           </span>
         </div>
         <div className="side-only side-search">{search}</div>
-        {sideDevices.length > 0 && (
+        {(sideDevices.length > 0 || hasDesktopDrive) && (
           <div className="side-only side-devices" aria-label={t('Connected devices')}>
+            {drivePinnedTop && sideDriveCard}
             {sideDevices.map((d) => {
               const st = state?.deviceStatus?.[d.deviceId];
               const away = d.reach === 'offline';
@@ -598,6 +713,7 @@ export function App() {
                 </div>
               );
             })}
+            {!drivePinnedTop && sideDriveCard}
           </div>
         )}
         <nav className="nav" aria-label={t('Pages')}>
@@ -639,7 +755,16 @@ export function App() {
         ) : activeDeviceView ? (
           <DeviceControlView state={state} run={run} device={activeDeviceView} onBack={() => setPickedDevice(null)} />
         ) : tab === 'Home' ? (
-          <Home state={state} run={run} wide={wide} frequent={frequent} go={(to) => ('tab' in to ? open(to.tab) : openPage(to.sub === 'Settings' ? 'General' : (to.sub as PageId), 'Home'))} />
+          <Home
+            state={state}
+            run={run}
+            wide={wide}
+            frequent={frequent}
+            gd={gdState}
+            onRefreshGd={refreshGd}
+            onOpenDrive={(driveTab) => openDrive(driveTab, 'Home')}
+            go={(to) => ('tab' in to ? open(to.tab) : openPage(to.sub === 'Settings' ? 'General' : (to.sub as PageId), 'Home'))}
+          />
         ) : tab === 'Send' ? (
           <Devices state={state} run={run} />
         ) : tab === 'Received' ? (
@@ -679,6 +804,7 @@ export function App() {
             back={wide ? undefined : backTo === 'Home' ? mark('Home') : mark('More')}
             onBack={() => (backTo === 'Home' ? open('Home') : setSub(null))}
             go={(s) => open('More', s)}
+            driveTabReq={driveTabReq}
           />
         )}
       </main>

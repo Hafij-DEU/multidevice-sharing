@@ -3,7 +3,65 @@ import type { GDriveFileView, GDriveStateView, GDriveTransferView } from '../../
 import type { Run } from '../App.tsx';
 import { fmtBytes, fmtTime } from '../format.ts';
 
-type SubTab = 'browse' | 'uploads' | 'downloads' | 'live' | 'setup';
+export type DriveSubTab = 'browse' | 'uploads' | 'downloads' | 'live' | 'setup';
+type SubTab = DriveSubTab;
+
+export interface DriveLiveSummary {
+  authenticated: boolean;
+  email: string;
+  quotaUsageBytes: number;
+  quotaLimitBytes: number;
+  liveRulesCount: number;
+  activeUploads: number;
+  pausedUploads: number;
+  activeDownloads: number;
+  pausedDownloads: number;
+  ongoingCount: number;
+  isSyncing: boolean;
+  hasPaused: boolean;
+  doneBytes: number;
+  totalBytes: number;
+  speedBps: number;
+  pct: number;
+  eta: string;
+  activeBatchNames: string[];
+}
+
+export function summarizeDrive(gd: GDriveStateView | null): DriveLiveSummary {
+  const transfers = gd?.transfers ?? [];
+  const activeUploads = transfers.filter((x) => x.direction === 'upload' && x.status === 'active');
+  const pausedUploads = transfers.filter((x) => x.direction === 'upload' && x.status === 'paused');
+  const activeDownloads = transfers.filter((x) => x.direction === 'download' && x.status === 'active');
+  const pausedDownloads = transfers.filter((x) => x.direction === 'download' && x.status === 'paused');
+  const ongoing = [...activeUploads, ...pausedUploads, ...activeDownloads, ...pausedDownloads];
+  const totalBytes = ongoing.reduce((s, x) => s + x.totalBytes, 0);
+  const doneBytes = ongoing.reduce((s, x) => s + x.doneBytes, 0);
+  const speedBps = ongoing.reduce((s, x) => s + (x.status === 'active' ? x.speedBps : 0), 0);
+  const pct = totalBytes > 0 ? Math.min(100, (doneBytes / totalBytes) * 100) : 0;
+  const activeBatchNames = Array.from(new Set(ongoing.map((x) => x.batchName || x.fileName).filter(Boolean)));
+  const isSyncing = activeUploads.length > 0 || activeDownloads.length > 0;
+  const hasPaused = !isSyncing && (pausedUploads.length > 0 || pausedDownloads.length > 0);
+  return {
+    authenticated: Boolean(gd?.authenticated),
+    email: gd?.accountEmail ?? '',
+    quotaUsageBytes: gd?.quotaUsageBytes ?? 0,
+    quotaLimitBytes: gd?.quotaLimitBytes ?? 0,
+    liveRulesCount: (gd?.liveRules ?? []).filter((r) => r.enabled).length,
+    activeUploads: activeUploads.length,
+    pausedUploads: pausedUploads.length,
+    activeDownloads: activeDownloads.length,
+    pausedDownloads: pausedDownloads.length,
+    ongoingCount: ongoing.length,
+    isSyncing,
+    hasPaused,
+    doneBytes,
+    totalBytes,
+    speedBps,
+    pct,
+    eta: fmtEta(totalBytes - doneBytes, speedBps),
+    activeBatchNames,
+  };
+}
 interface Crumb { id: string; name: string }
 
 const ANDROID_TOKEN_KEY = 'md.gdrive.token';
@@ -311,9 +369,12 @@ function BatchQueueView({
   );
 }
 
-export function GoogleDrive({ run }: { run: Run }) {
+export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab: DriveSubTab; seq: number } }) {
   const desktopApi = window.meshdrop.gdriveState ? window.meshdrop : null;
-  const [subTab, setSubTab] = useState<SubTab>('browse');
+  const [subTab, setSubTab] = useState<SubTab>(initialTab?.tab ?? 'browse');
+  useEffect(() => {
+    if (initialTab?.tab) setSubTab(initialTab.tab);
+  }, [initialTab?.seq, initialTab?.tab]);
   const [selectedUploadBatch, setSelectedUploadBatch] = useState('all');
   const [selectedDownloadBatch, setSelectedDownloadBatch] = useState('all');
   const [gd, setGd] = useState<GDriveStateView | null>(null);
