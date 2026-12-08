@@ -214,7 +214,7 @@ export function GoogleDrive({ run }: { run: Run }) {
           {!isSignedIn ? (
             <div className="card">
               <p>
-                <strong>Sign in with Google</strong> to browse all 5 TB online-only, run dual-lane parallel uploads, auto-resume 100–200 GB files
+                <strong>Sign in with Google</strong> to browse your whole Drive online-only, run dual-lane parallel uploads, auto-resume 100–200 GB files
                 across PC reboots, and free up local disk space.
               </p>
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -242,7 +242,7 @@ export function GoogleDrive({ run }: { run: Run }) {
               <div className="row" style={{ marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
                 <input
                   className="grow"
-                  placeholder="Search all 5 TB on Google Drive..."
+                  placeholder="Search your Google Drive..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   onKeyDown={(e) => {
@@ -645,7 +645,7 @@ export function GoogleDrive({ run }: { run: Run }) {
               <hr />
               <h3>
                 Harbor Files Virtual Drive{' '}
-                <HelpTip text="Lets Harbor Files (or any file manager) browse and open all 5 TB of your online Google Drive without storing offline copies on your SSD." />
+                <HelpTip text="Lets Harbor Files (or any file manager) browse and open your whole online Google Drive without storing offline copies on your SSD." />
               </h3>
               <p className="muted">
                 <strong>Option 1 — Built-in WebDAV (works immediately):</strong> Open{' '}
@@ -681,7 +681,7 @@ export function GoogleDrive({ run }: { run: Run }) {
           ) : (
             <>
               <h3 style={{ marginTop: 0 }}>Android Google Drive Access</h3>
-              <p className="muted">Paste a Google Drive OAuth access token to browse your 5 TB Drive directly from MeshDrop on Android.</p>
+              <p className="muted">Paste a Google Drive OAuth access token to browse your Drive directly from MeshDrop on Android.</p>
               <div className="row" style={{ gap: 8 }}>
                 <input
                   className="grow"

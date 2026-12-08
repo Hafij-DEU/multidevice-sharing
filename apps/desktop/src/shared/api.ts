@@ -761,7 +761,7 @@ export interface DesktopApi {
   qrShareStop?(): Promise<QrShareStatus>;
   /** Opens a received file (its `located` path) in another app. */
   qrShareOpen?(located: string): Promise<void>;
-  /** Google Drive 5 TB sync, reboot-safe resumable transfers, live sync & Harbor Files mount. */
+  /** Google Drive sync, reboot-safe resumable transfers, live sync & Harbor Files mount. */
   gdriveState?(): Promise<GDriveStateView>;
   gdriveSaveConfig?(patch: {
     clientId?: string;

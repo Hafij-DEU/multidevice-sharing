@@ -1,4 +1,4 @@
-// Google Drive 5 TB parallel sync, boot-time auto-resume (100-200 GB files),
+// Google Drive parallel sync, boot-time auto-resume (100-200 GB files),
 // live folder sync (fs.watch), MD5-verified local space offload, and Harbor Files WebDAV/rclone mount.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -183,6 +183,13 @@ function xmlEscape(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+/** Errors worth retrying later: no network, DNS, resets, timeouts, Google 429/5xx, or a source disk not mounted yet. */
+function isTransient(err: unknown): boolean {
+  if (err instanceof TypeError) return true; // fetch failed
+  const m = err instanceof Error ? `${err.message} ${String((err as { cause?: unknown }).cause ?? '')}` : String(err);
+  return /fetch failed|ENOTFOUND|EAI_AGAIN|ECONN|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|socket|network|Local file missing|Failed to refresh|retries exhausted|\((429|5\d\d)\)/i.test(m);
+}
+
 export class GDriveManager {
   private readonly statePath: string;
   private state: PersistedState;
@@ -276,9 +283,15 @@ export class GDriveManager {
 
     if (this.isAuthenticated()) {
       void this.refreshAbout().catch(() => {});
+      // Uploads that failed only because the network or disk was not ready (older versions) get another go.
       for (const t of this.state.transfers) {
-        if (t.status === 'active') this.kickTransfer(t.id);
+        if (t.status === 'failed' && isTransient(new Error(t.message ?? ''))) {
+          t.status = 'active';
+          t.message = 'Queued to resume from last saved byte...';
+        }
       }
+      // Resume within the large-file limit (kicking every queued file at once stalled them all).
+      this.pumpQueue();
       for (const rule of this.state.liveRules) {
         if (rule.enabled) {
           this.attachWatcher(rule);
@@ -289,6 +302,7 @@ export class GDriveManager {
 
     this.periodicTimer = setInterval(() => {
       if (!this.isAuthenticated()) return;
+      this.pumpQueue(); // picks up uploads that waited for the network or the disk after a reboot
       for (const rule of this.state.liveRules) {
         if (rule.enabled) void this.runLiveSync(rule.id).catch(() => {});
       }
@@ -784,6 +798,15 @@ export class GDriveManager {
     const run = t.direction === 'upload' ? this.runResumableUpload(t) : this.runResumableDownload(t);
     void run
       .catch((err: unknown) => {
+        if (t.status === 'active' && isTransient(err)) {
+          // No network yet (just after boot), Wi-Fi drop or disk not mounted: wait and resume from the saved byte.
+          t.speedBps = 0;
+          t.message = 'Waiting for network or disk — resumes by itself';
+          t.updatedAt = Date.now();
+          this.save();
+          setTimeout(() => this.pumpQueue(), 30_000);
+          return;
+        }
         if (t.status !== 'paused') {
           t.status = 'failed';
           t.speedBps = 0;
@@ -859,9 +882,9 @@ export class GDriveManager {
           t.sessionUri = undefined;
           offset = 0;
         }
-      } catch {
-        t.sessionUri = undefined;
-        offset = 0;
+      } catch (err) {
+        // Keep the session: a network error (e.g. right after boot) must not restart the file from byte 0.
+        throw err;
       }
     }
 
@@ -887,6 +910,9 @@ export class GDriveManager {
     }
 
     const chunkSize = this.state.config.chunkSizeMb * 1024 * 1024;
+    t.message = offset > 0 ? 'Uploading (resumed from last saved byte)' : 'Uploading';
+    t.updatedAt = Date.now();
+    this.save();
     const fh = await fsOpen(t.localPath, 'r');
     const buf = Buffer.allocUnsafe(chunkSize);
     const startTs = Date.now();
