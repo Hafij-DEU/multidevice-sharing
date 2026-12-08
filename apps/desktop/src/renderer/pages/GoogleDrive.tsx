@@ -438,52 +438,79 @@ export function GoogleDrive({ run }: { run: Run }) {
           </div>
           {!gd?.transfers.length ? (
             <p className="muted">No active or recent Drive transfers yet.</p>
-          ) : (
-            <ul className="list">
-              {gd.transfers.map((t) => {
-                const pct = t.totalBytes > 0 ? Math.min(100, (t.doneBytes / t.totalBytes) * 100) : t.status === 'completed' ? 100 : 0;
-                const eta = t.status === 'active' ? fmtEta(t.totalBytes - t.doneBytes, t.speedBps) : '';
-                return (
-                  <li key={t.id} className="card" style={{ marginBottom: 8 }}>
+          ) : (() => {
+            const rank = (s: string) => (s === 'active' ? 0 : s === 'paused' ? 1 : s === 'failed' ? 2 : 3);
+            const sorted = [...gd.transfers].sort((a, b) => rank(a.status) - rank(b.status));
+            const batch = gd.transfers.filter((t) => t.status === 'active' || t.status === 'paused');
+            const batchTotal = batch.reduce((s, t) => s + t.totalBytes, 0);
+            const batchDone = batch.reduce((s, t) => s + t.doneBytes, 0);
+            const batchSpeed = batch.reduce((s, t) => s + (t.status === 'active' ? t.speedBps : 0), 0);
+            const batchPct = batchTotal > 0 ? Math.min(100, (batchDone / batchTotal) * 100) : 0;
+            const batchEta = fmtEta(batchTotal - batchDone, batchSpeed);
+            return (
+              <>
+                {batch.length > 0 && (
+                  <div className="card" style={{ marginBottom: 12 }}>
                     <div className="row space" style={{ flexWrap: 'wrap', gap: 6 }}>
-                      <strong>
-                        [{t.direction.toUpperCase()}] {t.fileName}
-                      </strong>
+                      <strong>Overall Progress ({batch.length} remaining)</strong>
                       <span className="muted">
-                        {t.status} · <strong>{pct.toFixed(1)}%</strong> ({fmtBytes(t.doneBytes)} / {fmtBytes(t.totalBytes)})
-                        {t.speedBps > 0 ? ` · ${fmtBytes(t.speedBps)}/s` : ''}
-                        {eta ? ` · ${eta}` : ''}
+                        <strong>{batchPct.toFixed(1)}%</strong> · {fmtBytes(batchDone)} / {fmtBytes(batchTotal)}
+                        {batchSpeed > 0 ? ` · ${fmtBytes(batchSpeed)}/s` : ''}
+                        {batchEta ? ` · Total ${batchEta}` : ''}
                       </span>
                     </div>
-                    <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-                      From: <code>{parentDirOf(t.localPath)}</code>
-                      {t.driveFolderName ? <> → To: <strong>{t.driveFolderName}</strong></> : null}
+                    <div style={{ width: '100%', height: 8, borderRadius: 999, background: 'rgba(148,163,184,0.2)', overflow: 'hidden', marginTop: 8 }}>
+                      <div style={{ width: `${batchPct}%`, height: '100%', background: 'linear-gradient(90deg,#3b82f6,#10b981)', transition: 'width 0.25s' }} />
                     </div>
-                    <div style={{ width: '100%', height: 7, borderRadius: 999, background: 'rgba(148,163,184,0.2)', overflow: 'hidden', marginTop: 8 }}>
-                      <div style={{ width: `${pct}%`, height: '100%', background: 'linear-gradient(90deg,#3b82f6,#10b981)', transition: 'width 0.25s' }} />
-                    </div>
-                    <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
-                      {t.message}
-                      {t.deleteLocalAfter ? ' · Auto-delete local after MD5 verify' : ''}
-                    </div>
-                    <div className="row" style={{ marginTop: 8, gap: 6 }}>
-                      {t.status === 'active' && desktopApi?.gdrivePause && (
-                        <button onClick={() => void run(async () => setGd(await desktopApi.gdrivePause!(t.id)))}>Pause</button>
-                      )}
-                      {(t.status === 'paused' || t.status === 'failed') && desktopApi?.gdriveResume && (
-                        <button className="primary" onClick={() => void run(async () => setGd(await desktopApi.gdriveResume!(t.id)))}>
-                          Resume
-                        </button>
-                      )}
-                      {desktopApi?.gdriveRemoveTransfer && (
-                        <button onClick={() => void run(async () => setGd(await desktopApi.gdriveRemoveTransfer!(t.id)))}>Remove</button>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                  </div>
+                )}
+                <ul className="list">
+                  {sorted.map((t) => {
+                    const pct = t.totalBytes > 0 ? Math.min(100, (t.doneBytes / t.totalBytes) * 100) : t.status === 'completed' ? 100 : 0;
+                    const eta = t.status === 'active' ? fmtEta(t.totalBytes - t.doneBytes, t.speedBps) : '';
+                    return (
+                      <li key={t.id} className="card" style={{ marginBottom: 8, opacity: t.status === 'completed' ? 0.72 : 1 }}>
+                        <div className="row space" style={{ flexWrap: 'wrap', gap: 6 }}>
+                          <strong>
+                            [{t.direction.toUpperCase()}] {t.fileName}
+                          </strong>
+                          <span className="muted">
+                            {t.status} · <strong>{pct.toFixed(1)}%</strong> ({fmtBytes(t.doneBytes)} / {fmtBytes(t.totalBytes)})
+                            {t.speedBps > 0 ? ` · ${fmtBytes(t.speedBps)}/s` : ''}
+                            {eta ? ` · ${eta}` : ''}
+                          </span>
+                        </div>
+                        <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                          From: <code>{parentDirOf(t.localPath)}</code>
+                          {t.driveFolderName ? <> → To: <strong>{t.driveFolderName}</strong></> : null}
+                        </div>
+                        <div style={{ width: '100%', height: 7, borderRadius: 999, background: 'rgba(148,163,184,0.2)', overflow: 'hidden', marginTop: 8 }}>
+                          <div style={{ width: `${pct}%`, height: '100%', background: 'linear-gradient(90deg,#3b82f6,#10b981)', transition: 'width 0.25s' }} />
+                        </div>
+                        <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+                          {t.message}
+                          {t.deleteLocalAfter ? ' · Auto-delete local after MD5 verify' : ''}
+                        </div>
+                        <div className="row" style={{ marginTop: 8, gap: 6 }}>
+                          {t.status === 'active' && desktopApi?.gdrivePause && (
+                            <button onClick={() => void run(async () => setGd(await desktopApi.gdrivePause!(t.id)))}>Pause</button>
+                          )}
+                          {(t.status === 'paused' || t.status === 'failed') && desktopApi?.gdriveResume && (
+                            <button className="primary" onClick={() => void run(async () => setGd(await desktopApi.gdriveResume!(t.id)))}>
+                              Resume
+                            </button>
+                          )}
+                          {desktopApi?.gdriveRemoveTransfer && (
+                            <button onClick={() => void run(async () => setGd(await desktopApi.gdriveRemoveTransfer!(t.id)))}>Remove</button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            );
+          })()}
         </div>
       )}
 
