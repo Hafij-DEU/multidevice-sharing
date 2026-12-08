@@ -523,10 +523,12 @@ export interface GDriveTransferView {
   driveFolderName?: string;
   batchRootLocal?: string;
   batchRootDriveId?: string;
+  batchExpectedFiles?: number;
   fileName: string;
   totalBytes: number;
   doneBytes: number;
   deleteLocalAfter: boolean;
+  deletedLocal?: boolean;
   verified?: 'sha256' | 'md5' | 'mismatch';
   verifiedHash?: string;
   status: 'active' | 'paused' | 'completed' | 'failed';

@@ -34,8 +34,11 @@ export function summarizeDrive(gd: GDriveStateView | null): DriveLiveSummary {
   const activeDownloads = transfers.filter((x) => x.direction === 'download' && x.status === 'active');
   const pausedDownloads = transfers.filter((x) => x.direction === 'download' && x.status === 'paused');
   const ongoing = [...activeUploads, ...pausedUploads, ...activeDownloads, ...pausedDownloads];
-  const totalBytes = ongoing.reduce((s, x) => s + x.totalBytes, 0);
-  const doneBytes = ongoing.reduce((s, x) => s + x.doneBytes, 0);
+  // Include completed files belonging to the currently unfinished batches so total size & % never shrink as files finish
+  const activeBatchIds = new Set(ongoing.map((x) => x.batchId || x.id));
+  const batchScope = transfers.filter((x) => activeBatchIds.has(x.batchId || x.id));
+  const totalBytes = batchScope.reduce((s, x) => s + x.totalBytes, 0);
+  const doneBytes = batchScope.reduce((s, x) => s + (x.status === 'completed' ? x.totalBytes : x.doneBytes), 0);
   const speedBps = ongoing.reduce((s, x) => s + (x.status === 'active' ? x.speedBps : 0), 0);
   const pct = totalBytes > 0 ? Math.min(100, (doneBytes / totalBytes) * 100) : 0;
   const activeBatchNames = Array.from(new Set(ongoing.map((x) => x.batchName || x.fileName).filter(Boolean)));
@@ -241,8 +244,9 @@ function BatchQueueView({
   };
 
   const ongoing = scopeItems.filter((t) => t.status === 'active' || t.status === 'paused');
-  const totalBytes = ongoing.reduce((s, t) => s + t.totalBytes, 0);
-  const doneBytes = ongoing.reduce((s, t) => s + t.doneBytes, 0);
+  // Sum across ALL files in the active batch(es) (completed + ongoing) so total size and progress never drop as files finish
+  const totalBytes = scopeItems.reduce((s, t) => s + t.totalBytes, 0);
+  const doneBytes = scopeItems.reduce((s, t) => s + (t.status === 'completed' ? t.totalBytes : t.doneBytes), 0);
   const speedBps = ongoing.reduce((s, t) => s + (t.status === 'active' ? t.speedBps : 0), 0);
   const pct = totalBytes > 0 ? Math.min(100, (doneBytes / totalBytes) * 100) : 0;
   const eta = fmtEta(totalBytes - doneBytes, speedBps);
@@ -579,6 +583,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
   const [selectedDownloadBatch, setSelectedDownloadBatch] = useState('all');
   const [selectedSyncBatch, setSelectedSyncBatch] = useState('all');
   const [historyFilter, setHistoryFilter] = useState<'all' | 'upload' | 'download' | 'live'>('all');
+  const [expandedProofId, setExpandedProofId] = useState<string | null>(null);
   const [gd, setGd] = useState<GDriveStateView | null>(null);
   const [crumbs, setCrumbs] = useState<Crumb[]>([{ id: 'root', name: 'My Drive' }]);
   const [files, setFiles] = useState<GDriveFileView[]>([]);
@@ -977,9 +982,9 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                 <div className="row" style={{ marginBottom: 10, gap: 8, alignItems: 'center' }}>
                   <label className="toggle" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <input type="checkbox" checked={deleteAfter} onChange={(e) => setDeleteAfter(e.target.checked)} />
-                    <span>Delete local offline copies after MD5 verification (keep online-only on Drive)</span>
+                    <span>Delete local offline copies after SHA-256 verification (keep online-only on Drive)</span>
                   </label>
-                  <HelpTip text="Off by default for safety. When enabled, MeshDrop verifies each file's MD5 checksum against Google Drive before deleting the local copy." />
+                  <HelpTip text="Off by default for safety. When enabled, MeshDrop verifies every file's SHA-256 checksum against Google Drive BEFORE deleting the local copy, and saves a full verification receipt in History." />
                 </div>
               )}
 
@@ -1240,47 +1245,116 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
               <div className="gdrive-prio-list">
                 {shown.map((e) => {
                   const totalBytes = e.items.reduce((s, x) => s + x.totalBytes, 0);
-                  const verifiedAll = e.items.length > 0 && e.items.every((x) => x.verified === 'sha256' || x.verified === 'md5');
+                  const verifiedCount = e.items.filter((x) => x.verified === 'sha256' || x.verified === 'md5').length;
+                  const sha256Count = e.items.filter((x) => x.verified === 'sha256').length;
+                  const deletedCount = e.items.filter((x) => x.deletedLocal).length;
+                  const expectedTotal = e.items.reduce((m, x) => Math.max(m, x.batchExpectedFiles ?? 0), 0);
+                  const allAccounted = expectedTotal === 0 || e.items.length >= expectedTotal;
+                  const verifiedAll = e.items.length > 0 && verifiedCount === e.items.length && allAccounted;
                   const withRoot = e.items.find((x) => x.batchRootLocal && x.batchRootDriveId);
                   const kindTag = e.kind === 'upload' ? '↑ Uploaded' : e.kind === 'download' ? '↓ Downloaded' : '↻ Live Sync';
+                  const isOpen = expandedProofId === e.id;
                   return (
-                    <div key={e.id} className="row space" style={{ padding: '8px 12px', borderBottom: '1px solid var(--border)', gap: 10, flexWrap: 'wrap', fontSize: 13 }}>
-                      <span className="row" style={{ gap: 8, alignItems: 'center', minWidth: 0 }}>
-                        <span style={{ color: '#059669', fontWeight: 700 }}>✓</span>
-                        <strong>{e.name}</strong>
-                        <span className="muted" style={{ fontSize: 12 }}>
-                          {kindTag} · {e.items.length} file{e.items.length === 1 ? '' : 's'} · {fmtBytes(totalBytes)}
-                          {verifiedAll ? ' · SHA-256 verified' : ''}
-                          {e.updatedAt ? ` · ${fmtTime(e.updatedAt)}` : ''}
+                    <div key={e.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                      <div className="row space" style={{ padding: '8px 12px', gap: 10, flexWrap: 'wrap', fontSize: 13 }}>
+                        <span className="row" style={{ gap: 8, alignItems: 'center', minWidth: 0, flexWrap: 'wrap' }}>
+                          <span style={{ color: '#059669', fontWeight: 700 }}>✓</span>
+                          <strong>{e.name}</strong>
+                          <span className="muted" style={{ fontSize: 12 }}>
+                            {kindTag} · {e.items.length}{expectedTotal > 0 ? `/${expectedTotal}` : ''} file{e.items.length === 1 ? '' : 's'} · {fmtBytes(totalBytes)}
+                            {e.updatedAt ? ` · ${fmtTime(e.updatedAt)}` : ''}
+                          </span>
+                          {verifiedAll ? (
+                            <span
+                              className="badge"
+                              style={{ background: 'rgba(16,185,129,0.16)', color: '#059669', fontSize: 11, fontWeight: 700 }}
+                              title="Every single file in this batch matched Google Drive by checksum (0 missing)"
+                            >
+                              ✓ 100% {sha256Count > 0 ? 'SHA-256' : 'MD5'} verified · 0 missing
+                              {deletedCount > 0 ? ` · ${deletedCount} deleted after verify` : ''}
+                            </span>
+                          ) : verifiedCount > 0 ? (
+                            <span
+                              className="badge"
+                              style={{ background: 'rgba(59,130,246,0.14)', color: '#2563eb', fontSize: 11, fontWeight: 700 }}
+                            >
+                              ✓ {verifiedCount}/{e.items.length} checksum verified
+                              {deletedCount > 0 ? ` · ${deletedCount} deleted after verify` : ''}
+                            </span>
+                          ) : (
+                            <span className="muted" style={{ fontSize: 11 }}>
+                              (uploaded before SHA-256 receipts — click Verify)
+                            </span>
+                          )}
                         </span>
-                      </span>
-                      <div className="row" style={{ gap: 6 }}>
-                        {e.direction === 'upload' && withRoot?.batchRootLocal && withRoot.batchRootDriveId && (
+                        <div className="row" style={{ gap: 6 }}>
                           <button
                             type="button"
                             className="gdrive-btn-sm"
-                            disabled={verifying}
-                            onClick={() => runVerifyFolder(withRoot.batchRootLocal!, withRoot.batchRootDriveId!, e.name)}
+                            onClick={() => setExpandedProofId(isOpen ? null : e.id)}
+                            title="Inspect per-file SHA-256 verification receipt"
                           >
-                            🛡️ Verify
+                            {isOpen ? 'Hide Proof' : 'View Proof'}
                           </button>
-                        )}
-                        {desktopApi?.gdriveClearCompleted && (
-                          <button
-                            type="button"
-                            className="gdrive-btn-sm"
-                            onClick={() =>
-                              void run(
-                                async () => setGd(await desktopApi.gdriveClearCompleted!(e.direction, e.id)),
-                                `Removed "${e.name}" from history`,
-                              )
-                            }
-                            title="Removes from this history log only — never deletes files from Google Drive or your PC"
-                          >
-                            Remove
-                          </button>
-                        )}
+                          {e.direction === 'upload' && withRoot?.batchRootLocal && withRoot.batchRootDriveId && (
+                            <button
+                              type="button"
+                              className="gdrive-btn-sm"
+                              disabled={verifying}
+                              onClick={() => runVerifyFolder(withRoot.batchRootLocal!, withRoot.batchRootDriveId!, e.name)}
+                            >
+                              🛡️ Verify
+                            </button>
+                          )}
+                          {desktopApi?.gdriveClearCompleted && (
+                            <button
+                              type="button"
+                              className="gdrive-btn-sm"
+                              onClick={() =>
+                                void run(
+                                  async () => setGd(await desktopApi.gdriveClearCompleted!(e.direction, e.id)),
+                                  `Removed "${e.name}" from history`,
+                                )
+                              }
+                              title="Removes from this history log only — never deletes files from Google Drive or your PC"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
                       </div>
+                      {isOpen && (
+                        <div style={{ padding: '6px 14px 10px', background: 'color-mix(in srgb, var(--bg, transparent) 45%, var(--panel))', fontSize: 12 }}>
+                          <div className="muted" style={{ marginBottom: 6 }}>
+                            Verification Receipt: <strong>{verifiedCount}/{e.items.length}</strong> files checksum-matched
+                            {expectedTotal > 0 ? ` (expected ${expectedTotal} files, ${Math.max(0, expectedTotal - e.items.length)} missing)` : ''}
+                            {deletedCount > 0 ? ` · ${deletedCount} local copy deleted ONLY after SHA-256 match` : ' · local copies kept'}.
+                          </div>
+                          <div style={{ maxHeight: 200, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                            {e.items.map((f) => (
+                              <div key={f.id} className="row space" style={{ gap: 8, padding: '2px 0' }}>
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  <strong>{f.fileName}</strong> <span className="muted">({fmtBytes(f.totalBytes)})</span>
+                                </span>
+                                <span className="muted" style={{ whiteSpace: 'nowrap', fontSize: 11.5 }}>
+                                  {f.verified === 'sha256' ? (
+                                    <span style={{ color: '#059669', fontWeight: 600 }} title={f.verifiedHash}>
+                                      ✓ SHA-256 {f.verifiedHash ? `${f.verifiedHash.slice(0, 12)}…` : ''}
+                                    </span>
+                                  ) : f.verified === 'md5' ? (
+                                    <span style={{ color: '#059669', fontWeight: 600 }} title={f.verifiedHash}>
+                                      ✓ MD5 {f.verifiedHash ? `${f.verifiedHash.slice(0, 12)}…` : ''}
+                                    </span>
+                                  ) : (
+                                    'No hash recorded'
+                                  )}
+                                  {f.deletedLocal ? ' · Deleted locally after match' : ''}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

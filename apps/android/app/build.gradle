@@ -14,8 +14,8 @@ android {
         applicationId 'io.github.hafijbge.meshdrop'
         minSdk 29
         targetSdk 35
-        versionCode 61
-        versionName '0.12.19'
+        versionCode 62
+        versionName '0.12.20'
     }
 
     signingConfigs {

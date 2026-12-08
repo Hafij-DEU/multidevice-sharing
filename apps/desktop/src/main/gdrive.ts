@@ -80,11 +80,13 @@ export interface GDriveTransfer {
   driveFolderName?: string;
   batchRootLocal?: string;
   batchRootDriveId?: string;
+  batchExpectedFiles?: number;
   fileName: string;
   sessionUri?: string;
   totalBytes: number;
   doneBytes: number;
   deleteLocalAfter: boolean;
+  deletedLocal?: boolean;
   verified?: 'sha256' | 'md5' | 'mismatch';
   verifiedHash?: string;
   status: 'active' | 'paused' | 'completed' | 'failed';
@@ -358,7 +360,7 @@ export class GDriveManager {
       },
       transfers: [
         ...this.state.transfers.filter((t) => t.status !== 'completed'),
-        ...this.state.transfers.filter((t) => t.status === 'completed').slice(0, 100),
+        ...this.state.transfers.filter((t) => t.status === 'completed'),
       ],
       liveRules: this.state.liveRules.map(({ synced: _s, ...rest }) => rest),
     };
@@ -650,6 +652,7 @@ export class GDriveManager {
     batchName?: string,
     batchRootLocal?: string,
     batchRootDriveId?: string,
+    batchExpectedFiles?: number,
   ): GDriveTransfer {
     const st = statSync(localPath);
     const id = randomUUID();
@@ -663,6 +666,7 @@ export class GDriveManager {
       driveFolderName,
       batchRootLocal,
       batchRootDriveId,
+      batchExpectedFiles,
       fileName: basename(localPath),
       totalBytes: st.size,
       doneBytes: 0,
@@ -778,16 +782,17 @@ export class GDriveManager {
     };
 
     const smallFiles: Array<{ path: string; parentId: string; size: number; destLabel: string }> = [];
+    const expectedFiles = files.length;
     for (const f of files) {
       const relDir = relative(localDir, dirname(f));
       const parentId = await ensureDir(relDir);
       const size = statSync(f).size;
       const destLabel = relDir ? `${driveFolderName} / ${baseName} / ${relDir}` : `${driveFolderName} / ${baseName}`;
       if (size < SMALL_THRESHOLD) smallFiles.push({ path: f, parentId, size, destLabel });
-      else this.queueFileUpload(f, parentId, deleteLocalAfter, destLabel, batchId, baseName, localDir, rootFolderId);
+      else this.queueFileUpload(f, parentId, deleteLocalAfter, destLabel, batchId, baseName, localDir, rootFolderId, expectedFiles);
     }
 
-    if (smallFiles.length > 0) void this.runSmallLane(smallFiles, deleteLocalAfter, localDir, batchId, baseName, rootFolderId);
+    if (smallFiles.length > 0) void this.runSmallLane(smallFiles, deleteLocalAfter, localDir, batchId, baseName, rootFolderId, expectedFiles);
     return { queued: files.length, batchId };
   }
 
@@ -798,6 +803,7 @@ export class GDriveManager {
     batchId?: string,
     batchName?: string,
     batchRootDriveId?: string,
+    batchExpectedFiles?: number,
   ): Promise<void> {
     const epoch = this.smallLaneEpoch;
     const conc = this.state.config.smallConcurrency;
@@ -813,24 +819,66 @@ export class GDriveManager {
         if (!item) break;
         try {
           const uploaded = await this.uploadSmallMultipart(item.path, item.parentId);
-          // Always verify SHA-256 (or MD5 fallback) even when keeping local copies
+          // Always verify SHA-256 (or MD5 fallback) before recording receipt or deleting local copy
           let ok = true;
+          let verifiedAlgo: 'sha256' | 'md5' | undefined;
+          let verifiedHash: string | undefined;
           if (uploaded.sha256Checksum) {
             const localHash = await computeSha256(item.path);
             ok = localHash.toLowerCase() === uploaded.sha256Checksum.toLowerCase();
+            if (ok) {
+              verifiedAlgo = 'sha256';
+              verifiedHash = uploaded.sha256Checksum.toLowerCase();
+            }
           } else if (uploaded.md5Checksum) {
             const localHash = await computeMd5(item.path);
             ok = localHash.toLowerCase() === uploaded.md5Checksum.toLowerCase();
+            if (ok) {
+              verifiedAlgo = 'md5';
+              verifiedHash = uploaded.md5Checksum.toLowerCase();
+            }
           }
           if (!ok) throw new Error('Checksum mismatch on small upload');
-          if (deleteLocalAfter && ok) {
+          let deletedLocal = false;
+          if (deleteLocalAfter && ok && verifiedAlgo) {
             unlinkSync(item.path);
             this.state.totalFreedBytes += item.size;
-            this.save();
+            deletedLocal = true;
           }
+          // Persist verified receipt so every file (including small <8 MiB files) appears in the batch proof
+          const id = randomUUID();
+          const label = verifiedAlgo === 'sha256' ? 'SHA-256' : verifiedAlgo === 'md5' ? 'MD5' : '';
+          this.state.transfers.unshift({
+            id,
+            batchId: batchId || id,
+            batchName: batchName || basename(item.path),
+            direction: 'upload',
+            localPath: item.path,
+            driveId: item.parentId,
+            driveFolderName: item.destLabel || 'My Drive',
+            batchRootLocal: cleanupRoot,
+            batchRootDriveId,
+            batchExpectedFiles,
+            fileName: basename(item.path),
+            totalBytes: item.size,
+            doneBytes: item.size,
+            deleteLocalAfter,
+            deletedLocal,
+            verified: verifiedAlgo,
+            verifiedHash,
+            status: 'completed',
+            speedBps: 0,
+            message: deletedLocal
+              ? `✓ ${label} verified & deleted offline copy`
+              : verifiedAlgo
+                ? `Upload completed · ✓ ${label} verified (exact match)`
+                : 'Upload completed',
+            updatedAt: Date.now(),
+          });
+          this.save();
         } catch {
           if (this.smallLaneEpoch === epoch && (!batchId || !this.cancelledBatches.has(batchId))) {
-            this.queueFileUpload(item.path, item.parentId, deleteLocalAfter, item.destLabel, batchId, batchName, cleanupRoot, batchRootDriveId);
+            this.queueFileUpload(item.path, item.parentId, deleteLocalAfter, item.destLabel, batchId, batchName, cleanupRoot, batchRootDriveId, batchExpectedFiles);
           }
         }
       }
@@ -1324,6 +1372,7 @@ export class GDriveManager {
     if (t.deleteLocalAfter && verified) {
       unlinkSync(t.localPath);
       this.state.totalFreedBytes += t.totalBytes;
+      t.deletedLocal = true;
       t.message = `✓ ${label} verified & deleted offline copy`;
     } else if (verified) {
       t.message = `Upload completed · ✓ ${label} verified (exact match)`;
