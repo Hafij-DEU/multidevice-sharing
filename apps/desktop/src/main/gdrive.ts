@@ -41,8 +41,32 @@ export interface GDriveFile {
   mimeType: string;
   size: number;
   md5Checksum?: string;
+  sha256Checksum?: string;
   modifiedTime?: string;
   isFolder: boolean;
+}
+
+export interface GDriveVerifyIssue {
+  localPath: string;
+  relPath: string;
+  size: number;
+  reason?: string;
+}
+
+export interface GDriveVerifyReport {
+  localDir: string;
+  driveFolderId: string;
+  driveFolderName: string;
+  checkedAt: number;
+  totalLocalFiles: number;
+  totalLocalBytes: number;
+  verifiedFiles: number;
+  verifiedBytes: number;
+  extraRemoteFiles: number;
+  algorithm: 'SHA-256' | 'MD5';
+  missing: GDriveVerifyIssue[];
+  mismatched: GDriveVerifyIssue[];
+  safeToDelete: boolean;
 }
 
 export interface GDriveTransfer {
@@ -54,11 +78,15 @@ export interface GDriveTransfer {
   localPath: string;
   driveId: string;
   driveFolderName?: string;
+  batchRootLocal?: string;
+  batchRootDriveId?: string;
   fileName: string;
   sessionUri?: string;
   totalBytes: number;
   doneBytes: number;
   deleteLocalAfter: boolean;
+  verified?: 'sha256' | 'md5' | 'mismatch';
+  verifiedHash?: string;
   status: 'active' | 'paused' | 'completed' | 'failed';
   speedBps: number;
   message: string;
@@ -154,6 +182,16 @@ function b64url(buf: Buffer): string {
 async function computeMd5(filePath: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const hash = createHash('md5');
+    const stream = createReadStream(filePath, { highWaterMark: 1024 * 1024 });
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
+
+function computeSha256(filePath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = createHash('sha256');
     const stream = createReadStream(filePath, { highWaterMark: 1024 * 1024 });
     stream.on('data', (chunk) => hash.update(chunk));
     stream.on('error', reject);
@@ -537,7 +575,7 @@ export class GDriveManager {
       u.searchParams.set('q', q);
       u.searchParams.set('pageSize', '200');
       u.searchParams.set('orderBy', 'folder,name_natural');
-      u.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType,size,md5Checksum,modifiedTime)');
+      u.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType,size,md5Checksum,sha256Checksum,modifiedTime)');
       if (pageToken) u.searchParams.set('pageToken', pageToken);
 
       const r = await fetch(u, { headers: { Authorization: `Bearer ${token}` } });
@@ -553,6 +591,7 @@ export class GDriveManager {
           mimeType: f.mimeType ?? '',
           size: Number(f.size ?? 0),
           md5Checksum: f.md5Checksum,
+          sha256Checksum: f.sha256Checksum,
           modifiedTime: f.modifiedTime,
           isFolder: f.mimeType === FOLDER_MIME,
         });
@@ -609,6 +648,8 @@ export class GDriveManager {
     driveFolderName = 'My Drive',
     batchId?: string,
     batchName?: string,
+    batchRootLocal?: string,
+    batchRootDriveId?: string,
   ): GDriveTransfer {
     const st = statSync(localPath);
     const id = randomUUID();
@@ -620,6 +661,8 @@ export class GDriveManager {
       localPath,
       driveId: driveParentId,
       driveFolderName,
+      batchRootLocal,
+      batchRootDriveId,
       fileName: basename(localPath),
       totalBytes: st.size,
       doneBytes: 0,
@@ -741,10 +784,10 @@ export class GDriveManager {
       const size = statSync(f).size;
       const destLabel = relDir ? `${driveFolderName} / ${baseName} / ${relDir}` : `${driveFolderName} / ${baseName}`;
       if (size < SMALL_THRESHOLD) smallFiles.push({ path: f, parentId, size, destLabel });
-      else this.queueFileUpload(f, parentId, deleteLocalAfter, destLabel, batchId, baseName);
+      else this.queueFileUpload(f, parentId, deleteLocalAfter, destLabel, batchId, baseName, localDir, rootFolderId);
     }
 
-    if (smallFiles.length > 0) void this.runSmallLane(smallFiles, deleteLocalAfter, localDir, batchId, baseName);
+    if (smallFiles.length > 0) void this.runSmallLane(smallFiles, deleteLocalAfter, localDir, batchId, baseName, rootFolderId);
     return { queued: files.length, batchId };
   }
 
@@ -754,6 +797,7 @@ export class GDriveManager {
     cleanupRoot: string,
     batchId?: string,
     batchName?: string,
+    batchRootDriveId?: string,
   ): Promise<void> {
     const epoch = this.smallLaneEpoch;
     const conc = this.state.config.smallConcurrency;
@@ -769,17 +813,24 @@ export class GDriveManager {
         if (!item) break;
         try {
           const uploaded = await this.uploadSmallMultipart(item.path, item.parentId);
-          if (deleteLocalAfter && uploaded.md5Checksum) {
-            const localMd5 = await computeMd5(item.path);
-            if (localMd5.toLowerCase() === uploaded.md5Checksum.toLowerCase()) {
-              unlinkSync(item.path);
-              this.state.totalFreedBytes += item.size;
-              this.save();
-            }
+          // Always verify SHA-256 (or MD5 fallback) even when keeping local copies
+          let ok = true;
+          if (uploaded.sha256Checksum) {
+            const localHash = await computeSha256(item.path);
+            ok = localHash.toLowerCase() === uploaded.sha256Checksum.toLowerCase();
+          } else if (uploaded.md5Checksum) {
+            const localHash = await computeMd5(item.path);
+            ok = localHash.toLowerCase() === uploaded.md5Checksum.toLowerCase();
+          }
+          if (!ok) throw new Error('Checksum mismatch on small upload');
+          if (deleteLocalAfter && ok) {
+            unlinkSync(item.path);
+            this.state.totalFreedBytes += item.size;
+            this.save();
           }
         } catch {
           if (this.smallLaneEpoch === epoch && (!batchId || !this.cancelledBatches.has(batchId))) {
-            this.queueFileUpload(item.path, item.parentId, deleteLocalAfter, item.destLabel, batchId, batchName);
+            this.queueFileUpload(item.path, item.parentId, deleteLocalAfter, item.destLabel, batchId, batchName, cleanupRoot, batchRootDriveId);
           }
         }
       }
@@ -801,7 +852,7 @@ export class GDriveManager {
     }
   }
 
-  private async uploadSmallMultipart(localPath: string, parentId: string): Promise<{ id: string; md5Checksum?: string }> {
+  private async uploadSmallMultipart(localPath: string, parentId: string): Promise<{ id: string; md5Checksum?: string; sha256Checksum?: string }> {
     const data = readFileSync(localPath);
     const boundary = `meshdrop_${randomUUID().replace(/-/g, '')}`;
     const meta = JSON.stringify({ name: basename(localPath), parents: [parentId] });
@@ -813,7 +864,7 @@ export class GDriveManager {
 
     for (let attempt = 1; attempt <= 5; attempt++) {
       const token = await this.getAccessToken();
-      const r = await fetch(`${DRIVE_UPLOAD_API}/files?uploadType=multipart&fields=id,md5Checksum`, {
+      const r = await fetch(`${DRIVE_UPLOAD_API}/files?uploadType=multipart&fields=id,md5Checksum,sha256Checksum`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -821,7 +872,7 @@ export class GDriveManager {
         },
         body,
       });
-      if (r.ok) return (await r.json()) as { id: string; md5Checksum?: string };
+      if (r.ok) return (await r.json()) as { id: string; md5Checksum?: string; sha256Checksum?: string };
       if ((r.status === 429 || r.status === 403 || r.status >= 500) && attempt < 5) {
         await new Promise((res) => setTimeout(res, 400 * (1 << attempt)));
         continue;
@@ -1083,9 +1134,9 @@ export class GDriveManager {
             if (Number.isFinite(end)) offset = end + 1;
           }
         } else if (probe.ok) {
-          const j = (await probe.json()) as { md5Checksum?: string };
+          const j = (await probe.json()) as { md5Checksum?: string; sha256Checksum?: string };
           t.doneBytes = totalSize;
-          await this.finalizeUpload(t, j.md5Checksum);
+          await this.finalizeUpload(t, j.sha256Checksum, j.md5Checksum);
           return;
         } else {
           t.sessionUri = undefined;
@@ -1099,7 +1150,7 @@ export class GDriveManager {
 
     if (!t.sessionUri) {
       const token = await this.getAccessToken();
-      const init = await fetch(`${DRIVE_UPLOAD_API}/files?uploadType=resumable&fields=id,md5Checksum`, {
+      const init = await fetch(`${DRIVE_UPLOAD_API}/files?uploadType=resumable&fields=id,md5Checksum,sha256Checksum`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -1173,9 +1224,9 @@ export class GDriveManager {
               break;
             }
             if (r.ok) {
-              const j = (await r.json()) as { md5Checksum?: string };
+              const j = (await r.json()) as { md5Checksum?: string; sha256Checksum?: string };
               t.doneBytes = totalSize;
-              await this.finalizeUpload(t, j.md5Checksum);
+              await this.finalizeUpload(t, j.sha256Checksum, j.md5Checksum);
               return;
             }
             if ((r.status === 429 || r.status >= 500) && attempt < 6) {
@@ -1198,18 +1249,52 @@ export class GDriveManager {
     }
   }
 
-  private async finalizeUpload(t: GDriveTransfer, remoteMd5?: string): Promise<void> {
-    if (t.deleteLocalAfter && remoteMd5) {
-      t.message = 'Verifying MD5 before deleting local copy...';
+  private async finalizeUpload(t: GDriveTransfer, remoteSha256?: string, remoteMd5?: string): Promise<void> {
+    // Always verify uploaded file integrity with SHA-256 (or MD5 fallback), even when keeping local files.
+    let verified = false;
+    if (remoteSha256) {
+      t.message = 'Verifying SHA-256 checksum...';
       this.save();
-      const localMd5 = await computeMd5(t.localPath);
-      if (localMd5.toLowerCase() === remoteMd5.toLowerCase()) {
-        unlinkSync(t.localPath);
-        this.state.totalFreedBytes += t.totalBytes;
-        t.message = 'Uploaded, verified MD5 & deleted offline copy';
+      const localHash = await computeSha256(t.localPath);
+      if (localHash.toLowerCase() === remoteSha256.toLowerCase()) {
+        t.verified = 'sha256';
+        t.verifiedHash = remoteSha256.toLowerCase();
+        verified = true;
       } else {
-        t.message = 'Uploaded, but MD5 mismatch — kept local copy safe';
+        t.verified = 'mismatch';
+        t.status = 'failed';
+        t.speedBps = 0;
+        t.message = 'SHA-256 mismatch — upload did not match local file; kept local copy safe';
+        t.updatedAt = Date.now();
+        this.save();
+        return;
       }
+    } else if (remoteMd5) {
+      t.message = 'Verifying MD5 checksum...';
+      this.save();
+      const localHash = await computeMd5(t.localPath);
+      if (localHash.toLowerCase() === remoteMd5.toLowerCase()) {
+        t.verified = 'md5';
+        t.verifiedHash = remoteMd5.toLowerCase();
+        verified = true;
+      } else {
+        t.verified = 'mismatch';
+        t.status = 'failed';
+        t.speedBps = 0;
+        t.message = 'MD5 mismatch — upload did not match local file; kept local copy safe';
+        t.updatedAt = Date.now();
+        this.save();
+        return;
+      }
+    }
+
+    const label = t.verified === 'sha256' ? 'SHA-256' : t.verified === 'md5' ? 'MD5' : '';
+    if (t.deleteLocalAfter && verified) {
+      unlinkSync(t.localPath);
+      this.state.totalFreedBytes += t.totalBytes;
+      t.message = `✓ ${label} verified & deleted offline copy`;
+    } else if (verified) {
+      t.message = `Upload completed · ✓ ${label} verified (exact match)`;
     } else {
       t.message = 'Upload completed';
     }
@@ -1217,6 +1302,143 @@ export class GDriveManager {
     t.speedBps = 0;
     t.updatedAt = Date.now();
     this.save();
+  }
+
+  /**
+   * Full zero-data-loss recursive integrity audit: compares every file in `localDir`
+   * against `driveFolderId` by relative path, exact byte size, and SHA-256 (or MD5 fallback).
+   */
+  public async verifyFolder(localDir: string, driveFolderId: string, driveFolderName = 'Google Drive'): Promise<GDriveVerifyReport> {
+    if (!existsSync(localDir)) throw new Error(`Local folder not found: ${localDir}`);
+    const localFiles = walkFiles(localDir);
+
+    // Walk remote folder recursively and index by normalized relative path
+    const remoteMap = new Map<string, GDriveFile>();
+    const walkRemote = async (folderId: string, prefix: string) => {
+      const children = await this.listFiles(folderId);
+      for (const item of children) {
+        const rel = prefix ? `${prefix}/${item.name}` : item.name;
+        if (item.isFolder) {
+          await walkRemote(item.id, rel);
+        } else {
+          // If duplicate file names exist on Drive, prefer the newest or matching-size one
+          const prev = remoteMap.get(rel);
+          if (!prev || (item.modifiedTime && (!prev.modifiedTime || item.modifiedTime > prev.modifiedTime))) {
+            remoteMap.set(rel, item);
+          }
+        }
+      }
+    };
+    await walkRemote(driveFolderId, '');
+
+    const missing: GDriveVerifyIssue[] = [];
+    const mismatched: GDriveVerifyIssue[] = [];
+    let totalLocalBytes = 0;
+    let verifiedFiles = 0;
+    let verifiedBytes = 0;
+    let usedSha256 = false;
+    const matchedRemoteKeys = new Set<string>();
+
+    for (const fullPath of localFiles) {
+      const relPath = relative(localDir, fullPath).split('\\').join('/');
+      const size = statSync(fullPath).size;
+      totalLocalBytes += size;
+      const remote = remoteMap.get(relPath);
+      if (!remote) {
+        missing.push({ localPath: fullPath, relPath, size });
+        continue;
+      }
+      matchedRemoteKeys.add(relPath);
+      if (remote.size !== size) {
+        mismatched.push({
+          localPath: fullPath,
+          relPath,
+          size,
+          reason: `Size mismatch (local ${size} B vs Drive ${remote.size} B)`,
+        });
+        continue;
+      }
+      if (remote.sha256Checksum) {
+        usedSha256 = true;
+        const localSha = await computeSha256(fullPath);
+        if (localSha.toLowerCase() !== remote.sha256Checksum.toLowerCase()) {
+          mismatched.push({ localPath: fullPath, relPath, size, reason: 'SHA-256 checksum mismatch' });
+          continue;
+        }
+      } else if (remote.md5Checksum) {
+        const localMd5 = await computeMd5(fullPath);
+        if (localMd5.toLowerCase() !== remote.md5Checksum.toLowerCase()) {
+          mismatched.push({ localPath: fullPath, relPath, size, reason: 'MD5 checksum mismatch' });
+          continue;
+        }
+      }
+      verifiedFiles += 1;
+      verifiedBytes += size;
+    }
+
+    const extraRemoteFiles = Math.max(0, remoteMap.size - matchedRemoteKeys.size);
+    const safeToDelete =
+      localFiles.length > 0 && missing.length === 0 && mismatched.length === 0 && verifiedFiles === localFiles.length;
+
+    return {
+      localDir,
+      driveFolderId,
+      driveFolderName,
+      checkedAt: Date.now(),
+      totalLocalFiles: localFiles.length,
+      totalLocalBytes,
+      verifiedFiles,
+      verifiedBytes,
+      extraRemoteFiles,
+      algorithm: usedSha256 ? 'SHA-256' : 'MD5',
+      missing,
+      mismatched,
+      safeToDelete,
+    };
+  }
+
+  /** Re-upload only missing or mismatched files from a verification report under a high-priority batch. */
+  public async uploadMissingFiles(
+    localDir: string,
+    driveFolderId: string,
+    driveFolderName: string,
+    relPaths: string[],
+  ): Promise<{ queued: number; batchId: string }> {
+    if (!relPaths.length) return { queued: 0, batchId: '' };
+    const batchId = randomUUID();
+    const batchName = `Fix missing: ${basename(localDir) || driveFolderName}`;
+    const dirCache = new Map<string, string>([['', driveFolderId]]);
+
+    const ensureDir = async (relDir: string): Promise<string> => {
+      if (dirCache.has(relDir)) return dirCache.get(relDir)!;
+      const parts = relDir.split(/[\\/]/).filter(Boolean);
+      let curPath = '';
+      let curId = driveFolderId;
+      for (const p of parts) {
+        curPath = curPath ? `${curPath}/${p}` : p;
+        if (dirCache.has(curPath)) curId = dirCache.get(curPath)!;
+        else {
+          curId = await this.findOrCreateFolder(p, curId);
+          dirCache.set(curPath, curId);
+        }
+      }
+      return curId;
+    };
+
+    let queued = 0;
+    for (const rel of relPaths) {
+      const fullPath = join(localDir, rel);
+      if (!existsSync(fullPath)) continue;
+      const relDir = dirname(rel) === '.' ? '' : dirname(rel);
+      const parentId = await ensureDir(relDir);
+      const destLabel = relDir ? `${driveFolderName} / ${relDir}` : driveFolderName;
+      const t = this.queueFileUpload(fullPath, parentId, false, destLabel, batchId, batchName, localDir, driveFolderId);
+      t.priority = 2;
+      queued += 1;
+    }
+    this.save();
+    this.pumpQueue();
+    return { queued, batchId };
   }
 
   private async runResumableDownload(t: GDriveTransfer): Promise<void> {

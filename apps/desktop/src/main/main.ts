@@ -718,6 +718,15 @@ function wireIpc(): void {
   handle('gdriveResumeBatch', (_e, batchId) => gd().resumeBatch(str(batchId, 128)));
   handle('gdriveCancelBatch', (_e, batchId) => gd().cancelBatch(str(batchId, 128)));
   handle('gdriveSetBatchPriority', (_e, batchId, priority) => gd().setBatchPriority(str(batchId, 128), Number(priority ?? 0)));
+  handle('gdriveVerifyFolder', (_e, localDir, driveFolderId, driveFolderName) =>
+    gd().verifyFolder(str(localDir), str(driveFolderId, 256), driveFolderName ? str(driveFolderName, 256) : 'Google Drive'));
+  handle('gdriveUploadMissing', (_e, localDir, driveFolderId, driveFolderName, relPaths) =>
+    gd().uploadMissingFiles(
+      str(localDir),
+      str(driveFolderId, 256),
+      str(driveFolderName, 256),
+      Array.isArray(relPaths) ? relPaths.map((p) => str(p, 1024)) : [],
+    ));
   handle('gdrivePauseAll', () => gd().pauseAllTransfers());
   handle('gdriveResumeAll', () => gd().resumeAllTransfers());
   handle('gdriveCancelAll', () => gd().cancelAllTransfers());

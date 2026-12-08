@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { GDriveFileView, GDriveStateView, GDriveTransferView } from '../../shared/api.ts';
+import type { GDriveFileView, GDriveStateView, GDriveTransferView, GDriveVerifyReportView } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { fmtBytes, fmtTime } from '../format.ts';
 
@@ -169,6 +169,8 @@ function BatchQueueView({
   items,
   selectedBatch,
   onSelectBatch,
+  onVerifyBatch,
+  verifying,
   run,
   setGd,
 }: {
@@ -176,6 +178,8 @@ function BatchQueueView({
   items: GDriveTransferView[];
   selectedBatch: string;
   onSelectBatch: (b: string) => void;
+  onVerifyBatch?: (localDir: string, driveFolderId: string, driveFolderName: string) => void;
+  verifying?: boolean;
   run: Run;
   setGd: (s: GDriveStateView) => void;
 }) {
@@ -324,6 +328,20 @@ function BatchQueueView({
                   ✕ Cancel
                 </button>
               )}
+              {direction === 'upload' && onVerifyBatch && (() => {
+                const withRoot = activeBatch.items.find((x) => x.batchRootLocal && x.batchRootDriveId);
+                if (!withRoot?.batchRootLocal || !withRoot.batchRootDriveId) return null;
+                return (
+                  <button
+                    className="gdrive-btn-sm"
+                    disabled={verifying}
+                    onClick={() => onVerifyBatch(withRoot.batchRootLocal!, withRoot.batchRootDriveId!, activeBatch.name)}
+                    title="Recursively verify every file in this local folder against Google Drive using SHA-256 checksums"
+                  >
+                    {verifying ? 'Verifying…' : '🛡️ Verify SHA-256'}
+                  </button>
+                );
+              })()}
             </>
           ) : (
             <>
@@ -424,7 +442,24 @@ function BatchQueueView({
           return (
             <li key={t.id} className="card" style={{ marginBottom: 8, opacity: t.status === 'completed' ? 0.72 : 1 }}>
               <div className="row space" style={{ flexWrap: 'wrap', gap: 6 }}>
-                <strong>{t.fileName}</strong>
+                <span className="row" style={{ gap: 6, alignItems: 'center' }}>
+                  <strong>{t.fileName}</strong>
+                  {t.verified === 'sha256' && (
+                    <span className="badge" style={{ background: 'rgba(16,185,129,0.16)', color: '#059669', fontSize: 11, fontWeight: 700 }} title={t.verifiedHash ? `SHA-256: ${t.verifiedHash}` : 'SHA-256 verified'}>
+                      ✓ SHA-256
+                    </span>
+                  )}
+                  {t.verified === 'md5' && (
+                    <span className="badge" style={{ background: 'rgba(16,185,129,0.16)', color: '#059669', fontSize: 11, fontWeight: 700 }} title={t.verifiedHash ? `MD5: ${t.verifiedHash}` : 'MD5 verified'}>
+                      ✓ MD5
+                    </span>
+                  )}
+                  {t.verified === 'mismatch' && (
+                    <span className="badge" style={{ background: 'rgba(239,68,68,0.16)', color: '#dc2626', fontSize: 11, fontWeight: 700 }}>
+                      ✕ Checksum mismatch
+                    </span>
+                  )}
+                </span>
                 <span className="muted">
                   {t.status} · <strong>{fPct.toFixed(1)}%</strong> ({fmtBytes(t.doneBytes)} / {fmtBytes(t.totalBytes)})
                   {t.speedBps > 0 ? ` · ${fmtBytes(t.speedBps)}/s` : ''}
@@ -487,6 +522,8 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
   const [deleteAfter, setDeleteAfter] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [verifyReport, setVerifyReport] = useState<GDriveVerifyReportView | null>(null);
 
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
@@ -547,6 +584,26 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
     return () => clearInterval(id);
   }, [desktopApi, gd?.transfers, subTab]);
 
+  const runVerifyFolder = useCallback(
+    (localDir: string, driveFolderId: string, driveFolderName: string) => {
+      if (!desktopApi?.gdriveVerifyFolder) return;
+      setVerifying(true);
+      setVerifyReport(null);
+      void run(async () => {
+        try {
+          const rep = await desktopApi.gdriveVerifyFolder!(localDir, driveFolderId, driveFolderName);
+          setVerifyReport(rep);
+          return rep.safeToDelete
+            ? `100% Verified (${rep.verifiedFiles}/${rep.totalLocalFiles} files match by ${rep.algorithm})`
+            : `Audit found ${rep.missing.length} missing & ${rep.mismatched.length} mismatched file(s)`;
+        } finally {
+          setVerifying(false);
+        }
+      });
+    },
+    [desktopApi, run],
+  );
+
   const uploads = (gd?.transfers ?? []).filter((t) => t.direction === 'upload');
   const downloads = (gd?.transfers ?? []).filter((t) => t.direction === 'download');
   const usagePct = gd && gd.quotaLimitBytes > 0 ? Math.min(100, (gd.quotaUsageBytes / gd.quotaLimitBytes) * 100) : 0;
@@ -585,6 +642,85 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
           </div>
         )}
       </div>
+
+      {/* Verification status / verdict banner */}
+      {verifying && (
+        <div className="card" style={{ marginBottom: 12, borderColor: 'rgba(59,130,246,0.45)', background: 'rgba(59,130,246,0.06)' }}>
+          <strong>🛡️ Verifying folder with SHA-256 checksums…</strong>
+          <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+            Comparing every local file (including small files &amp; subfolders) against Google Drive by exact byte size and SHA-256 hash. Large folders can take a moment.
+          </div>
+        </div>
+      )}
+
+      {verifyReport && !verifying && (
+        <div
+          className="card"
+          style={{
+            marginBottom: 12,
+            borderColor: verifyReport.safeToDelete ? 'rgba(16,185,129,0.55)' : 'rgba(239,68,68,0.55)',
+            background: verifyReport.safeToDelete ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.06)',
+          }}
+        >
+          <div className="row space" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <div>
+              <strong>
+                {verifyReport.safeToDelete
+                  ? `✅ 100% Verified (${verifyReport.algorithm}) — Safe to delete local copy`
+                  : `⚠️ Incomplete / Mismatch — ${verifyReport.missing.length} missing, ${verifyReport.mismatched.length} mismatched`}
+              </strong>
+              <div className="muted" style={{ fontSize: 12, marginTop: 3 }}>
+                Local: <code>{verifyReport.localDir}</code> → Drive: <strong>{verifyReport.driveFolderName}</strong>
+              </div>
+              <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+                <strong>{verifyReport.verifiedFiles} / {verifyReport.totalLocalFiles}</strong> files verified ({fmtBytes(verifyReport.verifiedBytes)} / {fmtBytes(verifyReport.totalLocalBytes)})
+                {verifyReport.extraRemoteFiles > 0 ? ` · ${verifyReport.extraRemoteFiles} extra file(s) already on Drive` : ''}
+              </div>
+            </div>
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              {!verifyReport.safeToDelete && desktopApi?.gdriveUploadMissing && (verifyReport.missing.length + verifyReport.mismatched.length) > 0 && (
+                <button
+                  className="primary gdrive-btn-sm"
+                  onClick={() =>
+                    void run(async () => {
+                      const rels = [...verifyReport.missing, ...verifyReport.mismatched].map((x) => x.relPath);
+                      const res = await desktopApi.gdriveUploadMissing!(
+                        verifyReport.localDir,
+                        verifyReport.driveFolderId,
+                        verifyReport.driveFolderName,
+                        rels,
+                      );
+                      await refreshState();
+                      setSelectedUploadBatch(res.batchId);
+                      setSubTab('uploads');
+                      return `Queued ${res.queued} missing/mismatched file(s) at High priority`;
+                    })
+                  }
+                >
+                  Upload {verifyReport.missing.length + verifyReport.mismatched.length} Missing / Mismatched
+                </button>
+              )}
+              <button className="gdrive-btn-sm" onClick={() => setVerifyReport(null)}>Dismiss</button>
+            </div>
+          </div>
+          {(verifyReport.missing.length > 0 || verifyReport.mismatched.length > 0) && (
+            <ul className="list" style={{ marginTop: 8, maxHeight: 180, overflowY: 'auto', fontSize: 12 }}>
+              {verifyReport.missing.map((m) => (
+                <li key={`m:${m.relPath}`} className="row space" style={{ padding: '3px 0' }}>
+                  <code>{m.relPath}</code>
+                  <span style={{ color: '#dc2626', fontWeight: 600 }}>Missing on Drive ({fmtBytes(m.size)})</span>
+                </li>
+              ))}
+              {verifyReport.mismatched.map((m) => (
+                <li key={`x:${m.relPath}`} className="row space" style={{ padding: '3px 0' }}>
+                  <code>{m.relPath}</code>
+                  <span style={{ color: '#d97706', fontWeight: 600 }}>{m.reason || 'Checksum mismatch'}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {subTab === 'browse' && (
         <>
@@ -674,6 +810,23 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                 )}
                 {desktopApi?.gdriveCreateFolder && (
                   <button onClick={() => setNewFolderOpen((v) => !v)}>+ New Folder</button>
+                )}
+                {desktopApi?.gdriveVerifyFolder && (
+                  <span className="row" style={{ gap: 4, alignItems: 'center' }}>
+                    <button
+                      disabled={verifying}
+                      onClick={() =>
+                        void run(async () => {
+                          const localDir = await window.meshdrop.pickFolder();
+                          if (!localDir) return;
+                          runVerifyFolder(localDir, currentFolder.id, currentFolder.name);
+                        })
+                      }
+                    >
+                      {verifying ? 'Verifying…' : '🛡️ Verify Folder (SHA-256)'}
+                    </button>
+                    <HelpTip text="Pick any local folder to compare every file recursively against this Google Drive folder using SHA-256 checksums. Proves zero files were skipped or corrupted before you delete local copies." />
+                  </span>
                 )}
               </div>
 
@@ -767,6 +920,21 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                         {f.name}
                       </span>
                       <span className="muted">{f.isFolder ? 'Folder' : fmtBytes(f.size)}</span>
+                      {f.isFolder && desktopApi?.gdriveVerifyFolder && (
+                        <button
+                          disabled={verifying}
+                          onClick={() =>
+                            void run(async () => {
+                              const localDir = await window.meshdrop.pickFolder();
+                              if (!localDir) return;
+                              runVerifyFolder(localDir, f.id, f.name);
+                            })
+                          }
+                          title={`Verify a local folder against "${f.name}" on Drive using SHA-256`}
+                        >
+                          🛡️ Verify
+                        </button>
+                      )}
                       {f.isFolder && desktopApi?.gdriveDownloadFolder && (
                         <button
                           onClick={() =>
@@ -830,6 +998,8 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
           items={uploads}
           selectedBatch={selectedUploadBatch}
           onSelectBatch={setSelectedUploadBatch}
+          onVerifyBatch={runVerifyFolder}
+          verifying={verifying}
           run={run}
           setGd={setGd}
         />
@@ -887,6 +1057,15 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                       </div>
                     </div>
                     <div className="row" style={{ gap: 6 }}>
+                      {desktopApi?.gdriveVerifyFolder && (
+                        <button
+                          disabled={verifying}
+                          onClick={() => runVerifyFolder(r.localPath, r.driveFolderId, r.driveFolderName)}
+                          title="Verify every local file against Google Drive using SHA-256 checksums"
+                        >
+                          {verifying ? 'Verifying…' : '🛡️ Verify SHA-256'}
+                        </button>
+                      )}
                       <button onClick={() => void run(async () => setGd(await desktopApi.gdriveLiveSyncNow!(r.id)), 'Synced')}>Sync now</button>
                       <button className="danger" onClick={() => void run(async () => setGd(await desktopApi.gdriveLiveRemove!(r.id)), 'Stopped')}>
                         Remove

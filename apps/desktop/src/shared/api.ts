@@ -489,6 +489,29 @@ export interface GDriveFileView {
   isFolder: boolean;
 }
 
+export interface GDriveVerifyIssueView {
+  localPath: string;
+  relPath: string;
+  size: number;
+  reason?: string;
+}
+
+export interface GDriveVerifyReportView {
+  localDir: string;
+  driveFolderId: string;
+  driveFolderName: string;
+  checkedAt: number;
+  totalLocalFiles: number;
+  totalLocalBytes: number;
+  verifiedFiles: number;
+  verifiedBytes: number;
+  extraRemoteFiles: number;
+  algorithm: 'SHA-256' | 'MD5';
+  missing: GDriveVerifyIssueView[];
+  mismatched: GDriveVerifyIssueView[];
+  safeToDelete: boolean;
+}
+
 export interface GDriveTransferView {
   id: string;
   batchId: string;
@@ -498,10 +521,14 @@ export interface GDriveTransferView {
   localPath: string;
   driveId: string;
   driveFolderName?: string;
+  batchRootLocal?: string;
+  batchRootDriveId?: string;
   fileName: string;
   totalBytes: number;
   doneBytes: number;
   deleteLocalAfter: boolean;
+  verified?: 'sha256' | 'md5' | 'mismatch';
+  verifiedHash?: string;
   status: 'active' | 'paused' | 'completed' | 'failed';
   speedBps: number;
   message: string;
@@ -796,6 +823,8 @@ export interface DesktopApi {
   gdriveResumeBatch?(batchId: string): Promise<GDriveStateView>;
   gdriveCancelBatch?(batchId: string): Promise<GDriveStateView>;
   gdriveSetBatchPriority?(batchId: string, priority: number): Promise<GDriveStateView>;
+  gdriveVerifyFolder?(localDir: string, driveFolderId: string, driveFolderName?: string): Promise<GDriveVerifyReportView>;
+  gdriveUploadMissing?(localDir: string, driveFolderId: string, driveFolderName: string, relPaths: string[]): Promise<{ queued: number; batchId: string }>;
   gdrivePauseAll?(): Promise<GDriveStateView>;
   gdriveResumeAll?(): Promise<GDriveStateView>;
   gdriveCancelAll?(): Promise<GDriveStateView>;
