@@ -160,7 +160,14 @@ function tilesFor(state: AppState, run: Run, d: DeviceView, ringing: boolean, se
         on: !!st,
         ready: !!st || (!!ask && !away && !WINDOWS),
         note: st ? undefined : WINDOWS ? t('Linux only') : away ? awayNote : ask ? undefined : notYet,
-        tap: () => run(() => (st ? window.meshdrop.streamStop(st.id) : ask!(d.deviceId, kind, true))),
+        tap: () =>
+          run(async () => {
+            if (!st) return ask!(d.deviceId, kind, true);
+            // Turn the Webcam / Phone microphone switch off too, or the feed keeper starts the stream again.
+            if (kind === 'camera' && s.webcam?.on) await window.meshdrop.setSettings({ webcam: { ...s.webcam, on: false } });
+            if (kind === 'mic' && s.phoneMic?.on) await window.meshdrop.setSettings({ phoneMic: { ...s.phoneMic, on: false } });
+            return window.meshdrop.streamStop(st.id);
+          }),
       });
     };
     media('webcam', 'camera', ['camera']);

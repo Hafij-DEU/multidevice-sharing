@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { BgArt } from './components/BgArt.tsx';
 import type { AppState, EngineStatusView } from '../shared/api.ts';
 import { Toasts, type ToastItem } from './components/Toast.tsx';
@@ -89,6 +89,31 @@ function flash(key: string): void {
   setTimeout(go, 30);
 }
 
+/** Pages whose head switch used to show only "a session is running": the switch now turns the whole page off. */
+const SESSION_PAGES = ['Android Desk', 'Extendo', 'Sound', 'Webcam'];
+const PAGES_OFF_KEY = 'md.pagesOff';
+const readPagesOff = (): string[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(PAGES_OFF_KEY) ?? '[]') as unknown;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+
+/** A page body that is locked (inert, dimmed) while its page is switched off. */
+function OffBody({ off, children }: { off: boolean; children: ReactNode }) {
+  if (!off) return <>{children}</>;
+  return (
+    <>
+      <p className="page-off-note">{t('This page is off. Turn it on with the switch at the top.')}</p>
+      <div className="page-off" inert>
+        {children}
+      </div>
+    </>
+  );
+}
+
 /** One sub page: its head (with the central on/off switch), picture and body. */
 function SubPage({ sub, state, run, back, onBack, go }: { sub: Sub; state: AppState; run: Run; back?: string; onBack?: () => void; go: (s: Sub) => void }) {
   const [value, set] = useSettings(state, run);
@@ -108,6 +133,7 @@ function SubPage({ sub, state, run, back, onBack, go }: { sub: Sub; state: AppSt
     const id = setInterval(pollEngines, 1500);
     return () => clearInterval(id);
   }, [sub, pollEngines]);
+  const [pagesOff, setPagesOff] = useState(readPagesOff);
   const main = MAIN_SWITCH[sub];
   const android = state.platform === 'android';
   const phones = state.devices.filter((d) => d.trusted && d.role !== 'localsend' && d.role !== 'hub' && d.deviceType !== 'desktop' && d.deviceType !== 'headless');
@@ -145,7 +171,11 @@ function SubPage({ sub, state, run, back, onBack, go }: { sub: Sub; state: AppSt
     toggle = {
       checked: cam.on,
       disabled: !cam.on && !deviceId,
-      onChange: (on) => set({ webcam: { ...cam, on, ...(deviceId ? { deviceId } : {}) } }),
+      onChange: (on) => {
+        set({ webcam: { ...cam, on, ...(deviceId ? { deviceId } : {}) } });
+        // Off also stops a camera stream started from a device tile.
+        if (!on) for (const st of state.streams ?? []) if (st.kind === 'camera') void run(() => window.meshdrop.streamStop(st.id));
+      },
       label: mark('Webcam'),
     };
   } else if (!android && sub === 'Remote') {
@@ -220,6 +250,23 @@ function SubPage({ sub, state, run, back, onBack, go }: { sub: Sub; state: AppSt
     };
   }
 
+  let pageOff = false;
+  if (!android && toggle && SESSION_PAGES.includes(sub)) {
+    // Off = the page is off (saved on this PC) and any running session stops; On = the page can be used.
+    const stop = toggle.onChange;
+    pageOff = pagesOff.includes(sub);
+    toggle = {
+      checked: !pageOff,
+      label: toggle.label,
+      onChange: (on) => {
+        const next = on ? pagesOff.filter((p) => p !== sub) : [...new Set([...pagesOff, sub])];
+        localStorage.setItem(PAGES_OFF_KEY, JSON.stringify(next));
+        setPagesOff(next);
+        if (!on) stop(false); // stops whatever runs (no-op when idle)
+      },
+    };
+  }
+
   const pageHint = !android && sub === 'Remote' ? mark('Find a device and view or reply to notifications from your phones') : undefined;
 
   return (
@@ -235,13 +282,21 @@ function SubPage({ sub, state, run, back, onBack, go }: { sub: Sub; state: AppSt
       ) : sub === 'Keyboard and mouse' ? (
         <KvmPage state={state} run={run} />
       ) : sub === 'Android Desk' ? (
-        <AndroidDeskPage state={state} run={run} windows={engines.windows ?? []} onRefreshStatus={pollEngines} onSetup={() => go('Keyboard and mouse')} />
+        <OffBody off={pageOff}>
+          <AndroidDeskPage state={state} run={run} windows={engines.windows ?? []} onRefreshStatus={pollEngines} onSetup={() => go('Keyboard and mouse')} />
+        </OffBody>
       ) : sub === 'Extendo' ? (
-        <ExtendoPage state={state} run={run} running={engines.extendo} logs={engines.extendoLogs} onChange={() => pollEngines()} />
+        <OffBody off={pageOff}>
+          <ExtendoPage state={state} run={run} running={engines.extendo} logs={engines.extendoLogs} onChange={() => pollEngines()} />
+        </OffBody>
       ) : sub === 'Webcam' ? (
-        <WebcamPage state={state} run={run} />
+        <OffBody off={pageOff}>
+          <WebcamPage state={state} run={run} />
+        </OffBody>
       ) : sub === 'Sound' ? (
-        <SoundPage state={state} run={run} />
+        <OffBody off={pageOff}>
+          <SoundPage state={state} run={run} />
+        </OffBody>
       ) : sub === 'Continue' ? (
         <Handoff state={state} run={run} />
       ) : sub === 'Watch party' ? (

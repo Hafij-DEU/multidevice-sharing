@@ -1082,3 +1082,6 @@ button.dfiles-row:hover, .dfiles-row:hover { background: color-mix(in srgb, var(
 .dfiles-edit { flex: 1; min-width: 0; padding: 6px 8px; }
 .dfiles-empty { padding: 16px; margin: 0; text-align: center; }
 @media (max-width: 859px) { html:not(.tablet) .dfiles-when { display: none; } html:not(.tablet) .dfiles-meta { min-width: 0; } html:not(.tablet) .dfiles-acts { opacity: 1; } }
+/* A page switched off with its head switch: body locked and dimmed. */
+.page-off { opacity: 0.45; filter: grayscale(0.6); pointer-events: none; user-select: none; }
+.page-off-note { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); color: var(--text); font-weight: 600; }
