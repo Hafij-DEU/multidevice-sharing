@@ -493,6 +493,7 @@ export interface GDriveTransferView {
   id: string;
   batchId: string;
   batchName: string;
+  priority?: number;
   direction: 'upload' | 'download';
   localPath: string;
   driveId: string;
@@ -794,6 +795,7 @@ export interface DesktopApi {
   gdrivePauseBatch?(batchId: string): Promise<GDriveStateView>;
   gdriveResumeBatch?(batchId: string): Promise<GDriveStateView>;
   gdriveCancelBatch?(batchId: string): Promise<GDriveStateView>;
+  gdriveSetBatchPriority?(batchId: string, priority: number): Promise<GDriveStateView>;
   gdrivePauseAll?(): Promise<GDriveStateView>;
   gdriveResumeAll?(): Promise<GDriveStateView>;
   gdriveCancelAll?(): Promise<GDriveStateView>;

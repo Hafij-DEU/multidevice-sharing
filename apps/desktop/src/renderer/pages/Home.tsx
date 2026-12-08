@@ -220,7 +220,7 @@ function GoogleDriveHomeCard({
     });
 
   return (
-    <div className={`rcard gdrive-home-card${s.isSyncing ? ' live' : ''}`}>
+    <div className={`rcard gdrive-home-card${s.isSyncing ? ' gdrive-syncing' : ''}`}>
       <div className="gdrive-home-head">
         <div className="gdrive-home-id">
           <span className="gdrive-home-ico" aria-hidden="true">
@@ -229,7 +229,7 @@ function GoogleDriveHomeCard({
           <div>
             <div className="gdrive-home-title-row">
               <h2>Google Drive</h2>
-              <span className={`gdrive-home-pill${s.isSyncing ? ' live' : s.hasPaused ? ' paused' : s.authenticated ? ' ok' : ''}`}>
+              <span className={`gdrive-home-pill${s.isSyncing ? ' gdrive-syncing' : s.hasPaused ? ' paused' : s.authenticated ? ' ok' : ''}`}>
                 {s.isSyncing
                   ? `Syncing · ${s.pct.toFixed(1)}%`
                   : s.hasPaused
@@ -482,9 +482,13 @@ export function Home({
           <div className="frequent-row">
             {frequent.map((f) => (
               <button key={f.label} className="frequent-chip" onClick={f.onOpen}>
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d={f.icon} />
-                </svg>
+                {f.label === 'Google Drive' ? (
+                  <GoogleDriveLogo />
+                ) : (
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d={f.icon} />
+                  </svg>
+                )}
                 <span>{t(f.label)}</span>
               </button>
             ))}

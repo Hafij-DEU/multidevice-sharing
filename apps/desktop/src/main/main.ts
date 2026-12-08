@@ -717,6 +717,7 @@ function wireIpc(): void {
   handle('gdrivePauseBatch', (_e, batchId) => gd().pauseBatch(str(batchId, 128)));
   handle('gdriveResumeBatch', (_e, batchId) => gd().resumeBatch(str(batchId, 128)));
   handle('gdriveCancelBatch', (_e, batchId) => gd().cancelBatch(str(batchId, 128)));
+  handle('gdriveSetBatchPriority', (_e, batchId, priority) => gd().setBatchPriority(str(batchId, 128), Number(priority ?? 0)));
   handle('gdrivePauseAll', () => gd().pauseAllTransfers());
   handle('gdriveResumeAll', () => gd().resumeAllTransfers());
   handle('gdriveCancelAll', () => gd().cancelAllTransfers());

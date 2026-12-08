@@ -183,23 +183,35 @@ function BatchQueueView({
   const rank = (s: string) => (s === 'active' ? 0 : s === 'paused' ? 1 : s === 'failed' ? 2 : 3);
 
   // Group into distinct upload/download batches so each batch has its own tab
-  const batchMap = new Map<string, { id: string; name: string; items: GDriveTransferView[] }>();
+  const batchMap = new Map<string, { id: string; name: string; priority: number; items: GDriveTransferView[] }>();
   for (const t of items) {
     const key = t.batchId || t.id;
     let entry = batchMap.get(key);
     if (!entry) {
-      entry = { id: key, name: t.batchName || t.fileName, items: [] };
+      entry = { id: key, name: t.batchName || t.fileName, priority: t.priority ?? 0, items: [] };
       batchMap.set(key, entry);
+    } else if ((t.priority ?? 0) > entry.priority) {
+      entry.priority = t.priority ?? 0;
     }
     entry.items.push(t);
   }
   const batches = Array.from(batchMap.values()).sort((a, b) => {
     const aLive = a.items.some((x) => x.status === 'active' || x.status === 'paused' || x.status === 'failed') ? 0 : 1;
     const bLive = b.items.some((x) => x.status === 'active' || x.status === 'paused' || x.status === 'failed') ? 0 : 1;
-    return aLive - bLive;
+    if (aLive !== bLive) return aLive - bLive;
+    return b.priority - a.priority;
   });
   const activeTab = selectedBatch !== 'all' && batchMap.has(selectedBatch) ? selectedBatch : 'all';
-  const visible = (activeTab === 'all' ? items : batchMap.get(activeTab)?.items ?? []).slice().sort((a, b) => rank(a.status) - rank(b.status));
+  const activeBatch = activeTab !== 'all' ? batchMap.get(activeTab) : undefined;
+  const visible = (activeTab === 'all' ? items : activeBatch?.items ?? [])
+    .slice()
+    .sort((a, b) => rank(a.status) - rank(b.status) || (b.priority ?? 0) - (a.priority ?? 0));
+  const unfinishedBatches = batches.filter((b) => b.items.some((x) => x.status !== 'completed'));
+  const setPrio = (batchId: string, batchName: string, prio: number) => {
+    if (!desktopApi?.gdriveSetBatchPriority) return;
+    const tag = prio > 0 ? 'High priority (uploading first)' : prio < 0 ? 'Low priority (background)' : 'Normal priority';
+    void run(async () => setGd(await desktopApi.gdriveSetBatchPriority!(batchId, prio)), `${batchName}: ${tag}`);
+  };
 
   const ongoing = visible.filter((t) => t.status === 'active' || t.status === 'paused');
   const totalBytes = ongoing.reduce((s, t) => s + t.totalBytes, 0);
@@ -228,8 +240,10 @@ function BatchQueueView({
           const bActive = b.items.some((x) => x.status === 'active');
           const bPaused = !bActive && b.items.some((x) => x.status === 'paused');
           const bDone = b.items.filter((x) => x.status === 'completed').length;
+          const prioBadge = b.priority > 0 ? '⚡ ' : b.priority < 0 ? '↓ ' : '';
           return (
             <button key={b.id} className={activeTab === b.id ? 'primary' : ''} onClick={() => onSelectBatch(b.id)}>
+              {prioBadge}
               {b.name} ({bDone}/{b.items.length})
               {bActive ? ' • Live' : bPaused ? ' • Paused' : ''}
             </button>
@@ -257,16 +271,41 @@ function BatchQueueView({
             </div>
           </div>
 
-          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            {activeTab !== 'all' ? (
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            {activeTab !== 'all' && activeBatch ? (
               <>
+                {desktopApi?.gdriveSetBatchPriority && visible.some((t) => t.status !== 'completed') && (
+                  <div className="row" style={{ gap: 4, alignItems: 'center', marginRight: 4 }}>
+                    <span className="muted" style={{ fontSize: 12 }}>Priority:</span>
+                    <button
+                      className={activeBatch.priority > 0 ? 'primary' : ''}
+                      onClick={() => setPrio(activeBatch.id, activeBatch.name, 2)}
+                      title="Upload/download this batch first (preempts lower-priority batches after current chunk)"
+                    >
+                      ⚡ High
+                    </button>
+                    <button
+                      className={activeBatch.priority === 0 ? 'primary' : ''}
+                      onClick={() => setPrio(activeBatch.id, activeBatch.name, 0)}
+                    >
+                      Normal
+                    </button>
+                    <button
+                      className={activeBatch.priority < 0 ? 'primary' : ''}
+                      onClick={() => setPrio(activeBatch.id, activeBatch.name, -1)}
+                    >
+                      Low
+                    </button>
+                    <HelpTip text="High priority immediately takes upload/download slots after the current chunk finishes. Lower-priority batches wait safely and auto-resume as soon as High priority finishes." />
+                  </div>
+                )}
                 {desktopApi?.gdrivePauseBatch && visible.some((t) => t.status === 'active') && (
-                  <button onClick={() => void run(async () => setGd(await desktopApi.gdrivePauseBatch!(activeTab)), `Paused ${batchMap.get(activeTab)?.name}`)}>
+                  <button onClick={() => void run(async () => setGd(await desktopApi.gdrivePauseBatch!(activeTab)), `Paused ${activeBatch.name}`)}>
                     Pause This {label}
                   </button>
                 )}
                 {desktopApi?.gdriveResumeBatch && visible.some((t) => t.status === 'paused' || t.status === 'failed') && (
-                  <button className="primary" onClick={() => void run(async () => setGd(await desktopApi.gdriveResumeBatch!(activeTab)), `Resumed ${batchMap.get(activeTab)?.name}`)}>
+                  <button className="primary" onClick={() => void run(async () => setGd(await desktopApi.gdriveResumeBatch!(activeTab)), `Resumed ${activeBatch.name}`)}>
                     Resume This {label}
                   </button>
                 )}
@@ -274,8 +313,8 @@ function BatchQueueView({
                   <button
                     className="danger"
                     onClick={() => {
-                      if (!window.confirm(`Cancel only "${batchMap.get(activeTab)?.name}"? Other uploads/downloads will keep running.`)) return;
-                      void run(async () => setGd(await desktopApi.gdriveCancelBatch!(activeTab)), `Cancelled ${batchMap.get(activeTab)?.name}`);
+                      if (!window.confirm(`Cancel only "${activeBatch.name}"? Other uploads/downloads will keep running.`)) return;
+                      void run(async () => setGd(await desktopApi.gdriveCancelBatch!(activeTab)), `Cancelled ${activeBatch.name}`);
                     }}
                   >
                     Cancel This {label}
@@ -310,6 +349,38 @@ function BatchQueueView({
         {ongoing.length > 0 && (
           <div style={{ width: '100%', height: 8, borderRadius: 999, background: 'rgba(148,163,184,0.2)', overflow: 'hidden', marginTop: 8 }}>
             <div style={{ width: `${pct}%`, height: '100%', background: 'linear-gradient(90deg,#3b82f6,#10b981)', transition: 'width 0.25s' }} />
+          </div>
+        )}
+        {activeTab === 'all' && desktopApi?.gdriveSetBatchPriority && unfinishedBatches.length > 1 && (
+          <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+            <div className="row" style={{ gap: 6, alignItems: 'center', marginBottom: 6 }}>
+              <strong style={{ fontSize: 12.5 }}>Batch Priority Queue</strong>
+              <HelpTip text="Set any batch to ⚡ High to upload/download it first. Lower-priority batches yield cleanly after their current chunk and resume automatically when it completes." />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {unfinishedBatches.map((b) => {
+                const bDone = b.items.filter((x) => x.status === 'completed').length;
+                return (
+                  <div key={b.id} className="row space" style={{ flexWrap: 'wrap', gap: 6, fontSize: 12.5 }}>
+                    <button className="link" onClick={() => onSelectBatch(b.id)} style={{ fontWeight: 600 }}>
+                      {b.priority > 0 ? '⚡ ' : b.priority < 0 ? '↓ ' : ''}
+                      {b.name} ({bDone}/{b.items.length})
+                    </button>
+                    <div className="row" style={{ gap: 4 }}>
+                      <button className={b.priority > 0 ? 'primary' : ''} onClick={() => setPrio(b.id, b.name, 2)}>
+                        ⚡ High
+                      </button>
+                      <button className={b.priority === 0 ? 'primary' : ''} onClick={() => setPrio(b.id, b.name, 0)}>
+                        Normal
+                      </button>
+                      <button className={b.priority < 0 ? 'primary' : ''} onClick={() => setPrio(b.id, b.name, -1)}>
+                        Low
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>

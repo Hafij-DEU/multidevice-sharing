@@ -49,6 +49,7 @@ export interface GDriveTransfer {
   id: string;
   batchId: string;
   batchName: string;
+  priority?: number;
   direction: 'upload' | 'download';
   localPath: string;
   driveId: string;
@@ -198,6 +199,7 @@ export class GDriveManager {
   private server: Server | null = null;
   private pendingPkce: { verifier: string; state: string; redirectUri: string } | null = null;
   private pausedIds = new Set<string>();
+  private yieldedIds = new Set<string>();
   private runningIds = new Set<string>();
   private cancelledBatches = new Set<string>();
   private pausedBatches = new Set<string>();
@@ -916,6 +918,45 @@ export class GDriveManager {
     return this.getPublicState();
   }
 
+  /**
+   * Set batch priority: 2 = High (upload/download first, preempts lower-priority batches after their current chunk),
+   * 0 = Normal, -1 = Low (runs in background after normal/high batches).
+   */
+  public setBatchPriority(batchId: string, priority: number): GDrivePublicState {
+    const prio = priority > 0 ? 2 : priority < 0 ? -1 : 0;
+    const inBatch: GDriveTransfer[] = [];
+    const others: GDriveTransfer[] = [];
+    for (const t of this.state.transfers) {
+      if (t.batchId === batchId) {
+        t.priority = prio;
+        if (prio > 0) this.yieldedIds.delete(t.id);
+        if (t.status === 'active' && prio > 0 && !this.runningIds.has(t.id)) {
+          t.message = 'High priority — taking next available upload slot...';
+        }
+        inBatch.push(t);
+      } else {
+        others.push(t);
+      }
+    }
+    // Move high-priority batch to the front so tie-breaking favors the most recently boosted batch
+    if (prio > 0 && inBatch.length > 0) {
+      this.state.transfers = [...inBatch, ...others];
+    }
+    // Preempt any currently-running lower-priority transfers cleanly after their current chunk
+    const hasPendingInBatch = inBatch.some((t) => t.status === 'active' && !this.runningIds.has(t.id) && !this.pausedIds.has(t.id));
+    if (hasPendingInBatch) {
+      for (const runId of this.runningIds) {
+        const running = this.state.transfers.find((x) => x.id === runId);
+        if (running && running.batchId !== batchId && (running.priority ?? 0) < prio) {
+          this.yieldedIds.add(runId);
+        }
+      }
+    }
+    this.save();
+    this.pumpQueue();
+    return this.getPublicState();
+  }
+
   public pauseAllTransfers(): GDrivePublicState {
     this.smallLaneEpoch += 1;
     for (const t of this.state.transfers) {
@@ -947,11 +988,13 @@ export class GDriveManager {
 
   private pumpQueue(): void {
     const limit = Math.max(1, this.state.config.largeConcurrency || 4);
-    for (const t of this.state.transfers) {
+    const candidates = this.state.transfers
+      .filter((t) => t.status === 'active' && !this.runningIds.has(t.id) && !this.pausedIds.has(t.id))
+      .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+    for (const t of candidates) {
       if (this.runningIds.size >= limit) break;
-      if (t.status === 'active' && !this.runningIds.has(t.id) && !this.pausedIds.has(t.id)) {
-        this.kickTransfer(t.id);
-      }
+      this.yieldedIds.delete(t.id);
+      this.kickTransfer(t.id);
     }
   }
 
@@ -1087,6 +1130,14 @@ export class GDriveManager {
     try {
       while (offset < totalSize) {
         if (this.pausedIds.has(t.id)) return;
+        if (this.yieldedIds.has(t.id)) {
+          this.yieldedIds.delete(t.id);
+          t.speedBps = 0;
+          t.message = 'Waiting for higher-priority batch — auto-resumes next';
+          t.updatedAt = Date.now();
+          this.save();
+          return;
+        }
         const toRead = Math.min(chunkSize, totalSize - offset);
         const { bytesRead } = await fh.read(buf, 0, toRead, offset);
         if (bytesRead <= 0) break;
@@ -1193,6 +1244,15 @@ export class GDriveManager {
       while (true) {
         if (this.pausedIds.has(t.id)) {
           await reader.cancel();
+          return;
+        }
+        if (this.yieldedIds.has(t.id)) {
+          this.yieldedIds.delete(t.id);
+          await reader.cancel();
+          t.speedBps = 0;
+          t.message = 'Waiting for higher-priority batch — auto-resumes next';
+          t.updatedAt = Date.now();
+          this.save();
           return;
         }
         const { done, value } = await reader.read();
