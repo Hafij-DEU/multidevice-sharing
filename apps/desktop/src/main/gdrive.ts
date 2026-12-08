@@ -47,6 +47,8 @@ export interface GDriveFile {
 
 export interface GDriveTransfer {
   id: string;
+  batchId: string;
+  batchName: string;
   direction: 'upload' | 'download';
   localPath: string;
   driveId: string;
@@ -197,6 +199,8 @@ export class GDriveManager {
   private pendingPkce: { verifier: string; state: string; redirectUri: string } | null = null;
   private pausedIds = new Set<string>();
   private runningIds = new Set<string>();
+  private cancelledBatches = new Set<string>();
+  private pausedBatches = new Set<string>();
   private smallLaneEpoch = 0;
   private watchers = new Map<string, FSWatcher>();
   private debounceTimers = new Map<string, NodeJS.Timeout>();
@@ -219,7 +223,13 @@ export class GDriveManager {
         if (!mergedCfg.clientSecret) mergedCfg.clientSecret = LOCAL_GDRIVE_CLIENT_SECRET;
         return {
           config: mergedCfg,
-          transfers: Array.isArray(parsed.transfers) ? parsed.transfers : [],
+          transfers: Array.isArray(parsed.transfers)
+            ? parsed.transfers.map((t) => ({
+                ...t,
+                batchId: t.batchId || t.id,
+                batchName: t.batchName || t.fileName || 'Transfer',
+              }))
+            : [],
           liveRules: Array.isArray(parsed.liveRules) ? parsed.liveRules : [],
           totalFreedBytes: typeof parsed.totalFreedBytes === 'number' ? parsed.totalFreedBytes : 0,
         };
@@ -549,10 +559,20 @@ export class GDriveManager {
     if (!r.ok) throw new Error(`Trash failed (${r.status})`);
   }
 
-  public queueFileUpload(localPath: string, driveParentId: string, deleteLocalAfter: boolean, driveFolderName = 'My Drive'): GDriveTransfer {
+  public queueFileUpload(
+    localPath: string,
+    driveParentId: string,
+    deleteLocalAfter: boolean,
+    driveFolderName = 'My Drive',
+    batchId?: string,
+    batchName?: string,
+  ): GDriveTransfer {
     const st = statSync(localPath);
+    const id = randomUUID();
     const t: GDriveTransfer = {
-      id: randomUUID(),
+      id,
+      batchId: batchId || id,
+      batchName: batchName || basename(localPath),
       direction: 'upload',
       localPath,
       driveId: driveParentId,
@@ -572,20 +592,32 @@ export class GDriveManager {
     return t;
   }
 
-  public queueFileDownload(driveFileId: string, fileName: string, totalBytes: number, destDir: string): GDriveTransfer {
+  public queueFileDownload(
+    driveFileId: string,
+    fileName: string,
+    totalBytes: number,
+    destDir: string,
+    driveFolderName = 'My Drive',
+    batchId?: string,
+    batchName?: string,
+  ): GDriveTransfer {
     mkdirSync(destDir, { recursive: true });
+    const id = randomUUID();
     const t: GDriveTransfer = {
-      id: randomUUID(),
+      id,
+      batchId: batchId || id,
+      batchName: batchName || fileName,
       direction: 'download',
       localPath: join(destDir, fileName),
       driveId: driveFileId,
+      driveFolderName,
       fileName,
       totalBytes,
       doneBytes: 0,
       deleteLocalAfter: false,
       status: 'active',
       speedBps: 0,
-      message: 'Queued for resumable download (survives PC reboots)',
+      message: 'Queued for fast resumable download (survives PC reboots)',
       updatedAt: Date.now(),
     };
     this.state.transfers.unshift(t);
@@ -594,10 +626,51 @@ export class GDriveManager {
     return t;
   }
 
-  public async uploadFolder(localDir: string, driveParentId: string, deleteLocalAfter: boolean, driveFolderName = 'My Drive'): Promise<{ queued: number }> {
+  /**
+   * Fast parallel folder download (reboot-safe via .part + HTTP Range):
+   * recursively walks the Drive folder, recreates subfolder hierarchy locally,
+   * and queues every file under one dedicated download batch tab.
+   */
+  public async downloadFolder(
+    driveFolderId: string,
+    driveFolderName: string,
+    destParentDir: string,
+  ): Promise<{ queued: number; batchId: string }> {
+    const batchId = randomUUID();
+    const batchName = driveFolderName || 'Google Drive Folder';
+    const rootLocal = join(destParentDir, batchName);
+    mkdirSync(rootLocal, { recursive: true });
+
+    let queued = 0;
+    const walkRemote = async (folderId: string, localDir: string, remoteLabel: string) => {
+      const children = await this.listFiles(folderId);
+      for (const item of children) {
+        if (item.isFolder) {
+          const subLocal = join(localDir, item.name);
+          mkdirSync(subLocal, { recursive: true });
+          await walkRemote(item.id, subLocal, `${remoteLabel} / ${item.name}`);
+        } else {
+          this.queueFileDownload(item.id, item.name, item.size, localDir, remoteLabel, batchId, batchName);
+          queued += 1;
+        }
+      }
+    };
+
+    await walkRemote(driveFolderId, rootLocal, batchName);
+    if (queued === 0) throw new Error(`Folder "${batchName}" has no files to download`);
+    return { queued, batchId };
+  }
+
+  public async uploadFolder(
+    localDir: string,
+    driveParentId: string,
+    deleteLocalAfter: boolean,
+    driveFolderName = 'My Drive',
+  ): Promise<{ queued: number; batchId: string }> {
     const files = walkFiles(localDir);
     if (files.length === 0) throw new Error('Folder has no files to upload');
 
+    const batchId = randomUUID();
     const baseName = basename(localDir);
     const rootFolderId = await this.findOrCreateFolder(baseName, driveParentId);
     const dirCache = new Map<string, string>([['', rootFolderId]]);
@@ -618,31 +691,37 @@ export class GDriveManager {
       return curId;
     };
 
-    const smallFiles: Array<{ path: string; parentId: string; size: number }> = [];
+    const smallFiles: Array<{ path: string; parentId: string; size: number; destLabel: string }> = [];
     for (const f of files) {
       const relDir = relative(localDir, dirname(f));
       const parentId = await ensureDir(relDir);
       const size = statSync(f).size;
       const destLabel = relDir ? `${driveFolderName} / ${baseName} / ${relDir}` : `${driveFolderName} / ${baseName}`;
-      if (size < SMALL_THRESHOLD) smallFiles.push({ path: f, parentId, size });
-      else this.queueFileUpload(f, parentId, deleteLocalAfter, destLabel);
+      if (size < SMALL_THRESHOLD) smallFiles.push({ path: f, parentId, size, destLabel });
+      else this.queueFileUpload(f, parentId, deleteLocalAfter, destLabel, batchId, baseName);
     }
 
-    if (smallFiles.length > 0) void this.runSmallLane(smallFiles, deleteLocalAfter, localDir);
-    return { queued: files.length };
+    if (smallFiles.length > 0) void this.runSmallLane(smallFiles, deleteLocalAfter, localDir, batchId, baseName);
+    return { queued: files.length, batchId };
   }
 
   private async runSmallLane(
-    items: Array<{ path: string; parentId: string; size: number }>,
+    items: Array<{ path: string; parentId: string; size: number; destLabel?: string }>,
     deleteLocalAfter: boolean,
     cleanupRoot: string,
+    batchId?: string,
+    batchName?: string,
   ): Promise<void> {
     const epoch = this.smallLaneEpoch;
     const conc = this.state.config.smallConcurrency;
     const queue = [...items];
     const worker = async () => {
       while (queue.length > 0) {
-        if (this.smallLaneEpoch !== epoch || this.isOnMeteredOrCellular()) break;
+        if (this.smallLaneEpoch !== epoch || (batchId && this.cancelledBatches.has(batchId)) || this.isOnMeteredOrCellular()) break;
+        while (batchId && this.pausedBatches.has(batchId) && !this.cancelledBatches.has(batchId) && this.smallLaneEpoch === epoch) {
+          await new Promise((r) => setTimeout(r, 500));
+        }
+        if (this.smallLaneEpoch !== epoch || (batchId && this.cancelledBatches.has(batchId))) break;
         const item = queue.shift();
         if (!item) break;
         try {
@@ -656,12 +735,16 @@ export class GDriveManager {
             }
           }
         } catch {
-          if (this.smallLaneEpoch === epoch) this.queueFileUpload(item.path, item.parentId, deleteLocalAfter);
+          if (this.smallLaneEpoch === epoch && (!batchId || !this.cancelledBatches.has(batchId))) {
+            this.queueFileUpload(item.path, item.parentId, deleteLocalAfter, item.destLabel, batchId, batchName);
+          }
         }
       }
     };
     await Promise.all(Array.from({ length: Math.min(conc, items.length) }, () => worker()));
-    if (deleteLocalAfter && this.smallLaneEpoch === epoch) this.pruneEmptyDirs(cleanupRoot);
+    if (deleteLocalAfter && this.smallLaneEpoch === epoch && (!batchId || !this.cancelledBatches.has(batchId))) {
+      this.pruneEmptyDirs(cleanupRoot);
+    }
   }
 
   private pruneEmptyDirs(root: string): void {
@@ -746,6 +829,48 @@ export class GDriveManager {
       }
     }
     this.state.transfers = this.state.transfers.filter((t) => t.status === 'completed');
+    this.save();
+    return this.getPublicState();
+  }
+
+  public pauseBatch(batchId: string): GDrivePublicState {
+    this.pausedBatches.add(batchId);
+    for (const t of this.state.transfers) {
+      if (t.batchId === batchId && t.status === 'active') {
+        this.pausedIds.add(t.id);
+        t.status = 'paused';
+        t.speedBps = 0;
+        t.message = 'Batch paused — click Resume to continue from exact byte';
+        t.updatedAt = Date.now();
+      }
+    }
+    this.save();
+    return this.getPublicState();
+  }
+
+  public resumeBatch(batchId: string): GDrivePublicState {
+    this.pausedBatches.delete(batchId);
+    this.cancelledBatches.delete(batchId);
+    for (const t of this.state.transfers) {
+      if (t.batchId === batchId && (t.status === 'paused' || t.status === 'failed')) {
+        this.pausedIds.delete(t.id);
+        t.status = 'active';
+        t.message = 'Resuming batch from last saved byte...';
+        t.updatedAt = Date.now();
+      }
+    }
+    this.save();
+    this.pumpQueue();
+    return this.getPublicState();
+  }
+
+  public cancelBatch(batchId: string): GDrivePublicState {
+    this.cancelledBatches.add(batchId);
+    this.pausedBatches.delete(batchId);
+    for (const t of this.state.transfers) {
+      if (t.batchId === batchId) this.pausedIds.add(t.id);
+    }
+    this.state.transfers = this.state.transfers.filter((t) => t.batchId !== batchId || t.status === 'completed');
     this.save();
     return this.getPublicState();
   }
@@ -1189,6 +1314,7 @@ export class GDriveManager {
 
   public stopMount(): GDrivePublicState {
     if (process.platform === 'linux') {
+      spawnSync('gio', ['mount', '-u', `dav://127.0.0.1:${this.state.config.webdavPort}/webdav/`], { stdio: 'ignore' });
       spawnSync('fusermount3', ['-uz', this.state.config.mountPath], { stdio: 'ignore' });
     }
     if (this.rcloneProc) {
@@ -1245,12 +1371,37 @@ export class GDriveManager {
   private async handleWebdav(req: IncomingMessage, res: ServerResponse, relRaw: string): Promise<void> {
     const method = req.method ?? 'GET';
     if (method === 'OPTIONS') {
-      res.writeHead(200, { DAV: '1', Allow: 'OPTIONS, GET, HEAD, PROPFIND' });
+      res.writeHead(200, { DAV: '1', Allow: 'OPTIONS, GET, HEAD, PROPFIND, MKCOL' });
       res.end();
       return;
     }
 
     const segments = relRaw.split('/').filter(Boolean).map((s) => decodeURIComponent(s));
+
+    if (method === 'MKCOL') {
+      if (segments.length === 0) {
+        res.writeHead(405);
+        res.end();
+        return;
+      }
+      const newName = segments[segments.length - 1]!;
+      const parentSegs = segments.slice(0, -1);
+      let parentId = 'root';
+      for (const seg of parentSegs) {
+        const children = await this.listFiles(parentId);
+        const found = children.find((c) => c.name === seg && c.isFolder);
+        if (!found) {
+          res.writeHead(409);
+          res.end('Parent folder not found');
+          return;
+        }
+        parentId = found.id;
+      }
+      await this.findOrCreateFolder(newName, parentId);
+      res.writeHead(201);
+      res.end();
+      return;
+    }
     let cur: GDriveFile = { id: 'root', name: 'My Drive', mimeType: FOLDER_MIME, size: 0, isFolder: true };
     for (const seg of segments) {
       const children = await this.listFiles(cur.id);

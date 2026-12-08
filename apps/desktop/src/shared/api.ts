@@ -491,6 +491,8 @@ export interface GDriveFileView {
 
 export interface GDriveTransferView {
   id: string;
+  batchId: string;
+  batchName: string;
   direction: 'upload' | 'download';
   localPath: string;
   driveId: string;
@@ -782,12 +784,16 @@ export interface DesktopApi {
   gdriveList?(parentId: string, search?: string): Promise<GDriveFileView[]>;
   gdriveCreateFolder?(name: string, parentId: string): Promise<string>;
   gdriveTrash?(fileId: string): Promise<void>;
-  gdriveUploadFolder?(localDir: string, driveParentId: string, deleteLocalAfter: boolean, driveFolderName?: string): Promise<{ queued: number }>;
-  gdriveUploadFile?(localPath: string, driveParentId: string, deleteLocalAfter: boolean, driveFolderName?: string): Promise<GDriveTransferView>;
-  gdriveDownloadFile?(driveFileId: string, fileName: string, totalBytes: number): Promise<GDriveTransferView>;
+  gdriveUploadFolder?(localDir: string, driveParentId: string, deleteLocalAfter: boolean, driveFolderName?: string): Promise<{ queued: number; batchId: string }>;
+  gdriveUploadFile?(localPath: string, driveParentId: string, deleteLocalAfter: boolean, driveFolderName?: string, batchId?: string, batchName?: string): Promise<GDriveTransferView>;
+  gdriveDownloadFile?(driveFileId: string, fileName: string, totalBytes: number, destDir?: string): Promise<GDriveTransferView>;
+  gdriveDownloadFolder?(driveFolderId: string, driveFolderName: string, destParentDir?: string): Promise<{ queued: number; batchId: string }>;
   gdrivePause?(id: string): Promise<GDriveStateView>;
   gdriveResume?(id: string): Promise<GDriveStateView>;
   gdriveRemoveTransfer?(id: string): Promise<GDriveStateView>;
+  gdrivePauseBatch?(batchId: string): Promise<GDriveStateView>;
+  gdriveResumeBatch?(batchId: string): Promise<GDriveStateView>;
+  gdriveCancelBatch?(batchId: string): Promise<GDriveStateView>;
   gdrivePauseAll?(): Promise<GDriveStateView>;
   gdriveResumeAll?(): Promise<GDriveStateView>;
   gdriveCancelAll?(): Promise<GDriveStateView>;

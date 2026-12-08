@@ -694,15 +694,29 @@ function wireIpc(): void {
   handle('gdriveTrash', (_e, id) => gd().trashFile(str(id, 256)));
   handle('gdriveUploadFolder', (_e, localDir, parentId, del, folderName) =>
     gd().uploadFolder(str(localDir), str(parentId, 256), del === true, folderName ? str(folderName, 256) : 'My Drive'));
-  handle('gdriveUploadFile', (_e, localPath, parentId, del, folderName) =>
-    gd().queueFileUpload(str(localPath), str(parentId, 256), del === true, folderName ? str(folderName, 256) : 'My Drive'));
-  handle('gdriveDownloadFile', (_e, fileId, fileName, totalBytes) => {
-    const dest = settings?.get().inbox || join(homedir(), 'Downloads');
+  handle('gdriveUploadFile', (_e, localPath, parentId, del, folderName, batchId, batchName) =>
+    gd().queueFileUpload(
+      str(localPath),
+      str(parentId, 256),
+      del === true,
+      folderName ? str(folderName, 256) : 'My Drive',
+      batchId ? str(batchId, 128) : undefined,
+      batchName ? str(batchName, 256) : undefined,
+    ));
+  handle('gdriveDownloadFile', (_e, fileId, fileName, totalBytes, destDir) => {
+    const dest = destDir ? str(destDir) : settings?.get().inbox || join(homedir(), 'Downloads');
     return gd().queueFileDownload(str(fileId, 256), str(fileName, 256), Number(totalBytes ?? 0), dest);
+  });
+  handle('gdriveDownloadFolder', (_e, folderId, folderName, destDir) => {
+    const dest = destDir ? str(destDir) : settings?.get().inbox || join(homedir(), 'Downloads');
+    return gd().downloadFolder(str(folderId, 256), str(folderName, 256), dest);
   });
   handle('gdrivePause', (_e, id) => gd().pauseTransfer(str(id, 128)));
   handle('gdriveResume', (_e, id) => gd().resumeTransfer(str(id, 128)));
   handle('gdriveRemoveTransfer', (_e, id) => gd().removeTransfer(str(id, 128)));
+  handle('gdrivePauseBatch', (_e, batchId) => gd().pauseBatch(str(batchId, 128)));
+  handle('gdriveResumeBatch', (_e, batchId) => gd().resumeBatch(str(batchId, 128)));
+  handle('gdriveCancelBatch', (_e, batchId) => gd().cancelBatch(str(batchId, 128)));
   handle('gdrivePauseAll', () => gd().pauseAllTransfers());
   handle('gdriveResumeAll', () => gd().resumeAllTransfers());
   handle('gdriveCancelAll', () => gd().cancelAllTransfers());

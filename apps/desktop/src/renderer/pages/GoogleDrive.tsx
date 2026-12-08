@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { GDriveFileView, GDriveStateView } from '../../shared/api.ts';
+import type { GDriveFileView, GDriveStateView, GDriveTransferView } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { fmtBytes, fmtTime } from '../format.ts';
 
-type SubTab = 'browse' | 'transfers' | 'live' | 'setup';
+type SubTab = 'browse' | 'uploads' | 'downloads' | 'live' | 'setup';
 interface Crumb { id: string; name: string }
 
 const ANDROID_TOKEN_KEY = 'md.gdrive.token';
@@ -67,6 +67,22 @@ function HelpTip({ text }: { text: string }) {
   );
 }
 
+function fmtEta(remBytes: number, speedBps: number): string {
+  if (!speedBps || speedBps <= 0 || remBytes <= 0) return '';
+  const sec = Math.ceil(remBytes / speedBps);
+  if (sec < 60) return `~${sec}s left`;
+  const min = Math.floor(sec / 60);
+  const remSec = sec % 60;
+  if (min < 60) return `~${min}m ${remSec}s left`;
+  const hr = Math.floor(min / 60);
+  return `~${hr}h ${min % 60}m left`;
+}
+
+function parentDirOf(p: string): string {
+  const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
+  return i > 0 ? p.slice(0, i) : p;
+}
+
 async function directList(token: string, parentId: string, search?: string): Promise<GDriveFileView[]> {
   const q = search?.trim()
     ? `trashed = false and name contains '${search.trim().replace(/'/g, "\\'")}'`
@@ -90,31 +106,220 @@ async function directList(token: string, parentId: string, search?: string): Pro
   }));
 }
 
-function fmtEta(remBytes: number, speedBps: number): string {
-  if (!speedBps || speedBps <= 0 || remBytes <= 0) return '';
-  const sec = Math.ceil(remBytes / speedBps);
-  if (sec < 60) return `~${sec}s left`;
-  const min = Math.floor(sec / 60);
-  const remSec = sec % 60;
-  if (min < 60) return `~${min}m ${remSec}s left`;
-  const hr = Math.floor(min / 60);
-  return `~${hr}h ${min % 60}m left`;
-}
+function BatchQueueView({
+  direction,
+  items,
+  selectedBatch,
+  onSelectBatch,
+  run,
+  setGd,
+}: {
+  direction: 'upload' | 'download';
+  items: GDriveTransferView[];
+  selectedBatch: string;
+  onSelectBatch: (b: string) => void;
+  run: Run;
+  setGd: (s: GDriveStateView) => void;
+}) {
+  const desktopApi = window.meshdrop.gdriveState ? window.meshdrop : null;
+  const rank = (s: string) => (s === 'active' ? 0 : s === 'paused' ? 1 : s === 'failed' ? 2 : 3);
 
-function parentDirOf(p: string): string {
-  const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
-  return i > 0 ? p.slice(0, i) : p;
+  // Group into distinct upload/download batches so each batch has its own tab
+  const batchMap = new Map<string, { id: string; name: string; items: GDriveTransferView[] }>();
+  for (const t of items) {
+    const key = t.batchId || t.id;
+    let entry = batchMap.get(key);
+    if (!entry) {
+      entry = { id: key, name: t.batchName || t.fileName, items: [] };
+      batchMap.set(key, entry);
+    }
+    entry.items.push(t);
+  }
+  const batches = Array.from(batchMap.values());
+  const activeTab = selectedBatch !== 'all' && batchMap.has(selectedBatch) ? selectedBatch : 'all';
+  const visible = (activeTab === 'all' ? items : batchMap.get(activeTab)?.items ?? []).slice().sort((a, b) => rank(a.status) - rank(b.status));
+
+  const ongoing = visible.filter((t) => t.status === 'active' || t.status === 'paused');
+  const totalBytes = ongoing.reduce((s, t) => s + t.totalBytes, 0);
+  const doneBytes = ongoing.reduce((s, t) => s + t.doneBytes, 0);
+  const speedBps = ongoing.reduce((s, t) => s + (t.status === 'active' ? t.speedBps : 0), 0);
+  const pct = totalBytes > 0 ? Math.min(100, (doneBytes / totalBytes) * 100) : 0;
+  const eta = fmtEta(totalBytes - doneBytes, speedBps);
+  const label = direction === 'upload' ? 'Upload' : 'Download';
+
+  if (items.length === 0) {
+    return (
+      <p className="muted">
+        No {direction}s yet. Open <strong>Online Drive</strong> to start a fast parallel {direction} (survives PC restarts automatically).
+      </p>
+    );
+  }
+
+  return (
+    <div>
+      {/* Per-batch tabs */}
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+        <button className={activeTab === 'all' ? 'primary' : ''} onClick={() => onSelectBatch('all')}>
+          All {label}s ({items.length})
+        </button>
+        {batches.map((b) => {
+          const bActive = b.items.some((x) => x.status === 'active');
+          const bPaused = !bActive && b.items.some((x) => x.status === 'paused');
+          const bDone = b.items.filter((x) => x.status === 'completed').length;
+          return (
+            <button key={b.id} className={activeTab === b.id ? 'primary' : ''} onClick={() => onSelectBatch(b.id)}>
+              {b.name} ({bDone}/{b.items.length})
+              {bActive ? ' • Live' : bPaused ? ' • Paused' : ''}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Batch / Overall summary + per-batch controls */}
+      <div className="card" style={{ marginBottom: 12 }}>
+        <div className="row space" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <div>
+            <strong>
+              {activeTab === 'all' ? `Overall ${label} Progress` : `${label}: ${batchMap.get(activeTab)?.name}`}
+            </strong>
+            <div className="muted" style={{ fontSize: 12 }}>
+              {ongoing.length > 0 ? (
+                <>
+                  <strong>{pct.toFixed(1)}%</strong> · {fmtBytes(doneBytes)} / {fmtBytes(totalBytes)}
+                  {speedBps > 0 ? ` · ${fmtBytes(speedBps)}/s` : ''}
+                  {eta ? ` · Total ${eta}` : ''}
+                </>
+              ) : (
+                `${visible.length} item(s) finished`
+              )}
+            </div>
+          </div>
+
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            {activeTab !== 'all' ? (
+              <>
+                {desktopApi?.gdrivePauseBatch && visible.some((t) => t.status === 'active') && (
+                  <button onClick={() => void run(async () => setGd(await desktopApi.gdrivePauseBatch!(activeTab)), `Paused ${batchMap.get(activeTab)?.name}`)}>
+                    Pause This {label}
+                  </button>
+                )}
+                {desktopApi?.gdriveResumeBatch && visible.some((t) => t.status === 'paused' || t.status === 'failed') && (
+                  <button className="primary" onClick={() => void run(async () => setGd(await desktopApi.gdriveResumeBatch!(activeTab)), `Resumed ${batchMap.get(activeTab)?.name}`)}>
+                    Resume This {label}
+                  </button>
+                )}
+                {desktopApi?.gdriveCancelBatch && visible.some((t) => t.status !== 'completed') && (
+                  <button
+                    className="danger"
+                    onClick={() => {
+                      if (!window.confirm(`Cancel only "${batchMap.get(activeTab)?.name}"? Other uploads/downloads will keep running.`)) return;
+                      void run(async () => setGd(await desktopApi.gdriveCancelBatch!(activeTab)), `Cancelled ${batchMap.get(activeTab)?.name}`);
+                    }}
+                  >
+                    Cancel This {label}
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                {desktopApi?.gdrivePauseAll && visible.some((t) => t.status === 'active') && (
+                  <button onClick={() => void run(async () => setGd(await desktopApi.gdrivePauseAll!()), 'Paused all')}>Pause All</button>
+                )}
+                {desktopApi?.gdriveResumeAll && visible.some((t) => t.status === 'paused' || t.status === 'failed') && (
+                  <button className="primary" onClick={() => void run(async () => setGd(await desktopApi.gdriveResumeAll!()), 'Resumed all')}>
+                    Resume All
+                  </button>
+                )}
+                {desktopApi?.gdriveCancelAll && visible.some((t) => t.status !== 'completed') && (
+                  <button
+                    className="danger"
+                    onClick={() => {
+                      if (!window.confirm('Cancel all active/paused transfers?')) return;
+                      void run(async () => setGd(await desktopApi.gdriveCancelAll!()), 'Cancelled all');
+                    }}
+                  >
+                    Cancel All
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+        {ongoing.length > 0 && (
+          <div style={{ width: '100%', height: 8, borderRadius: 999, background: 'rgba(148,163,184,0.2)', overflow: 'hidden', marginTop: 8 }}>
+            <div style={{ width: `${pct}%`, height: '100%', background: 'linear-gradient(90deg,#3b82f6,#10b981)', transition: 'width 0.25s' }} />
+          </div>
+        )}
+      </div>
+
+      {/* Individual files in this tab (active at top, completed at bottom) */}
+      <ul className="list">
+        {visible.map((t) => {
+          const fPct = t.totalBytes > 0 ? Math.min(100, (t.doneBytes / t.totalBytes) * 100) : t.status === 'completed' ? 100 : 0;
+          const fEta = t.status === 'active' ? fmtEta(t.totalBytes - t.doneBytes, t.speedBps) : '';
+          return (
+            <li key={t.id} className="card" style={{ marginBottom: 8, opacity: t.status === 'completed' ? 0.72 : 1 }}>
+              <div className="row space" style={{ flexWrap: 'wrap', gap: 6 }}>
+                <strong>{t.fileName}</strong>
+                <span className="muted">
+                  {t.status} · <strong>{fPct.toFixed(1)}%</strong> ({fmtBytes(t.doneBytes)} / {fmtBytes(t.totalBytes)})
+                  {t.speedBps > 0 ? ` · ${fmtBytes(t.speedBps)}/s` : ''}
+                  {fEta ? ` · ${fEta}` : ''}
+                </span>
+              </div>
+              <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                {direction === 'upload' ? (
+                  <>
+                    From: <code>{parentDirOf(t.localPath)}</code>
+                    {t.driveFolderName ? <> → To: <strong>{t.driveFolderName}</strong></> : null}
+                  </>
+                ) : (
+                  <>
+                    From: <strong>{t.driveFolderName || 'Google Drive'}</strong> → To: <code>{parentDirOf(t.localPath)}</code>
+                  </>
+                )}
+              </div>
+              <div style={{ width: '100%', height: 7, borderRadius: 999, background: 'rgba(148,163,184,0.2)', overflow: 'hidden', marginTop: 8 }}>
+                <div style={{ width: `${fPct}%`, height: '100%', background: 'linear-gradient(90deg,#3b82f6,#10b981)', transition: 'width 0.25s' }} />
+              </div>
+              <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+                {t.message}
+                {t.deleteLocalAfter ? ' · Auto-delete local after MD5 verify' : ''}
+              </div>
+              <div className="row" style={{ marginTop: 8, gap: 6 }}>
+                {t.status === 'active' && desktopApi?.gdrivePause && (
+                  <button onClick={() => void run(async () => setGd(await desktopApi.gdrivePause!(t.id)))}>Pause</button>
+                )}
+                {(t.status === 'paused' || t.status === 'failed') && desktopApi?.gdriveResume && (
+                  <button className="primary" onClick={() => void run(async () => setGd(await desktopApi.gdriveResume!(t.id)))}>
+                    Resume
+                  </button>
+                )}
+                {desktopApi?.gdriveRemoveTransfer && (
+                  <button onClick={() => void run(async () => setGd(await desktopApi.gdriveRemoveTransfer!(t.id)))}>Remove</button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 }
 
 export function GoogleDrive({ run }: { run: Run }) {
   const desktopApi = window.meshdrop.gdriveState ? window.meshdrop : null;
   const [subTab, setSubTab] = useState<SubTab>('browse');
+  const [selectedUploadBatch, setSelectedUploadBatch] = useState('all');
+  const [selectedDownloadBatch, setSelectedDownloadBatch] = useState('all');
   const [gd, setGd] = useState<GDriveStateView | null>(null);
   const [crumbs, setCrumbs] = useState<Crumb[]>([{ id: 'root', name: 'My Drive' }]);
   const [files, setFiles] = useState<GDriveFileView[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [deleteAfter, setDeleteAfter] = useState(false);
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
 
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
@@ -170,11 +375,13 @@ export function GoogleDrive({ run }: { run: Run }) {
   useEffect(() => {
     if (!desktopApi?.gdriveState) return;
     const active = gd?.transfers.some((t) => t.status === 'active');
-    if (!active && subTab !== 'transfers' && subTab !== 'live') return;
+    if (!active && subTab !== 'uploads' && subTab !== 'downloads' && subTab !== 'live') return;
     const id = setInterval(() => void desktopApi.gdriveState!().then(setGd).catch(() => {}), 1500);
     return () => clearInterval(id);
   }, [desktopApi, gd?.transfers, subTab]);
 
+  const uploads = (gd?.transfers ?? []).filter((t) => t.direction === 'upload');
+  const downloads = (gd?.transfers ?? []).filter((t) => t.direction === 'download');
   const usagePct = gd && gd.quotaLimitBytes > 0 ? Math.min(100, (gd.quotaUsageBytes / gd.quotaLimitBytes) * 100) : 0;
 
   return (
@@ -184,8 +391,11 @@ export function GoogleDrive({ run }: { run: Run }) {
           <button className={subTab === 'browse' ? 'primary' : ''} onClick={() => setSubTab('browse')}>
             Online Drive
           </button>
-          <button className={subTab === 'transfers' ? 'primary' : ''} onClick={() => setSubTab('transfers')}>
-            Transfers {gd?.transfers.some((t) => t.status === 'active') ? '• Live' : ''}
+          <button className={subTab === 'uploads' ? 'primary' : ''} onClick={() => setSubTab('uploads')}>
+            Uploads ({uploads.length}){uploads.some((t) => t.status === 'active') ? ' • Live' : ''}
+          </button>
+          <button className={subTab === 'downloads' ? 'primary' : ''} onClick={() => setSubTab('downloads')}>
+            Downloads ({downloads.length}){downloads.some((t) => t.status === 'active') ? ' • Live' : ''}
           </button>
           {desktopApi && (
             <button className={subTab === 'live' ? 'primary' : ''} onClick={() => setSubTab('live')}>
@@ -193,7 +403,7 @@ export function GoogleDrive({ run }: { run: Run }) {
             </button>
           )}
           <button className={subTab === 'setup' ? 'primary' : ''} onClick={() => setSubTab('setup')}>
-            Harbor Files & Setup
+            Harbor Files &amp; Setup
           </button>
         </div>
         {gd?.authenticated && (
@@ -214,8 +424,8 @@ export function GoogleDrive({ run }: { run: Run }) {
           {!isSignedIn ? (
             <div className="card">
               <p>
-                <strong>Sign in with Google</strong> to browse your whole Drive online-only, run dual-lane parallel uploads, auto-resume 100–200 GB files
-                across PC reboots, and free up local disk space.
+                <strong>Sign in with Google</strong> to browse all 5 TB online-only, run parallel uploads &amp; downloads that survive PC restarts,
+                live-sync folders, and mount Drive in Harbor Files.
               </p>
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                 {desktopApi?.gdriveAuthStart && (
@@ -231,10 +441,8 @@ export function GoogleDrive({ run }: { run: Run }) {
                     Connect Google Drive
                   </button>
                 )}
-                {desktopApi && (
-                  <button onClick={() => void run(() => refreshState(), 'Refreshed')}>Refresh</button>
-                )}
-                <button onClick={() => setSubTab('setup')}>Setup & Harbor Files</button>
+                {desktopApi && <button onClick={() => void run(() => refreshState(), 'Refreshed')}>Refresh</button>}
+                <button onClick={() => setSubTab('setup')}>Setup &amp; Harbor Files</button>
               </div>
             </div>
           ) : (
@@ -242,7 +450,7 @@ export function GoogleDrive({ run }: { run: Run }) {
               <div className="row" style={{ marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
                 <input
                   className="grow"
-                  placeholder="Search your Google Drive..."
+                  placeholder="Search all 5 TB on Google Drive..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   onKeyDown={(e) => {
@@ -261,14 +469,15 @@ export function GoogleDrive({ run }: { run: Run }) {
                           const destLabel = crumbs.map((c) => c.name).join(' / ');
                           const r = await desktopApi.gdriveUploadFolder!(folder, currentFolder.id, deleteAfter, destLabel);
                           await refreshState();
-                          setSubTab('transfers');
-                          return `Queued ${r.queued} file(s) into "${currentFolder.name}"${deleteAfter ? ' (will verify MD5 & free local space)' : ''}`;
+                          setSelectedUploadBatch(r.batchId);
+                          setSubTab('uploads');
+                          return `Started upload tab (${r.queued} files) into "${currentFolder.name}"`;
                         })
                       }
                     >
                       Upload Folder Here
                     </button>
-                    <HelpTip text="Uploads a local folder and all its subfolders into the Google Drive folder you currently have open, using fast parallel lanes." />
+                    <HelpTip text="Uploads a local folder and its subfolders into the open Drive folder in its own Upload tab so you can pause or cancel just this upload." />
                   </span>
                 )}
                 {desktopApi?.gdriveUploadFile && (
@@ -279,34 +488,69 @@ export function GoogleDrive({ run }: { run: Run }) {
                           const picked = await window.meshdrop.pickFiles();
                           if (!picked.length) return;
                           const destLabel = crumbs.map((c) => c.name).join(' / ');
-                          for (const p of picked) await desktopApi.gdriveUploadFile!(p, currentFolder.id, deleteAfter, destLabel);
+                          const batchId = `files-${Date.now()}`;
+                          const batchName = picked.length === 1 ? picked[0]!.split(/[\\/]/).pop()! : `${picked.length} files`;
+                          for (const p of picked) {
+                            await desktopApi.gdriveUploadFile!(p, currentFolder.id, deleteAfter, destLabel, batchId, batchName);
+                          }
                           await refreshState();
-                          setSubTab('transfers');
-                          return `Queued ${picked.length} reboot-safe file upload(s)`;
+                          setSelectedUploadBatch(batchId);
+                          setSubTab('uploads');
+                          return `Started reboot-safe upload tab for ${picked.length} file(s)`;
                         })
                       }
                     >
-                      Upload Huge File(s)
+                      Upload File(s) Here
                     </button>
-                    <HelpTip text="Best for 100–200 GB files. Saves progress every chunk so if you shut down your PC, it resumes automatically from the exact byte when you boot back up." />
+                    <HelpTip text="Upload one or more files (even 100–200 GB) in their own Upload tab. Progress saves every chunk and resumes automatically after PC restart." />
                   </span>
                 )}
                 {desktopApi?.gdriveCreateFolder && (
+                  <button onClick={() => setNewFolderOpen((v) => !v)}>+ New Folder</button>
+                )}
+              </div>
+
+              {newFolderOpen && desktopApi?.gdriveCreateFolder && (
+                <div className="card row" style={{ marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
+                  <input
+                    className="grow"
+                    autoFocus
+                    placeholder={`New folder name inside "${currentFolder.name}"...`}
+                    value={newFolderName}
+                    onChange={(e) => setNewFolderName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && newFolderName.trim()) {
+                        const name = newFolderName.trim();
+                        void run(async () => {
+                          await desktopApi.gdriveCreateFolder!(name, currentFolder.id);
+                          setNewFolderName('');
+                          setNewFolderOpen(false);
+                          await loadFiles();
+                          return `Created folder "${name}"`;
+                        });
+                      }
+                    }}
+                  />
                   <button
+                    className="primary"
+                    disabled={!newFolderName.trim()}
                     onClick={() => {
-                      const name = window.prompt('New folder name inside ' + currentFolder.name + ':');
-                      if (!name?.trim()) return;
+                      const name = newFolderName.trim();
+                      if (!name) return;
                       void run(async () => {
-                        await desktopApi.gdriveCreateFolder!(name.trim(), currentFolder.id);
+                        await desktopApi.gdriveCreateFolder!(name, currentFolder.id);
+                        setNewFolderName('');
+                        setNewFolderOpen(false);
                         await loadFiles();
-                        return `Created "${name.trim()}"`;
+                        return `Created folder "${name}"`;
                       });
                     }}
                   >
-                    New Folder
+                    Create
                   </button>
-                )}
-              </div>
+                  <button onClick={() => setNewFolderOpen(false)}>Cancel</button>
+                </div>
+              )}
 
               {desktopApi && (
                 <div className="row" style={{ marginBottom: 10, gap: 8, alignItems: 'center' }}>
@@ -314,13 +558,13 @@ export function GoogleDrive({ run }: { run: Run }) {
                     <input type="checkbox" checked={deleteAfter} onChange={(e) => setDeleteAfter(e.target.checked)} />
                     <span>Delete local offline copies after MD5 verification (keep online-only on Drive)</span>
                   </label>
-                  <HelpTip text="After each file finishes uploading, MeshDrop checks its MD5 hash against Google Drive. Only when they match 100% does it delete the local copy to free up your disk." />
+                  <HelpTip text="Off by default for safety. When enabled, MeshDrop verifies each file's MD5 checksum against Google Drive before deleting the local copy." />
                 </div>
               )}
 
               <div className="row space" style={{ marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
                 <div className="row" style={{ gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <span className="muted" style={{ fontSize: 12 }}>Upload target:</span>
+                  <span className="muted" style={{ fontSize: 12 }}>Current folder:</span>
                   {crumbs.map((c, idx) => (
                     <span key={c.id}>
                       {idx > 0 && ' / '}
@@ -329,7 +573,7 @@ export function GoogleDrive({ run }: { run: Run }) {
                       </button>
                     </span>
                   ))}
-                  <HelpTip text="Click any folder below (or New Folder) to open it first—uploads always go inside the folder shown here." />
+                  <HelpTip text="Click any folder below to open it. Uploads and New Folder always go inside the folder shown here." />
                 </div>
                 <span className="muted">Online-only · {files.length} items</span>
               </div>
@@ -341,7 +585,7 @@ export function GoogleDrive({ run }: { run: Run }) {
               ) : (
                 <ul className="list">
                   {files.map((f) => (
-                    <li key={f.id} className="row space">
+                    <li key={f.id} className="row space" style={{ gap: 6 }}>
                       <span
                         className="grow"
                         style={{ cursor: f.isFolder ? 'pointer' : 'default', fontWeight: f.isFolder ? 600 : 400 }}
@@ -356,14 +600,33 @@ export function GoogleDrive({ run }: { run: Run }) {
                         {f.name}
                       </span>
                       <span className="muted">{f.isFolder ? 'Folder' : fmtBytes(f.size)}</span>
+                      {f.isFolder && desktopApi?.gdriveDownloadFolder && (
+                        <button
+                          onClick={() =>
+                            void run(async () => {
+                              const dest = await window.meshdrop.pickFolder();
+                              if (!dest) return;
+                              const r = await desktopApi.gdriveDownloadFolder!(f.id, f.name, dest);
+                              await refreshState();
+                              setSelectedDownloadBatch(r.batchId);
+                              setSubTab('downloads');
+                              return `Started fast reboot-safe download (${r.queued} files) for "${f.name}"`;
+                            })
+                          }
+                        >
+                          Download Folder
+                        </button>
+                      )}
                       {!f.isFolder && desktopApi?.gdriveDownloadFile && (
                         <button
                           onClick={() =>
                             void run(async () => {
-                              await desktopApi.gdriveDownloadFile!(f.id, f.name, f.size);
+                              const dest = await window.meshdrop.pickFolder();
+                              const t = await desktopApi.gdriveDownloadFile!(f.id, f.name, f.size, dest || undefined);
                               await refreshState();
-                              setSubTab('transfers');
-                              return `Started reboot-safe download: ${f.name}`;
+                              setSelectedDownloadBatch(t.batchId);
+                              setSubTab('downloads');
+                              return `Started fast reboot-safe download: ${f.name}`;
                             })
                           }
                         >
@@ -394,124 +657,26 @@ export function GoogleDrive({ run }: { run: Run }) {
         </>
       )}
 
-      {subTab === 'transfers' && (
-        <div>
-          <div className="row space" style={{ marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
-            <p className="muted" style={{ margin: 0 }}>
-              Large uploads and downloads persist across PC shutdowns and automatically resume from the exact byte when MeshDrop starts on boot.
-            </p>
-            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-              {desktopApi?.gdrivePauseAll && gd?.transfers.some((t) => t.status === 'active') && (
-                <span className="row" style={{ gap: 4 }}>
-                  <button onClick={() => void run(async () => setGd(await desktopApi.gdrivePauseAll!()), 'Paused all transfers')}>
-                    Pause All
-                  </button>
-                  <HelpTip text="Temporarily pauses all active uploads and downloads. You can resume them later from the exact byte." />
-                </span>
-              )}
-              {desktopApi?.gdriveResumeAll && gd?.transfers.some((t) => t.status === 'paused' || t.status === 'failed') && (
-                <span className="row" style={{ gap: 4 }}>
-                  <button className="primary" onClick={() => void run(async () => setGd(await desktopApi.gdriveResumeAll!()), 'Resumed all transfers')}>
-                    Resume All
-                  </button>
-                  <HelpTip text="Resumes all paused or failed uploads and downloads cleanly in parallel." />
-                </span>
-              )}
-              {desktopApi?.gdriveCancelAll && gd?.transfers.some((t) => t.status !== 'completed') && (
-                <span className="row" style={{ gap: 4 }}>
-                  <button
-                    className="danger"
-                    onClick={() => {
-                      if (!window.confirm('Cancel and remove all active/queued uploads and downloads permanently?')) return;
-                      void run(async () => {
-                        setGd(await desktopApi.gdriveCancelAll!());
-                        return 'Cancelled all active transfers';
-                      });
-                    }}
-                  >
-                    Cancel All
-                  </button>
-                  <HelpTip text="Permanently stops and removes all active, paused, or failed transfers from the queue." />
-                </span>
-              )}
-            </div>
-          </div>
-          {!gd?.transfers.length ? (
-            <p className="muted">No active or recent Drive transfers yet.</p>
-          ) : (() => {
-            const rank = (s: string) => (s === 'active' ? 0 : s === 'paused' ? 1 : s === 'failed' ? 2 : 3);
-            const sorted = [...gd.transfers].sort((a, b) => rank(a.status) - rank(b.status));
-            const batch = gd.transfers.filter((t) => t.status === 'active' || t.status === 'paused');
-            const batchTotal = batch.reduce((s, t) => s + t.totalBytes, 0);
-            const batchDone = batch.reduce((s, t) => s + t.doneBytes, 0);
-            const batchSpeed = batch.reduce((s, t) => s + (t.status === 'active' ? t.speedBps : 0), 0);
-            const batchPct = batchTotal > 0 ? Math.min(100, (batchDone / batchTotal) * 100) : 0;
-            const batchEta = fmtEta(batchTotal - batchDone, batchSpeed);
-            return (
-              <>
-                {batch.length > 0 && (
-                  <div className="card" style={{ marginBottom: 12 }}>
-                    <div className="row space" style={{ flexWrap: 'wrap', gap: 6 }}>
-                      <strong>Overall Progress ({batch.length} remaining)</strong>
-                      <span className="muted">
-                        <strong>{batchPct.toFixed(1)}%</strong> · {fmtBytes(batchDone)} / {fmtBytes(batchTotal)}
-                        {batchSpeed > 0 ? ` · ${fmtBytes(batchSpeed)}/s` : ''}
-                        {batchEta ? ` · Total ${batchEta}` : ''}
-                      </span>
-                    </div>
-                    <div style={{ width: '100%', height: 8, borderRadius: 999, background: 'rgba(148,163,184,0.2)', overflow: 'hidden', marginTop: 8 }}>
-                      <div style={{ width: `${batchPct}%`, height: '100%', background: 'linear-gradient(90deg,#3b82f6,#10b981)', transition: 'width 0.25s' }} />
-                    </div>
-                  </div>
-                )}
-                <ul className="list">
-                  {sorted.map((t) => {
-                    const pct = t.totalBytes > 0 ? Math.min(100, (t.doneBytes / t.totalBytes) * 100) : t.status === 'completed' ? 100 : 0;
-                    const eta = t.status === 'active' ? fmtEta(t.totalBytes - t.doneBytes, t.speedBps) : '';
-                    return (
-                      <li key={t.id} className="card" style={{ marginBottom: 8, opacity: t.status === 'completed' ? 0.72 : 1 }}>
-                        <div className="row space" style={{ flexWrap: 'wrap', gap: 6 }}>
-                          <strong>
-                            [{t.direction.toUpperCase()}] {t.fileName}
-                          </strong>
-                          <span className="muted">
-                            {t.status} · <strong>{pct.toFixed(1)}%</strong> ({fmtBytes(t.doneBytes)} / {fmtBytes(t.totalBytes)})
-                            {t.speedBps > 0 ? ` · ${fmtBytes(t.speedBps)}/s` : ''}
-                            {eta ? ` · ${eta}` : ''}
-                          </span>
-                        </div>
-                        <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-                          From: <code>{parentDirOf(t.localPath)}</code>
-                          {t.driveFolderName ? <> → To: <strong>{t.driveFolderName}</strong></> : null}
-                        </div>
-                        <div style={{ width: '100%', height: 7, borderRadius: 999, background: 'rgba(148,163,184,0.2)', overflow: 'hidden', marginTop: 8 }}>
-                          <div style={{ width: `${pct}%`, height: '100%', background: 'linear-gradient(90deg,#3b82f6,#10b981)', transition: 'width 0.25s' }} />
-                        </div>
-                        <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
-                          {t.message}
-                          {t.deleteLocalAfter ? ' · Auto-delete local after MD5 verify' : ''}
-                        </div>
-                        <div className="row" style={{ marginTop: 8, gap: 6 }}>
-                          {t.status === 'active' && desktopApi?.gdrivePause && (
-                            <button onClick={() => void run(async () => setGd(await desktopApi.gdrivePause!(t.id)))}>Pause</button>
-                          )}
-                          {(t.status === 'paused' || t.status === 'failed') && desktopApi?.gdriveResume && (
-                            <button className="primary" onClick={() => void run(async () => setGd(await desktopApi.gdriveResume!(t.id)))}>
-                              Resume
-                            </button>
-                          )}
-                          {desktopApi?.gdriveRemoveTransfer && (
-                            <button onClick={() => void run(async () => setGd(await desktopApi.gdriveRemoveTransfer!(t.id)))}>Remove</button>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </>
-            );
-          })()}
-        </div>
+      {subTab === 'uploads' && (
+        <BatchQueueView
+          direction="upload"
+          items={uploads}
+          selectedBatch={selectedUploadBatch}
+          onSelectBatch={setSelectedUploadBatch}
+          run={run}
+          setGd={setGd}
+        />
+      )}
+
+      {subTab === 'downloads' && (
+        <BatchQueueView
+          direction="download"
+          items={downloads}
+          selectedBatch={selectedDownloadBatch}
+          onSelectBatch={setSelectedDownloadBatch}
+          run={run}
+          setGd={setGd}
+        />
       )}
 
       {subTab === 'live' && desktopApi && (
@@ -555,9 +720,7 @@ export function GoogleDrive({ run }: { run: Run }) {
                       </div>
                     </div>
                     <div className="row" style={{ gap: 6 }}>
-                      <button onClick={() => void run(async () => setGd(await desktopApi.gdriveLiveSyncNow!(r.id)), 'Synced')}>
-                        Sync now
-                      </button>
+                      <button onClick={() => void run(async () => setGd(await desktopApi.gdriveLiveSyncNow!(r.id)), 'Synced')}>Sync now</button>
                       <button className="danger" onClick={() => void run(async () => setGd(await desktopApi.gdriveLiveRemove!(r.id)), 'Stopped')}>
                         Remove
                       </button>
@@ -574,7 +737,7 @@ export function GoogleDrive({ run }: { run: Run }) {
         <div className="card">
           {desktopApi ? (
             <>
-              <h3 style={{ marginTop: 0 }}>Google Drive Account & Parallel Engine</h3>
+              <h3 style={{ marginTop: 0 }}>Google Drive Account &amp; Parallel Engine</h3>
               <p className="muted">
                 OAuth is pre-configured—just click <strong>Connect Google Drive</strong> to sign in with any Google account.
               </p>
@@ -607,7 +770,7 @@ export function GoogleDrive({ run }: { run: Run }) {
                 <label className="row" style={{ gap: 4 }}>
                   Large streams:{' '}
                   <input type="number" min={1} max={8} value={largeConc} onChange={(e) => setLargeConc(Number(e.target.value))} style={{ width: 64 }} />
-                  <HelpTip text="How many large files (>= 5 MB) upload simultaneously in parallel." />
+                  <HelpTip text="How many large files (>= 5 MB) upload or download simultaneously in parallel." />
                 </label>
                 <label className="row" style={{ gap: 4 }}>
                   Chunk MB:{' '}
@@ -645,13 +808,13 @@ export function GoogleDrive({ run }: { run: Run }) {
               <hr />
               <h3>
                 Harbor Files Virtual Drive{' '}
-                <HelpTip text="Lets Harbor Files (or any file manager) browse and open your whole online Google Drive without storing offline copies on your SSD." />
+                <HelpTip text="Lets Harbor Files (or any file manager) browse and open all 5 TB of your online Google Drive without storing offline copies on your SSD." />
               </h3>
               <p className="muted">
                 <strong>Option 1 — Built-in WebDAV (works immediately):</strong> Open{' '}
-                <code>{gd?.config.webdavUrl ?? 'dav://127.0.0.1:47295/webdav/'}</code> in Harbor Files (or click <em>Google Drive (MeshDrop)</em> in Harbor Files&apos; sidebar).
+                <code>{gd?.config.webdavUrl ?? 'dav://127.0.0.1:47295/webdav/'}</code> in Harbor Files (or click <em>Google Drive</em> in Harbor Files&apos; sidebar).
               </p>
-              <div className="row" style={{ marginBottom: 10, gap: 8 }}>
+              <div className="row" style={{ marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
                 <button
                   onClick={() => {
                     void navigator.clipboard?.writeText(gd?.config.webdavUrl ?? 'dav://127.0.0.1:47295/webdav/');
@@ -659,6 +822,18 @@ export function GoogleDrive({ run }: { run: Run }) {
                 >
                   Copy WebDAV URL
                 </button>
+                <button
+                  className="danger"
+                  onClick={() =>
+                    void run(async () => {
+                      setGd(await desktopApi.gdriveMountStop!());
+                      return 'Unmounted Google Drive from Harbor Files';
+                    })
+                  }
+                >
+                  Unmount Drive
+                </button>
+                <HelpTip text="Cleanly unmounts Google Drive from Harbor Files (both WebDAV GVFS mount and rclone FUSE mount)." />
               </div>
               <p className="muted">
                 <strong>Option 2 — Native FUSE Folder (rclone):</strong>{' '}
@@ -667,21 +842,15 @@ export function GoogleDrive({ run }: { run: Run }) {
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                 <input value={rcloneRemote} onChange={(e) => setRcloneRemote(e.target.value)} style={{ width: 110 }} />
                 <input className="grow" value={mountPath} onChange={(e) => setMountPath(e.target.value)} />
-                {gd?.mount.mounted ? (
-                  <button className="danger" onClick={() => void run(async () => setGd(await desktopApi.gdriveMountStop!()), 'Unmounted')}>
-                    Unmount
-                  </button>
-                ) : (
-                  <button onClick={() => void run(async () => setGd(await desktopApi.gdriveMountStart!()), 'Mounted for Harbor Files')}>
-                    Mount for Harbor Files
-                  </button>
-                )}
+                <button onClick={() => void run(async () => setGd(await desktopApi.gdriveMountStart!()), 'Mounted for Harbor Files')}>
+                  Mount for Harbor Files
+                </button>
               </div>
             </>
           ) : (
             <>
               <h3 style={{ marginTop: 0 }}>Android Google Drive Access</h3>
-              <p className="muted">Paste a Google Drive OAuth access token to browse your Drive directly from MeshDrop on Android.</p>
+              <p className="muted">Paste a Google Drive OAuth access token to browse your 5 TB Drive directly from MeshDrop on Android.</p>
               <div className="row" style={{ gap: 8 }}>
                 <input
                   className="grow"

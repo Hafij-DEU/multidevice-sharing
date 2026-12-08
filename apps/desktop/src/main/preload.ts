@@ -18,7 +18,7 @@ const api = {
       'importRecovery', 'setSettings', 'openInbox', 'reveal', 'openFile', 'thumb', 'unpair', 'takeSharedItems', 'registerClipboardShortcut', 'openConfigFolder',
       'guestStart', 'guestEnd', 'guestShare', 'guestUnshare', 'guestAccept', 'guestReject', 'linkCreate', 'linkRevoke', 'reachDetect', 'reachSet', 'syncPut', 'syncRemove', 'syncNow', 'openSyncFolder',
       'setLang',
-      'gdriveState', 'gdriveSaveConfig', 'gdriveAuthStart', 'gdriveLogout', 'gdriveRefreshAbout', 'gdriveList', 'gdriveCreateFolder', 'gdriveTrash', 'gdriveUploadFolder', 'gdriveUploadFile', 'gdriveDownloadFile', 'gdrivePause', 'gdriveResume', 'gdriveRemoveTransfer', 'gdrivePauseAll', 'gdriveResumeAll', 'gdriveCancelAll', 'gdriveLiveAdd', 'gdriveLiveRemove', 'gdriveLiveSyncNow', 'gdriveMountStart', 'gdriveMountStop',
+      'gdriveState', 'gdriveSaveConfig', 'gdriveAuthStart', 'gdriveLogout', 'gdriveRefreshAbout', 'gdriveList', 'gdriveCreateFolder', 'gdriveTrash', 'gdriveUploadFolder', 'gdriveUploadFile', 'gdriveDownloadFile', 'gdriveDownloadFolder', 'gdrivePause', 'gdriveResume', 'gdriveRemoveTransfer', 'gdrivePauseBatch', 'gdriveResumeBatch', 'gdriveCancelBatch', 'gdrivePauseAll', 'gdriveResumeAll', 'gdriveCancelAll', 'gdriveLiveAdd', 'gdriveLiveRemove', 'gdriveLiveSyncNow', 'gdriveMountStart', 'gdriveMountStop',
     ].map((m) => [m, call(m)]),
   ),
 };
