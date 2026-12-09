@@ -662,14 +662,6 @@ export function Home({
                 <button type="button" className="primary" onClick={() => go({ tab: 'Send' })}>
                   {t('Send files')}
                 </button>
-                <button type="button" onClick={() => go({ sub: 'Devices' })}>
-                  {t('Connect another')}
-                </button>
-                {state.guest && (
-                  <button type="button" onClick={() => go({ sub: 'Guests' })}>
-                    {t('Share with another PC')}
-                  </button>
-                )}
               </div>
             </div>
             <div className="tablet-hero-art" aria-hidden="true">
