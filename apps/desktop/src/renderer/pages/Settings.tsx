@@ -191,6 +191,21 @@ function Hotspot({ state, run }: { state: AppState; run: Run }) {
 
 /** About: who made MeshDrop and where to find them. */
 export function About() {
+  const [nativeInfo, setNativeInfo] = useState<{ engine?: string; arch?: string; threads?: number } | null>(null);
+  useEffect(() => {
+    const fn = (window.meshdrop as { nativeEngineInfo?: () => Promise<string> }).nativeEngineInfo;
+    if (!fn) return;
+    void fn().then(
+      (raw) => {
+        try {
+          setNativeInfo(JSON.parse(raw));
+        } catch {
+          /* ignore */
+        }
+      },
+      () => undefined,
+    );
+  }, []);
   const link = (href: string, text = href) => (
     <a href={href} target="_blank" rel="noreferrer">{text}</a>
   );
@@ -198,6 +213,14 @@ export function About() {
     <>
       <h2>{t('About')}</h2>
       <p><b>MeshDrop</b> {__APP_VERSION__}</p>
+      {nativeInfo?.engine && (
+        <p>
+          <b>{t('Native Engine:')}</b>{' '}
+          {nativeInfo.engine === 'rust'
+            ? `Rust (${nativeInfo.arch ?? 'aarch64'}, ${nativeInfo.threads ?? 1} threads · SHA-256/MD5/UDP)`
+            : nativeInfo.engine}
+        </p>
+      )}
       <p>{t('Developed by Md. Hafijur Rahman')}</p>
       <p>{t('GitHub:')} {link('https://github.com/Hafij-DEU/multidevice-sharing')}</p>
       <p>{t('License: GPL-3.0')}</p>
@@ -332,9 +355,17 @@ export function AppearancePage() {
   const [tabletDock, setTabletDock] = useState<'auto' | 'always' | 'off'>(
     () => (localStorage.getItem('md.tablet.dock') as 'auto' | 'always' | 'off' | null) ?? 'auto',
   );
+  const [settingsFab, setSettingsFab] = useState<boolean>(
+    () => localStorage.getItem('md.settings.fab') !== 'off',
+  );
   const pickTabletDock = (v: 'auto' | 'always' | 'off') => {
     setTabletDock(v);
     localStorage.setItem('md.tablet.dock', v);
+    window.dispatchEvent(new Event('md-tablet-dock'));
+  };
+  const toggleSettingsFab = (on: boolean) => {
+    setSettingsFab(on);
+    localStorage.setItem('md.settings.fab', on ? 'on' : 'off');
     window.dispatchEvent(new Event('md-tablet-dock'));
   };
   return (
@@ -367,6 +398,12 @@ export function AppearancePage() {
               </button>
             ))}
           </div>
+        </Row>
+        <Row
+          label={mark('Floating settings button')}
+          hint={t('Show a quick Settings button at the bottom-right corner on phone and tablet')}
+        >
+          <input type="checkbox" checked={settingsFab} onChange={(e) => toggleSettingsFab(e.target.checked)} />
         </Row>
         <Row label={mark('Feature pictures')} hint={hidden ? t('{n} dismissed', { n: hidden }) : t('The pictures at the top of the pages')}>
           <button

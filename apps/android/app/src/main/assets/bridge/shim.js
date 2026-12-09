@@ -46,9 +46,9 @@
     'setLang', 'qrShareStatus', 'qrShareSetEnabled', 'qrShareSend', 'qrShareReceive', 'qrShareStop', 'qrShareOpen',
     'fsCall', 'fsGet', 'fsPut', 'fsPermission', 'fsOpenApp', 'fsDavUrl',
     'gdriveAndroidAuth', 'gdriveAndroidRefresh', 'gdriveAndroidSetToken',
-    'gdriveAndroidTransfers', 'gdriveAndroidUpload', 'gdriveAndroidDownload',
+    'gdriveAndroidTransfers', 'gdriveAndroidList', 'gdriveAndroidCreateFolder', 'gdriveAndroidUpload', 'gdriveAndroidDownload', 'gdriveAndroidDownloadFolder',
     'gdriveAndroidPause', 'gdriveAndroidResume', 'gdriveAndroidCancel', 'gdriveAndroidClearDone',
-    'extendoScan', 'extendoLaunch', 'wifiDebugStatus',
+    'extendoScan', 'extendoLaunch', 'wifiDebugStatus', 'nativeEngineInfo',
   ]) {
     api[m] = call(m);
   }

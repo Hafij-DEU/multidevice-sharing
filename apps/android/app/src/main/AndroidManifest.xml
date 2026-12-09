@@ -49,7 +49,6 @@
     <queries>
         <package android:name="io.github.hafijbge.extendo" />
         <package android:name="com.hafij.harborfiles" />
-        <package android:name="com.hafij.harborfiles" />
     </queries>
 
     <application

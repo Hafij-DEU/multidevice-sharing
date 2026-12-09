@@ -77,14 +77,20 @@ type AndroidDriveJob = {
   doneBytes: number;
   status: 'active' | 'paused' | 'completed' | 'failed';
   error?: string;
+  verified?: boolean;
+  verifiedAlgo?: string;
+  rustEngine?: boolean;
 };
 type AndroidDriveBridge = {
   gdriveAndroidAuth?: () => Promise<{ accessToken?: string; refreshToken?: string; expiresIn?: number }>;
   gdriveAndroidRefresh?: (refreshToken: string) => Promise<{ accessToken?: string; expiresIn?: number }>;
   gdriveAndroidSetToken?: (accessToken: string, refreshToken: string) => Promise<boolean>;
+  gdriveAndroidList?: (parentId: string, search: string) => Promise<GDriveFileView[]>;
+  gdriveAndroidCreateFolder?: (name: string, parentId: string) => Promise<{ id: string; name: string }>;
   gdriveAndroidTransfers?: () => Promise<AndroidDriveJob[]>;
   gdriveAndroidUpload?: (uris: string[], parentId: string) => Promise<{ queued: number }>;
   gdriveAndroidDownload?: (fileId: string, fileName: string, size: number) => Promise<{ id: string; path: string }>;
+  gdriveAndroidDownloadFolder?: (folderId: string, folderName: string) => Promise<{ queued: number; path: string }>;
   gdriveAndroidPause?: (id: string) => Promise<boolean>;
   gdriveAndroidResume?: (id: string) => Promise<boolean>;
   gdriveAndroidCancel?: (id: string) => Promise<boolean>;
@@ -627,6 +633,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
   const [rcloneRemote, setRcloneRemote] = useState('gdrive:');
   const [androidToken, setAndroidToken] = useState(() => localStorage.getItem(ANDROID_TOKEN_KEY) ?? '');
   const [androidJobs, setAndroidJobs] = useState<AndroidDriveJob[]>([]);
+  const [androidListErr, setAndroidListErr] = useState('');
   const androidBridge = !desktopApi ? (window.meshdrop as AndroidDriveBridge) : null;
 
   useEffect(() => {
@@ -658,16 +665,29 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
   const loadFiles = useCallback(
     async (folderId = currentFolder.id, q = search) => {
       setLoading(true);
+      setAndroidListErr('');
       try {
         if (desktopApi?.gdriveList) {
           setFiles(await desktopApi.gdriveList(folderId, q));
         } else if (androidToken.trim()) {
+          const bridge = window.meshdrop as AndroidDriveBridge;
+          const rt = localStorage.getItem(ANDROID_REFRESH_KEY)?.trim() ?? '';
+          if (bridge.gdriveAndroidList) {
+            await bridge.gdriveAndroidSetToken?.(androidToken.trim(), rt).catch(() => {});
+            try {
+              const items = await bridge.gdriveAndroidList(folderId, q);
+              setFiles(Array.isArray(items) ? items : []);
+              return;
+            } catch (e) {
+              const msg = e instanceof Error ? e.message : String(e);
+              setAndroidListErr(msg);
+              throw e;
+            }
+          }
           try {
             setFiles(await directList(androidToken.trim(), folderId, q));
           } catch (e) {
             const msg = e instanceof Error ? e.message : String(e);
-            const rt = localStorage.getItem(ANDROID_REFRESH_KEY)?.trim();
-            const bridge = window.meshdrop as AndroidDriveBridge;
             if (msg.includes('401') && rt && bridge.gdriveAndroidRefresh) {
               const refreshed = await bridge.gdriveAndroidRefresh(rt);
               if (refreshed?.accessToken && refreshed.accessToken !== androidToken.trim()) {
@@ -677,6 +697,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                 return;
               }
             }
+            setAndroidListErr(msg);
             throw e;
           }
         }
@@ -759,8 +780,14 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
       .filter((e) => e.items.length > 0 && e.items.every((x) => x.status === 'completed'))
       .sort((a, b) => b.updatedAt - a.updatedAt);
   })();
-  const activeUploadCount = uploads.filter((t) => t.status !== 'completed').length;
-  const activeDownloadCount = downloads.filter((t) => t.status !== 'completed').length;
+  const androidUploads = androidJobs.filter((j) => j.direction === 'upload');
+  const androidDownloads = androidJobs.filter((j) => j.direction === 'download');
+  const activeUploadCount = desktopApi
+    ? uploads.filter((t) => t.status !== 'completed').length
+    : androidUploads.filter((j) => j.status !== 'completed').length;
+  const activeDownloadCount = desktopApi
+    ? downloads.filter((t) => t.status !== 'completed').length
+    : androidDownloads.filter((j) => j.status !== 'completed').length;
 
   return (
     <section>
@@ -998,10 +1025,10 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                       })
                     }
                   >
-                    Upload File(s)
+                    Upload into &ldquo;{currentFolder.name}&rdquo;
                   </button>
                 )}
-                {desktopApi?.gdriveCreateFolder && (
+                {(desktopApi?.gdriveCreateFolder || androidBridge?.gdriveAndroidCreateFolder) && (
                   <button onClick={() => setNewFolderOpen((v) => !v)}>+ New Folder</button>
                 )}
                 {desktopApi?.gdriveVerifyFolder && (
@@ -1023,7 +1050,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                 )}
               </div>
 
-              {newFolderOpen && desktopApi?.gdriveCreateFolder && (
+              {newFolderOpen && (desktopApi?.gdriveCreateFolder || androidBridge?.gdriveAndroidCreateFolder) && (
                 <div className="card row" style={{ marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
                   <input
                     className="grow"
@@ -1035,7 +1062,11 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                       if (e.key === 'Enter' && newFolderName.trim()) {
                         const name = newFolderName.trim();
                         void run(async () => {
-                          await desktopApi.gdriveCreateFolder!(name, currentFolder.id);
+                          if (desktopApi?.gdriveCreateFolder) {
+                            await desktopApi.gdriveCreateFolder(name, currentFolder.id);
+                          } else if (androidBridge?.gdriveAndroidCreateFolder) {
+                            await androidBridge.gdriveAndroidCreateFolder(name, currentFolder.id);
+                          }
                           setNewFolderName('');
                           setNewFolderOpen(false);
                           await loadFiles();
@@ -1051,7 +1082,11 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                       const name = newFolderName.trim();
                       if (!name) return;
                       void run(async () => {
-                        await desktopApi.gdriveCreateFolder!(name, currentFolder.id);
+                        if (desktopApi?.gdriveCreateFolder) {
+                          await desktopApi.gdriveCreateFolder(name, currentFolder.id);
+                        } else if (androidBridge?.gdriveAndroidCreateFolder) {
+                          await androidBridge.gdriveAndroidCreateFolder(name, currentFolder.id);
+                        }
                         setNewFolderName('');
                         setNewFolderOpen(false);
                         await loadFiles();
@@ -1088,8 +1123,34 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                   ))}
                   <HelpTip text="Click any folder below to open it. Uploads and New Folder always go inside the folder shown here." />
                 </div>
-                <span className="muted">Online-only · {files.length} items</span>
+                <span className="muted">
+                  Online-only · {files.length} items{!desktopApi ? ' · Downloads → Download/MeshDrop' : ''}
+                </span>
               </div>
+
+              {!desktopApi && androidListErr && (
+                <div className="card row space" style={{ marginBottom: 12, gap: 8, borderColor: 'rgba(239,68,68,0.45)' }}>
+                  <span style={{ fontSize: 13, color: '#ef4444' }}>Drive error: {androidListErr}</span>
+                  <div className="row" style={{ gap: 6 }}>
+                    <button onClick={() => void run(() => loadFiles(currentFolder.id, search))}>Retry</button>
+                    <button
+                      onClick={() =>
+                        void run(async () => {
+                          const res = await androidBridge?.gdriveAndroidAuth?.();
+                          if (res?.accessToken) {
+                            localStorage.setItem(ANDROID_TOKEN_KEY, res.accessToken);
+                            if (res.refreshToken) localStorage.setItem(ANDROID_REFRESH_KEY, res.refreshToken);
+                            setAndroidToken(res.accessToken);
+                            return 'Re-signed in to Google Drive';
+                          }
+                        })
+                      }
+                    >
+                      Re-sign in
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {!desktopApi && androidJobs.length > 0 && (
                 <div className="card" style={{ marginBottom: 12 }}>
@@ -1121,7 +1182,9 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                             </span>
                             <span className="muted" style={{ fontSize: 12 }}>
                               {j.status === 'completed'
-                                ? 'Done'
+                                ? j.verified
+                                  ? `✓ ${(j.verifiedAlgo || 'SHA-256').toUpperCase()}${j.rustEngine ? ' · Rust' : ''}`
+                                  : 'Done'
                                 : j.status === 'failed'
                                   ? `Failed${j.error ? `: ${j.error}` : ''}`
                                   : `${pct}% · ${fmtBytes(j.doneBytes)}${j.totalBytes ? ` / ${fmtBytes(j.totalBytes)}` : ''}`}
@@ -1208,6 +1271,22 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                           Download Folder
                         </button>
                       )}
+                      {f.isFolder && !desktopApi && androidBridge?.gdriveAndroidDownloadFolder && (
+                        <button
+                          onClick={() =>
+                            void run(async () => {
+                              const r = await androidBridge.gdriveAndroidDownloadFolder!(f.id, f.name);
+                              const list = await androidBridge.gdriveAndroidTransfers?.();
+                              if (list) setAndroidJobs(list);
+                              if (!r.queued) return `"${f.name}" has no downloadable files`;
+                              setSubTab('downloads');
+                              return `Downloading folder "${f.name}" (${r.queued} file(s)) to Download/MeshDrop/${f.name}`;
+                            })
+                          }
+                        >
+                          Download Folder
+                        </button>
+                      )}
                       {!f.isFolder && !desktopApi && androidBridge?.gdriveAndroidDownload && (
                         <button
                           onClick={() =>
@@ -1262,31 +1341,127 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
         </>
       )}
 
-      {subTab === 'uploads' && (
-        <BatchQueueView
-          direction="upload"
-          items={uploads}
-          selectedBatch={selectedUploadBatch}
-          onSelectBatch={setSelectedUploadBatch}
-          onOpenHistory={() => setSubTab('history')}
-          onVerifyBatch={runVerifyFolder}
-          verifying={verifying}
-          run={run}
-          setGd={setGd}
-        />
-      )}
+      {subTab === 'uploads' &&
+        (desktopApi ? (
+          <BatchQueueView
+            direction="upload"
+            items={uploads}
+            selectedBatch={selectedUploadBatch}
+            onSelectBatch={setSelectedUploadBatch}
+            onOpenHistory={() => setSubTab('history')}
+            onVerifyBatch={runVerifyFolder}
+            verifying={verifying}
+            run={run}
+            setGd={setGd}
+          />
+        ) : (
+          <div className="card">
+            <div className="row space" style={{ marginBottom: 8 }}>
+              <strong>Phone Uploads → &ldquo;{currentFolder.name}&rdquo;</strong>
+              <button
+                className="primary"
+                onClick={() =>
+                  void run(async () => {
+                    const picked = await window.meshdrop.pickFiles();
+                    if (!picked.length) return;
+                    const r = await androidBridge?.gdriveAndroidUpload?.(picked, currentFolder.id);
+                    const list = await androidBridge?.gdriveAndroidTransfers?.();
+                    if (list) setAndroidJobs(list);
+                    return `Queued ${r?.queued ?? 0} file(s) into "${currentFolder.name}"`;
+                  })
+                }
+              >
+                + Upload into &ldquo;{currentFolder.name}&rdquo;
+              </button>
+            </div>
+            {androidUploads.length === 0 ? (
+              <p className="muted" style={{ margin: 0 }}>
+                Open any folder in Online Drive, then tap Upload — progress survives phone restarts and verifies via Rust SHA-256.
+              </p>
+            ) : (
+              <ul className="list">
+                {androidUploads.map((j) => {
+                  const pct = j.totalBytes > 0 ? Math.min(100, Math.round((j.doneBytes / j.totalBytes) * 100)) : j.status === 'completed' ? 100 : 0;
+                  return (
+                    <li key={j.id} className="row space" style={{ gap: 8 }}>
+                      <span className="grow" style={{ fontWeight: 600 }}>⬆ {j.fileName}</span>
+                      <span className="muted" style={{ fontSize: 12 }}>
+                        {j.status === 'completed'
+                          ? j.verified
+                            ? `✓ ${(j.verifiedAlgo || 'SHA-256').toUpperCase()}${j.rustEngine ? ' · Rust' : ''}`
+                            : 'Done'
+                          : j.status === 'failed'
+                            ? `Failed${j.error ? `: ${j.error}` : ''}`
+                            : `${pct}% · ${fmtBytes(j.doneBytes)}`}
+                      </span>
+                      {j.status === 'active' && (
+                        <button onClick={() => void androidBridge?.gdriveAndroidPause?.(j.id).then(() => androidBridge?.gdriveAndroidTransfers?.().then(setAndroidJobs))}>Pause</button>
+                      )}
+                      {(j.status === 'paused' || j.status === 'failed') && (
+                        <button className="primary" onClick={() => void androidBridge?.gdriveAndroidResume?.(j.id).then(() => androidBridge?.gdriveAndroidTransfers?.().then(setAndroidJobs))}>Resume</button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        ))}
 
-      {subTab === 'downloads' && (
-        <BatchQueueView
-          direction="download"
-          items={downloads}
-          selectedBatch={selectedDownloadBatch}
-          onSelectBatch={setSelectedDownloadBatch}
-          onOpenHistory={() => setSubTab('history')}
-          run={run}
-          setGd={setGd}
-        />
-      )}
+      {subTab === 'downloads' &&
+        (desktopApi ? (
+          <BatchQueueView
+            direction="download"
+            items={downloads}
+            selectedBatch={selectedDownloadBatch}
+            onSelectBatch={setSelectedDownloadBatch}
+            onOpenHistory={() => setSubTab('history')}
+            run={run}
+            setGd={setGd}
+          />
+        ) : (
+          <div className="card">
+            <div className="row space" style={{ marginBottom: 8 }}>
+              <strong>Phone Downloads → Download/MeshDrop</strong>
+              {androidDownloads.some((j) => j.status === 'completed') && (
+                <button onClick={() => void androidBridge?.gdriveAndroidClearDone?.().then(() => androidBridge?.gdriveAndroidTransfers?.().then(setAndroidJobs))}>
+                  Clear done
+                </button>
+              )}
+            </div>
+            {androidDownloads.length === 0 ? (
+              <p className="muted" style={{ margin: 0 }}>
+                Tap Download on any file in Online Drive to save it to Download/MeshDrop (restart-safe, verified by Rust SHA-256).
+              </p>
+            ) : (
+              <ul className="list">
+                {androidDownloads.map((j) => {
+                  const pct = j.totalBytes > 0 ? Math.min(100, Math.round((j.doneBytes / j.totalBytes) * 100)) : j.status === 'completed' ? 100 : 0;
+                  return (
+                    <li key={j.id} className="row space" style={{ gap: 8 }}>
+                      <span className="grow" style={{ fontWeight: 600 }}>⬇ {j.fileName}</span>
+                      <span className="muted" style={{ fontSize: 12 }}>
+                        {j.status === 'completed'
+                          ? j.verified
+                            ? `✓ ${(j.verifiedAlgo || 'SHA-256').toUpperCase()}${j.rustEngine ? ' · Rust' : ''}`
+                            : 'Saved to Download/MeshDrop'
+                          : j.status === 'failed'
+                            ? `Failed${j.error ? `: ${j.error}` : ''}`
+                            : `${pct}% · ${fmtBytes(j.doneBytes)}`}
+                      </span>
+                      {j.status === 'active' && (
+                        <button onClick={() => void androidBridge?.gdriveAndroidPause?.(j.id).then(() => androidBridge?.gdriveAndroidTransfers?.().then(setAndroidJobs))}>Pause</button>
+                      )}
+                      {(j.status === 'paused' || j.status === 'failed') && (
+                        <button className="primary" onClick={() => void androidBridge?.gdriveAndroidResume?.(j.id).then(() => androidBridge?.gdriveAndroidTransfers?.().then(setAndroidJobs))}>Resume</button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        ))}
 
       {subTab === 'live' && desktopApi && (
         <div>

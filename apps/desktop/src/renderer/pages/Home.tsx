@@ -159,6 +159,16 @@ function DeviceSpotlight({ state, run, go, compact = false }: { state: AppState;
             );
           })}
         </div>
+        <div className="phone-devs-foot">
+          <button type="button" className="phone-devs-link" onClick={() => go({ sub: 'Devices' })}>
+            + {t('Connect another device')}
+          </button>
+          {state.guest && (
+            <button type="button" className="phone-devs-link" onClick={() => go({ sub: 'Guests' })}>
+              🌐 {t('Share with another PC')}
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -606,7 +616,9 @@ export function Home({
 
   const driveSummary = summarizeDrive(gd);
   const driveAtTop = Boolean(window.meshdrop.gdriveState) && (driveSummary.isSyncing || driveSummary.hasPaused);
-  const phoneCompact = android && !wide;
+  // All Android devices (both small phones and tablets) use the unified modern mobile Home layout;
+  // only the navigation shell differs by screen size (bottom dock on phone, sidebar + portrait dock on tablet).
+  const phoneCompact = android;
 
   // Phone-specific quick shortcuts (TwinDesk 4-icon Shortcuts bar, MeshDrop actions & theme)
   const phoneShortcuts: Tile[] = [
@@ -629,8 +641,59 @@ export function Home({
   ].slice(0, 4);
 
   if (phoneCompact) {
+    const trustedAll = state.devices.filter((d) => d.trusted && d.role !== 'localsend' && d.role !== 'addon');
+    const onlineAll = trustedAll.filter((d) => d.reach !== 'offline').length;
     return (
-      <section className="home phone-home">
+      <section className={`home phone-home${wide ? ' tablet-home' : ''}`}>
+        {wide && (
+          <div className="rcard tablet-hero" role="region" aria-label={t('Mesh status')}>
+            <div className="tablet-hero-copy">
+              <div className="tablet-hero-kicker">
+                <span className={`status-dot${onlineAll > 0 ? ' on' : ''}`} aria-hidden="true" />
+                {onlineAll > 0
+                  ? t('{n} online on your mesh', { n: onlineAll })
+                  : t('MeshDrop ready · waiting for nearby devices')}
+              </div>
+              <h1 className="tablet-hero-title">{state.self.alias}</h1>
+              <p className="muted tablet-hero-sub">
+                {t('Fast local file transfer, Google Drive, wireless second screen, and remote control across all your devices.')}
+              </p>
+              <div className="tablet-hero-actions">
+                <button type="button" className="primary" onClick={() => go({ tab: 'Send' })}>
+                  {t('Send files')}
+                </button>
+                <button type="button" onClick={() => go({ sub: 'Devices' })}>
+                  {t('Connect another')}
+                </button>
+                {state.guest && (
+                  <button type="button" onClick={() => go({ sub: 'Guests' })}>
+                    {t('Share with another PC')}
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="tablet-hero-art" aria-hidden="true">
+              <svg viewBox="0 0 180 120" fill="none">
+                <circle className="th-ring th-r1" cx="90" cy="60" r="24" />
+                <circle className="th-ring th-r2" cx="90" cy="60" r="42" />
+                <circle className="th-ring th-r3" cx="90" cy="60" r="56" />
+                <line className="th-link" x1="90" y1="60" x2="36" y2="34" />
+                <line className="th-link" x1="90" y1="60" x2="146" y2="38" />
+                <line className="th-link" x1="90" y1="60" x2="138" y2="92" />
+                <line className="th-link" x1="90" y1="60" x2="42" y2="88" />
+                <g className="th-node th-n1"><circle cx="36" cy="34" r="9" /><circle cx="36" cy="34" r="3.5" fill="#fff" /></g>
+                <g className="th-node th-n2"><circle cx="146" cy="38" r="9" /><circle cx="146" cy="38" r="3.5" fill="#fff" /></g>
+                <g className="th-node th-n3"><circle cx="138" cy="92" r="8" /><circle cx="138" cy="92" r="3" fill="#fff" /></g>
+                <g className="th-node th-n4"><circle cx="42" cy="88" r="8" /><circle cx="42" cy="88" r="3" fill="#fff" /></g>
+                <circle className="th-core" cx="90" cy="60" r="16" />
+                <circle cx="85" cy="60" r="2.6" fill="#fff" />
+                <circle cx="94" cy="55" r="2.6" fill="#fff" />
+                <circle cx="94" cy="65" r="2.6" fill="#fff" />
+                <path d="M87 60 L93 56 M87 60 L93 64" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
+              </svg>
+            </div>
+          </div>
+        )}
         {wifiDebugOn === false && !wdDismissed && (
           <div className="rcard wd-banner" role="region" aria-label={t('Wireless debugging')}>
             <div className="wd-banner-text">
@@ -668,58 +731,62 @@ export function Home({
           </button>
         )}
 
-        {/* 1. Connected device details card (compact: icon, name, link, battery bar, Send & Ring) */}
-        <DeviceSpotlight state={state} run={run} go={go} compact />
+        <div className={wide ? 'tablet-home-grid' : 'phone-home-stack'}>
+          {/* 1. Connected device details card (compact: icon, name, link, battery bar, Send & Ring) */}
+          <DeviceSpotlight state={state} run={run} go={go} compact />
 
-        {/* 2. Google Drive integration card (shown when Drive bridge is available) */}
-        <GoogleDriveHomeCard gd={gd} run={run} onRefreshGd={onRefreshGd} onOpenDrive={onOpenDrive} />
-
-        {/* 3. Shortcuts: Send Clipboard, Voice Note, Remote Control, Continue */}
-        <div className="rcard phone-shortcuts-card">
-          <div className="rcard-head">
-            <h2>{t('Shortcuts')}</h2>
-          </div>
-          <div className="phone-shortcuts-grid">
-            {phoneShortcuts.map((x) => (
-              <button
-                key={x.id}
-                type="button"
-                className="phone-shortcut-btn"
-                style={{ '--h': x.hue } as CSSProperties}
-                onClick={x.onOpen}
-              >
-                <span className="phone-shortcut-ico" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d={x.icon} />
-                  </svg>
-                </span>
-                <span className="phone-shortcut-label">{x.title}</span>
-              </button>
-            ))}
-          </div>
+          {/* 2. Google Drive integration card (shown when Drive bridge is available) */}
+          <GoogleDriveHomeCard gd={gd} run={run} onRefreshGd={onRefreshGd} onOpenDrive={onOpenDrive} />
         </div>
 
-        {/* 4. Most used tools */}
-        <div className="rcard phone-most-card">
-          <div className="rcard-head">
-            <h2>{t('Most used tools')}</h2>
-          </div>
-          <div className="phone-most-list">
-            {phoneMostUsed.map((f) => (
-              <button key={f.label} type="button" className="phone-most-row" onClick={f.onOpen}>
-                <span className="phone-most-ico" aria-hidden="true">
-                  {f.label === 'Google Drive' ? (
-                    <GoogleDriveLogo />
-                  ) : (
+        <div className={wide ? 'tablet-home-grid' : 'phone-home-stack'}>
+          {/* 3. Shortcuts: Send Clipboard, Voice Note, Remote Control, Continue */}
+          <div className="rcard phone-shortcuts-card">
+            <div className="rcard-head">
+              <h2>{t('Shortcuts')}</h2>
+            </div>
+            <div className="phone-shortcuts-grid">
+              {phoneShortcuts.map((x) => (
+                <button
+                  key={x.id}
+                  type="button"
+                  className="phone-shortcut-btn"
+                  style={{ '--h': x.hue } as CSSProperties}
+                  onClick={x.onOpen}
+                >
+                  <span className="phone-shortcut-ico" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d={f.icon} />
+                      <path d={x.icon} />
                     </svg>
-                  )}
-                </span>
-                <span className="phone-most-label">{t(f.label)}</span>
-                <span className="menu-chev" aria-hidden="true">›</span>
-              </button>
-            ))}
+                  </span>
+                  <span className="phone-shortcut-label">{x.title}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 4. Most used tools */}
+          <div className="rcard phone-most-card">
+            <div className="rcard-head">
+              <h2>{t('Most used tools')}</h2>
+            </div>
+            <div className="phone-most-list">
+              {phoneMostUsed.map((f) => (
+                <button key={f.label} type="button" className="phone-most-row" onClick={f.onOpen}>
+                  <span className="phone-most-ico" aria-hidden="true">
+                    {f.label === 'Google Drive' ? (
+                      <GoogleDriveLogo />
+                    ) : (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d={f.icon} />
+                      </svg>
+                    )}
+                  </span>
+                  <span className="phone-most-label">{t(f.label)}</span>
+                  <span className="menu-chev" aria-hidden="true">›</span>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </section>

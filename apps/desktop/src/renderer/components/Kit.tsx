@@ -109,8 +109,9 @@ export function Intro({ id, hint }: { id: PageId; hint?: string }) {
 }
 
 /** A page's head: icon, title, what it does, and (optional) its main switch on the right. */
-export function PageHead({ id, hint, back, onBack, toggle, extra }: {
+export function PageHead({ id, title, hint, back, onBack, toggle, extra }: {
   id: PageId;
+  title?: string;
   hint?: string;
   back?: string;
   onBack?: () => void;
@@ -130,7 +131,7 @@ export function PageHead({ id, hint, back, onBack, toggle, extra }: {
         <PageIcon id={id} size="md" />
         <div className="phead-text">
           <div className="phead-title">
-            <h1>{t(p.name)}</h1>
+            <h1>{t(title ?? p.name)}</h1>
             {toggle && (
               <label className={`phead-toggle${toggle.checked ? ' on' : ''}`}>
                 <Switch checked={toggle.checked} onChange={toggle.onChange} label={t(toggle.label)} disabled={toggle.disabled} />

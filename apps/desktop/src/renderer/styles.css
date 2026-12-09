@@ -611,13 +611,6 @@ body { background: var(--bg); }
 .picker-head .qp select { max-width: 7.5em; }
 @media (max-width: 859px) {
   html:not(.tablet) .qp-float { display: none; }
-  html:not(.tablet) .appbar .qp { height: 2.6rem; }
-  html:not(.tablet) .appbar .qp select { max-width: 6.5em; padding-inline: 30px 8px; }
-}
-@media (max-width: 420px) {
-  /* phones: icons only, the select still opens the full list */
-  .appbar .qp select { width: 2.6rem; padding-inline: 0; color: transparent; }
-  .appbar .qp svg { inset-inline-start: auto; left: 50%; translate: -50% 0; }
 }
 
 

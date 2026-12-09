@@ -11,3 +11,5 @@ apps/desktop/dist-linux/
 apps/desktop/dist-win/
 addons/share/dist-deb/
 apps/desktop/build/engines/
+
+apps/android/rust-core/target/

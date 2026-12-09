@@ -202,6 +202,16 @@ public final class Bridge {
             }
             case "gdriveAndroidTransfers":
                 return AndroidGDriveTransfer.of(activity).list();
+            case "gdriveAndroidList": {
+                String parentId = args.size() > 0 && args.get(0) != null ? String.valueOf(args.get(0)) : "root";
+                String search = args.size() > 1 && args.get(1) != null ? String.valueOf(args.get(1)) : "";
+                return AndroidGDriveTransfer.of(activity).listFiles(parentId, search);
+            }
+            case "gdriveAndroidCreateFolder": {
+                String name = args.size() > 0 && args.get(0) != null ? String.valueOf(args.get(0)) : "New Folder";
+                String parentId = args.size() > 1 && args.get(1) != null ? String.valueOf(args.get(1)) : "root";
+                return AndroidGDriveTransfer.of(activity).createFolder(name, parentId);
+            }
             case "gdriveAndroidUpload": {
                 @SuppressWarnings("unchecked")
                 List<Object> raw = (List<Object>) args.get(0);
@@ -215,6 +225,11 @@ public final class Bridge {
                 String fileName = args.size() > 1 && args.get(1) != null ? String.valueOf(args.get(1)) : "download";
                 long size = args.size() > 2 && args.get(2) instanceof Number ? ((Number) args.get(2)).longValue() : 0L;
                 return AndroidGDriveTransfer.of(activity).enqueueDownload(fileId, fileName, size);
+            }
+            case "gdriveAndroidDownloadFolder": {
+                String folderId = String.valueOf(args.get(0));
+                String folderName = args.size() > 1 && args.get(1) != null ? String.valueOf(args.get(1)) : "DriveFolder";
+                return AndroidGDriveTransfer.of(activity).enqueueDownloadFolder(folderId, folderName);
             }
             case "gdriveAndroidPause":
                 AndroidGDriveTransfer.of(activity).pause(String.valueOf(args.get(0)));
@@ -261,6 +276,8 @@ public final class Bridge {
                 int wifiAdb = android.provider.Settings.Global.getInt(activity.getContentResolver(), "adb_wifi_enabled", 0);
                 return wifiAdb == 1;
             }
+            case "nativeEngineInfo":
+                return NativeEngine.infoJson();
             default:
                 AppController c = core.controller;
                 return c.call(method, args);

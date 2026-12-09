@@ -59,6 +59,9 @@ final class AndroidGDriveTransfer {
         long doneBytes;
         String status; // "active" | "paused" | "completed" | "failed"
         String error;
+        boolean verified;
+        String verifiedAlgo;
+        boolean rustEngine;
         long updatedAt;
     }
 
@@ -108,10 +111,114 @@ final class AndroidGDriveTransfer {
             m.put("doneBytes", j.doneBytes);
             m.put("status", j.status);
             m.put("error", j.error == null ? "" : j.error);
+            m.put("verified", j.verified);
+            m.put("verifiedAlgo", j.verifiedAlgo == null ? "" : j.verifiedAlgo);
+            m.put("rustEngine", j.rustEngine);
             m.put("updatedAt", j.updatedAt);
             out.add(m);
         }
         return out;
+    }
+
+    /** Native HTTPS Drive folder listing (bypasses WebView CORS + auto-refreshes expired tokens). */
+    List<Map<String, Object>> listFiles(String parentId, String search) throws Exception {
+        String token = getAccessToken(false);
+        String pid = (parentId == null || parentId.isEmpty()) ? "root" : parentId;
+        String q = (search != null && !search.trim().isEmpty())
+                ? "trashed = false and name contains '" + search.trim().replace("'", "\\'") + "'"
+                : "'" + pid.replace("'", "\\'") + "' in parents and trashed = false";
+        String urlStr = "https://www.googleapis.com/drive/v3/files"
+                + "?q=" + java.net.URLEncoder.encode(q, "UTF-8")
+                + "&pageSize=200"
+                + "&orderBy=" + java.net.URLEncoder.encode("folder,name_natural", "UTF-8")
+                + "&fields=" + java.net.URLEncoder.encode("files(id,name,mimeType,size,md5Checksum,sha256Checksum,modifiedTime)", "UTF-8")
+                + "&supportsAllDrives=true&includeItemsFromAllDrives=true";
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(15_000);
+            conn.setReadTimeout(20_000);
+            conn.setRequestProperty("Authorization", "Bearer " + token);
+            int code = conn.getResponseCode();
+            if (code == 401 && attempt == 0) {
+                conn.disconnect();
+                token = getAccessToken(true);
+                continue;
+            }
+            InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+            String body = is != null ? new String(is.readAllBytes(), StandardCharsets.UTF_8) : "";
+            conn.disconnect();
+            if (code < 200 || code >= 300) {
+                String msg = "Drive error (" + code + ")";
+                try {
+                    String em = new JSONObject(body).optJSONObject("error").optString("message", "");
+                    if (!em.isEmpty()) msg = em;
+                } catch (Exception ignored) {}
+                throw new IllegalStateException(msg);
+            }
+            JSONArray arr = new JSONObject(body).optJSONArray("files");
+            List<Map<String, Object>> out = new ArrayList<>();
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject f = arr.getJSONObject(i);
+                    String mime = f.optString("mimeType", "");
+                    Map<String, Object> m = new HashMap<>();
+                    m.put("id", f.optString("id", ""));
+                    m.put("name", f.optString("name", ""));
+                    m.put("mimeType", mime);
+                    m.put("size", Long.parseLong(f.optString("size", "0").isEmpty() ? "0" : f.optString("size", "0")));
+                    m.put("md5Checksum", f.optString("md5Checksum", ""));
+                    m.put("modifiedTime", f.optString("modifiedTime", ""));
+                    m.put("isFolder", "application/vnd.google-apps.folder".equals(mime));
+                    out.add(m);
+                }
+            }
+            return out;
+        }
+        return new ArrayList<>();
+    }
+
+    /** Creates a new folder in Google Drive inside parentId. */
+    Map<String, Object> createFolder(String name, String parentId) throws Exception {
+        String token = getAccessToken(false);
+        JSONObject meta = new JSONObject();
+        meta.put("name", name);
+        meta.put("mimeType", "application/vnd.google-apps.folder");
+        if (parentId != null && !parentId.isEmpty() && !"root".equals(parentId)) {
+            JSONArray parents = new JSONArray();
+            parents.put(parentId);
+            meta.put("parents", parents);
+        }
+        byte[] body = meta.toString().getBytes(StandardCharsets.UTF_8);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            HttpURLConnection conn = (HttpURLConnection) new URL("https://www.googleapis.com/drive/v3/files?fields=id,name").openConnection();
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setConnectTimeout(15_000);
+            conn.setReadTimeout(15_000);
+            conn.setRequestProperty("Authorization", "Bearer " + token);
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(body);
+            }
+            int code = conn.getResponseCode();
+            if (code == 401 && attempt == 0) {
+                conn.disconnect();
+                token = getAccessToken(true);
+                continue;
+            }
+            InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+            String resp = is != null ? new String(is.readAllBytes(), StandardCharsets.UTF_8) : "";
+            conn.disconnect();
+            if (code < 200 || code >= 300) throw new IllegalStateException("Create folder failed (HTTP " + code + ")");
+            JSONObject o = new JSONObject(resp);
+            Map<String, Object> r = new HashMap<>();
+            r.put("id", o.optString("id", ""));
+            r.put("name", o.optString("name", name));
+            return r;
+        }
+        throw new IllegalStateException("Create folder failed");
     }
 
     synchronized Map<String, Object> enqueueUploads(List<String> uris, String parentId) {
@@ -163,7 +270,7 @@ final class AndroidGDriveTransfer {
         j.fileName = (fileName == null || fileName.isEmpty()) ? "download" : fileName;
         File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MeshDrop");
         dir.mkdirs();
-        j.localUri = new File(dir, j.fileName).getAbsolutePath();
+        j.localUri = new File(dir, sanitizeSegment(j.fileName)).getAbsolutePath();
         j.totalBytes = size;
         j.doneBytes = 0;
         j.status = "active";
@@ -175,6 +282,98 @@ final class AndroidGDriveTransfer {
         r.put("id", j.id);
         r.put("path", j.localUri);
         return r;
+    }
+
+    /** Recursively lists a Google Drive folder (with pagination) and queues every file into Download/MeshDrop/<folderName>/... */
+    Map<String, Object> enqueueDownloadFolder(String folderId, String folderName) throws Exception {
+        String safeRoot = sanitizeSegment((folderName == null || folderName.isEmpty()) ? "DriveFolder" : folderName);
+        File baseDir = new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MeshDrop"), safeRoot);
+        baseDir.mkdirs();
+        List<Job> queued = new ArrayList<>();
+        collectFolderDownloads(folderId, baseDir, safeRoot, queued);
+        synchronized (this) {
+            for (int i = queued.size() - 1; i >= 0; i--) {
+                Job j = queued.get(i);
+                jobs.add(0, j);
+            }
+            saveJobs();
+            for (Job j : queued) schedule(j);
+        }
+        Map<String, Object> r = new HashMap<>();
+        r.put("queued", queued.size());
+        r.put("path", baseDir.getAbsolutePath());
+        return r;
+    }
+
+    private void collectFolderDownloads(String folderId, File localDir, String relPrefix, List<Job> out) throws Exception {
+        localDir.mkdirs();
+        String pageToken = null;
+        do {
+            String token = getAccessToken(false);
+            String q = "'" + folderId.replace("'", "\\'") + "' in parents and trashed = false";
+            StringBuilder urlSb = new StringBuilder("https://www.googleapis.com/drive/v3/files")
+                    .append("?q=").append(java.net.URLEncoder.encode(q, "UTF-8"))
+                    .append("&pageSize=200")
+                    .append("&orderBy=").append(java.net.URLEncoder.encode("folder,name_natural", "UTF-8"))
+                    .append("&fields=").append(java.net.URLEncoder.encode("nextPageToken,files(id,name,mimeType,size)", "UTF-8"))
+                    .append("&supportsAllDrives=true&includeItemsFromAllDrives=true");
+            if (pageToken != null && !pageToken.isEmpty()) {
+                urlSb.append("&pageToken=").append(java.net.URLEncoder.encode(pageToken, "UTF-8"));
+            }
+            JSONObject page = null;
+            for (int attempt = 0; attempt < 2; attempt++) {
+                HttpURLConnection conn = (HttpURLConnection) new URL(urlSb.toString()).openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(15_000);
+                conn.setReadTimeout(20_000);
+                conn.setRequestProperty("Authorization", "Bearer " + token);
+                int code = conn.getResponseCode();
+                if (code == 401 && attempt == 0) {
+                    conn.disconnect();
+                    token = getAccessToken(true);
+                    continue;
+                }
+                InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+                String body = is != null ? new String(is.readAllBytes(), StandardCharsets.UTF_8) : "";
+                conn.disconnect();
+                if (code < 200 || code >= 300) throw new IllegalStateException("Drive folder scan failed (HTTP " + code + ")");
+                page = new JSONObject(body);
+                break;
+            }
+            if (page == null) break;
+            JSONArray arr = page.optJSONArray("files");
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject f = arr.getJSONObject(i);
+                    String id = f.optString("id", "");
+                    String name = sanitizeSegment(f.optString("name", "file"));
+                    String mime = f.optString("mimeType", "");
+                    if ("application/vnd.google-apps.folder".equals(mime)) {
+                        collectFolderDownloads(id, new File(localDir, name), relPrefix + "/" + name, out);
+                    } else if (!mime.startsWith("application/vnd.google-apps.")) {
+                        long size = Long.parseLong(f.optString("size", "0").isEmpty() ? "0" : f.optString("size", "0"));
+                        Job j = new Job();
+                        j.id = UUID.randomUUID().toString();
+                        j.direction = "download";
+                        j.driveFileId = id;
+                        j.fileName = relPrefix + "/" + name;
+                        j.localUri = new File(localDir, name).getAbsolutePath();
+                        j.totalBytes = size;
+                        j.doneBytes = 0;
+                        j.status = "active";
+                        j.updatedAt = System.currentTimeMillis();
+                        out.add(j);
+                    }
+                }
+            }
+            pageToken = page.optString("nextPageToken", "");
+        } while (!pageToken.isEmpty());
+    }
+
+    private static String sanitizeSegment(String name) {
+        String s = (name == null ? "file" : name).replace('/', '_').replace('\\', '_').trim();
+        if (s.isEmpty() || ".".equals(s) || "..".equals(s)) return "file";
+        return s;
     }
 
     synchronized void pause(String id) {
@@ -297,8 +496,17 @@ final class AndroidGDriveTransfer {
                     os.write(buf, 0, got);
                 }
                 int code = conn.getResponseCode();
+                String respBody = "";
+                if (code == 200 || code == 201) {
+                    try (InputStream ris = conn.getInputStream()) {
+                        respBody = new String(ris.readAllBytes(), StandardCharsets.UTF_8);
+                    } catch (Exception ignored) {}
+                }
                 conn.disconnect();
                 if (code == 200 || code == 201) {
+                    String uploadedId = "";
+                    try { uploadedId = new JSONObject(respBody).optString("id", ""); } catch (Exception ignored) {}
+                    verifyTransfer(j, uploadedId, token);
                     synchronized (this) {
                         j.doneBytes = end + 1;
                         if (j.totalBytes <= 0) j.totalBytes = j.doneBytes;
@@ -438,6 +646,7 @@ final class AndroidGDriveTransfer {
             }
             if (target.exists()) target.delete();
             part.renameTo(target);
+            verifyTransfer(j, j.driveFileId, token);
             synchronized (this) {
                 if (j.totalBytes <= 0) j.totalBytes = j.doneBytes;
                 j.status = "completed";
@@ -447,6 +656,35 @@ final class AndroidGDriveTransfer {
             }
             return;
         }
+    }
+
+    /** Verifies completed upload/download using native Rust single-pass SHA-256 + MD5 against Google Drive. */
+    private void verifyTransfer(Job j, String driveId, String token) {
+        if (driveId == null || driveId.isEmpty()) return;
+        try {
+            NativeEngine.FileHashes local = NativeEngine.hashUri(ctx, j.localUri);
+            j.rustEngine = local.rust;
+            HttpURLConnection meta = (HttpURLConnection) new URL(
+                    "https://www.googleapis.com/drive/v3/files/" + driveId + "?fields=sha256Checksum,md5Checksum").openConnection();
+            meta.setRequestProperty("Authorization", "Bearer " + token);
+            meta.setConnectTimeout(15_000);
+            meta.setReadTimeout(15_000);
+            int code = meta.getResponseCode();
+            if (code >= 200 && code < 300) {
+                String body = new String(meta.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                JSONObject o = new JSONObject(body);
+                String rSha = o.optString("sha256Checksum", "");
+                String rMd5 = o.optString("md5Checksum", "");
+                if (!rSha.isEmpty() && rSha.equalsIgnoreCase(local.sha256)) {
+                    j.verified = true;
+                    j.verifiedAlgo = "sha256";
+                } else if (!rMd5.isEmpty() && rMd5.equalsIgnoreCase(local.md5)) {
+                    j.verified = true;
+                    j.verifiedAlgo = "md5";
+                }
+            }
+            meta.disconnect();
+        } catch (Exception ignored) {}
     }
 
     private static int readFully(InputStream in, byte[] buf) throws Exception {
@@ -476,6 +714,9 @@ final class AndroidGDriveTransfer {
                 j.doneBytes = o.optLong("doneBytes", 0);
                 j.status = o.optString("status", "paused");
                 j.error = o.optString("error", "");
+                j.verified = o.optBoolean("verified", false);
+                j.verifiedAlgo = o.optString("verifiedAlgo", "");
+                j.rustEngine = o.optBoolean("rustEngine", false);
                 j.updatedAt = o.optLong("updatedAt", 0);
                 jobs.add(j);
             }
@@ -500,6 +741,9 @@ final class AndroidGDriveTransfer {
                 o.put("doneBytes", j.doneBytes);
                 o.put("status", j.status);
                 o.put("error", j.error == null ? "" : j.error);
+                o.put("verified", j.verified);
+                o.put("verifiedAlgo", j.verifiedAlgo == null ? "" : j.verifiedAlgo);
+                o.put("rustEngine", j.rustEngine);
                 o.put("updatedAt", j.updatedAt);
                 arr.put(o);
             }

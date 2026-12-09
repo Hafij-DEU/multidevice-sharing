@@ -1117,8 +1117,91 @@ button.ext-key-card:hover { transform: translateY(-1px); border-color: color-mix
 
 /* Android tablets take the wide (sidebar) layout at any width */
 html.tablet .sidebar .nav { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; margin: 0 -6px; padding: 0 6px; }
-html.tablet .app > .content { padding-top: 26px; }
-html.tablet .subpage .phead-main { padding-inline-end: 250px; }
+html.tablet .app { grid-template-rows: auto 1fr; }
+html.tablet .sidebar { grid-column: 1; grid-row: 1 / -1; }
+html.tablet .qp-float { display: none !important; }
+html.tablet .appbar {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: sticky;
+  top: 0;
+  z-index: 9;
+  padding: 10px 20px;
+  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+html.tablet .appbar .brand { flex: 1; padding: 0; font-size: 1.15rem; }
+html.tablet .appbar .logo { width: 30px; height: 30px; }
+html.tablet .appbar .quick-prefs { gap: 6px; flex: none; }
+html.tablet .appbar .qp {
+  position: relative !important;
+  flex: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  max-height: 38px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+}
+html.tablet .appbar .qp select {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  opacity: 0 !important;
+  cursor: pointer;
+}
+html.tablet .appbar .qp svg {
+  position: static !important;
+  inset: auto !important;
+  left: auto !important;
+  top: auto !important;
+  translate: none !important;
+  transform: none !important;
+  width: 18px !important;
+  height: 18px !important;
+  display: block !important;
+  margin: 0 !important;
+  color: var(--accent);
+  pointer-events: none;
+}
+html.tablet .appbar .icon-btn {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0 !important;
+  border-radius: 12px;
+  display: inline-grid !important;
+  place-items: center !important;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+}
+html.tablet .appbar .icon-btn svg { width: 18px; height: 18px; display: block; margin: 0; }
+html.tablet .appbar .icon-btn.active { color: #fff; background: var(--grad); border-color: transparent; }
+html.tablet .app > .content { grid-column: 2; grid-row: 2; padding-top: 16px !important; }
+html.tablet .subpage .phead-main { padding-inline-end: 0; }
 /* A tablet held upright: the sidebar becomes a slim rail of icons with small names */
 @media (max-width: 859px) {
   html.tablet .app { grid-template-columns: 96px minmax(0, 1fr); }
@@ -1234,6 +1317,23 @@ button.dfiles-row:hover, .dfiles-row:hover { background: color-mix(in srgb, var(
   place-items: center;
 }
 .phone-dev-ring svg { width: 15px; height: 15px; }
+.phone-devs-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+.phone-devs-link {
+  flex: 1 1 130px;
+  padding: 7px 10px !important;
+  min-height: 0 !important;
+  font-size: 12.5px !important;
+  font-weight: 600;
+  border-radius: 10px !important;
+  text-align: center;
+}
 .phone-shortcuts-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .phone-shortcut-btn { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 4px; border-radius: 14px; border: 1px solid transparent; background: color-mix(in srgb, var(--panel) 65%, transparent); box-shadow: none; text-align: center; min-height: 0; }
 .phone-shortcut-btn:active { transform: scale(0.97); }
@@ -1529,4 +1629,125 @@ html.tablet.tablet-dock-on .content { padding-bottom: 6.8rem; }
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   color: var(--accent);
 }
+.tablet-float-dock .nav-item::before,
+.tablet-float-dock .nav-item.active::before { display: none !important; content: none !important; }
 .tablet-float-dock .nav-item .nav-icon { width: 20px; height: 20px; }
+
+/* Tablet Home animated MeshDrop Hub hero & responsive 2-column grid */
+.phone-home-stack { display: flex; flex-direction: column; gap: 11px; }
+.tablet-home-grid { display: grid; grid-template-columns: 1fr; gap: 12px; align-items: start; }
+@media (min-width: 780px) {
+  .tablet-home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.tablet-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px !important;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c1) 14%, var(--panel)), color-mix(in srgb, var(--c3) 10%, var(--panel))) !important;
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--border)) !important;
+  overflow: hidden;
+}
+.tablet-hero-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.tablet-hero-kicker { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 650; color: var(--accent); }
+.tablet-hero-title { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
+.tablet-hero-sub { margin: 0; font-size: 13px; line-height: 1.4; max-width: 48ch; }
+.tablet-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.tablet-hero-actions button { padding: 7px 14px; font-size: 13px; min-height: 0; }
+.tablet-hero-art { flex: none; width: 170px; height: 114px; }
+.tablet-hero-art svg { width: 100%; height: 100%; overflow: visible; }
+.th-ring { stroke: var(--accent); stroke-width: 1.3; opacity: 0.25; transform-origin: 90px 60px; animation: thPulse 3.6s ease-in-out infinite; }
+.th-r2 { animation-delay: 0.9s; opacity: 0.18; }
+.th-r3 { animation-delay: 1.8s; opacity: 0.12; }
+.th-link { stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: 4 4; opacity: 0.55; animation: thFlow 4s linear infinite; }
+.th-core { fill: var(--accent); filter: drop-shadow(0 4px 12px var(--glow)); }
+.th-node circle:first-child { fill: color-mix(in srgb, var(--c2) 82%, var(--accent)); }
+.th-n1 { animation: thFloat 3.4s ease-in-out infinite; }
+.th-n2 { animation: thFloat 3.8s ease-in-out 0.6s infinite; }
+.th-n3 { animation: thFloat 3.2s ease-in-out 1.2s infinite; }
+.th-n4 { animation: thFloat 4s ease-in-out 1.8s infinite; }
+@keyframes thPulse {
+  0%, 100% { transform: scale(0.96); opacity: 0.28; }
+  50% { transform: scale(1.06); opacity: 0.12; }
+}
+@keyframes thFlow {
+  to { stroke-dashoffset: -16; }
+}
+@keyframes thFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .th-ring, .th-link, .th-n1, .th-n2, .th-n3, .th-n4 { animation: none; }
+}
+
+/* Unified Settings tab bar on Android */
+.settings-hub-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 6px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+  border: 1px solid var(--border);
+}
+.settings-hub-tab {
+  padding: 7px 12px !important;
+  min-height: 0 !important;
+  border-radius: 11px !important;
+  border: 0 !important;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: none !important;
+}
+.settings-hub-tab.active {
+  background: var(--grad);
+  color: #fff;
+  box-shadow: 0 3px 10px var(--glow) !important;
+}
+
+/* Floating Settings FAB (bottom-right on Android phone & tablet) */
+.settings-fab {
+  position: fixed;
+  z-index: 13;
+  inset-inline-end: 16px;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  min-height: 46px;
+  padding: 0 !important;
+  border-radius: 16px;
+  display: grid !important;
+  place-items: center !important;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  backdrop-filter: blur(16px);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  color: var(--accent);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.22), 0 0 0 1px color-mix(in srgb, var(--panel) 50%, transparent);
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+.settings-fab:active { transform: scale(0.94); }
+.settings-fab.active {
+  background: var(--grad);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 8px 24px var(--glow);
+}
+.settings-fab svg { width: 21px; height: 21px; display: block; }
+html.tablet .settings-fab {
+  bottom: max(18px, env(safe-area-inset-bottom));
+  inset-inline-end: 20px;
+}
+html.tablet.tablet-dock-on .settings-fab {
+  bottom: calc(88px + env(safe-area-inset-bottom));
+}
+@media (orientation: portrait) {
+  html.tablet.tablet-dock-auto .settings-fab {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+}

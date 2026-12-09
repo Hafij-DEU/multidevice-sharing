@@ -114,6 +114,17 @@ function OffBody({ off, children }: { off: boolean; children: ReactNode }) {
   );
 }
 
+const SETTINGS_TABS: { id: Sub; label: string }[] = [
+  { id: 'General', label: mark('General') },
+  { id: 'Appearance', label: mark('Appearance') },
+  { id: 'Files', label: mark('Received files') },
+  { id: 'Clipboard', label: mark('Clipboard') },
+  { id: 'Notifications', label: mark('Notifications') },
+  { id: 'Network', label: mark('Network') },
+  { id: 'No Wi-Fi', label: mark('No Wi-Fi') },
+];
+const SETTINGS_TAB_IDS = new Set<Sub>(SETTINGS_TABS.map((x) => x.id));
+
 /** One sub page: its head (with the central on/off switch), picture and body. */
 function SubPage({
   sub,
@@ -284,11 +295,35 @@ function SubPage({
   }
 
   const pageHint = !android && sub === 'Remote' ? mark('Find a device and view or reply to notifications from your phones') : undefined;
+  const inSettingsHub = SETTINGS_TAB_IDS.has(sub);
 
   return (
     <div className={`subpage page-${sub.replace(/ /g, '-')}`}>
-      <PageHead id={sub} hint={pageHint} back={back} onBack={onBack} toggle={toggle} />
-      <Intro id={sub} hint={pageHint} />
+      <PageHead
+        id={inSettingsHub ? 'General' : sub}
+        title={inSettingsHub ? mark('Settings') : undefined}
+        hint={inSettingsHub ? mark('General, appearance, received files, clipboard, notifications, network and no Wi-Fi') : pageHint}
+        back={back}
+        onBack={onBack}
+        toggle={toggle}
+      />
+      {inSettingsHub && (
+        <div className="settings-hub-tabs" role="tablist" aria-label={t('Settings')}>
+          {SETTINGS_TABS.map((tabItem) => (
+            <button
+              key={tabItem.id}
+              type="button"
+              role="tab"
+              aria-selected={sub === tabItem.id}
+              className={`settings-hub-tab${sub === tabItem.id ? ' active' : ''}`}
+              onClick={() => go(tabItem.id)}
+            >
+              {t(tabItem.label)}
+            </button>
+          ))}
+        </div>
+      )}
+      {!inSettingsHub && <Intro id={sub} hint={pageHint} />}
       {sub === 'Messages' ? (
         <Messages state={state} run={run} />
       ) : sub === 'Calls' ? (
@@ -392,8 +427,14 @@ export function App() {
   const [tabletDock, setTabletDock] = useState<'auto' | 'always' | 'off'>(
     () => (localStorage.getItem('md.tablet.dock') as 'auto' | 'always' | 'off' | null) ?? 'auto',
   );
+  const [settingsFab, setSettingsFab] = useState<boolean>(
+    () => localStorage.getItem('md.settings.fab') !== 'off',
+  );
   useEffect(() => {
-    const syncDock = () => setTabletDock((localStorage.getItem('md.tablet.dock') as 'auto' | 'always' | 'off' | null) ?? 'auto');
+    const syncDock = () => {
+      setTabletDock((localStorage.getItem('md.tablet.dock') as 'auto' | 'always' | 'off' | null) ?? 'auto');
+      setSettingsFab(localStorage.getItem('md.settings.fab') !== 'off');
+    };
     window.addEventListener('md-tablet-dock', syncDock);
     return () => window.removeEventListener('md-tablet-dock', syncDock);
   }, []);
@@ -565,7 +606,11 @@ export function App() {
   }, [onboardingConnect, trusted.length]);
   const notes = (state?.phoneNotes ?? []).length;
   const missing = state ? permissionsMissing(state) : 0;
-  const isActive = (id: PageId) => !pickedDevice && (id === 'Home' || id === 'Send' || id === 'Received' ? tab === id : tab === 'More' && sub === id);
+  const isActive = (id: PageId) =>
+    !pickedDevice &&
+    (id === 'Home' || id === 'Send' || id === 'Received'
+      ? tab === id
+      : tab === 'More' && (id === 'General' ? sub !== null && SETTINGS_TAB_IDS.has(sub) : sub === id));
   // Home's "Most used": the four pages opened most here (at least 3 times), only those this device shows.
   const shown = new Set<string>(pages.map((p) => p.id));
   const frequent = Object.entries(usage)
@@ -600,6 +645,8 @@ export function App() {
             <span className="phone-hide">{t(p.name)}</span>
             <span className="phone-only-inline">{t('Transfer')}</span>
           </>
+        ) : p.id === 'General' ? (
+          t('Settings')
         ) : (
           t(p.name)
         )}
@@ -607,9 +654,14 @@ export function App() {
       {dot(p.id)}
     </button>
   );
+  // Centralize all settings pages (General, Appearance, Received files, Clipboard, Notifications,
+  // Network, No Wi-Fi) under one single "Settings" menu item across phone, tablet & desktop; About stays standalone.
+  const menuPages = pages.filter((p) => p.group !== 'settings' || p.id === 'General');
   // on a phone, the "phone" group holds what it does with the PC
   const groupName = (g: PageInfo['group']) => (g === 'phone' && state?.platform === 'android' ? mark('With your PC') : GROUP_NAME[g]);
-  const groups = (['main', 'phone', 'across', 'share', 'devices', 'settings', 'end'] as const).map((g) => ({ g, list: pages.filter((p) => p.group === g) })).filter((x) => x.list.length > 0);
+  const groups = (['main', 'phone', 'across', 'share', 'devices', 'settings', 'end'] as const)
+    .map((g) => ({ g, list: menuPages.filter((p) => p.group === g) }))
+    .filter((x) => x.list.length > 0);
   const search = (
     <Search
       pages={pages}
@@ -620,7 +672,9 @@ export function App() {
       }}
     />
   );
-  const sideDevices = [...trusted].filter((d) => d.role !== 'hub').sort((a, b) => Number(a.reach === 'offline') - Number(b.reach === 'offline'));
+  const sideDevices = [...trusted]
+    .filter((d) => state?.platform === 'android' || d.role !== 'hub')
+    .sort((a, b) => Number(a.reach === 'offline') - Number(b.reach === 'offline'));
   const activeDeviceView = pickedDevice ? (sideDevices.find((d) => d.deviceId === pickedDevice) ?? null) : null;
   const hasDesktopDrive = Boolean(window.meshdrop.gdriveState);
   const drivePinnedTop = hasDesktopDrive && (driveSummary.isSyncing || driveSummary.hasPaused);
@@ -832,7 +886,7 @@ export function App() {
             go={(to) => ('tab' in to ? open(to.tab) : openPage(to.sub === 'Settings' ? 'General' : (to.sub as PageId), 'Home'))}
           />
         ) : tab === 'Send' ? (
-          wide ? (
+          state.platform !== 'android' && wide ? (
             <Devices state={state} run={run} />
           ) : (
             <div className="phone-transfer-feed">
@@ -861,8 +915,12 @@ export function App() {
                         <button className="menu-item" onClick={() => open('More', p.id as Sub)}>
                           <PageIcon id={p.id} size="lg" />
                           <span className="menu-text">
-                            <span className="menu-title">{t(p.name)}</span>
-                            <span className="muted menu-hint">{t(p.hint)}</span>
+                            <span className="menu-title">{p.id === 'General' ? t('Settings') : t(p.name)}</span>
+                            <span className="muted menu-hint">
+                              {p.id === 'General'
+                                ? t('General, Appearance, Received files, Clipboard, Notifications, Network & No Wi-Fi')
+                                : t(p.hint)}
+                            </span>
                           </span>
                           {dot(p.id)}
                           <span className="menu-chev" aria-hidden="true">›</span>
@@ -919,6 +977,20 @@ export function App() {
             <span className="nav-label">{t('More')}</span>
           </button>
         </nav>
+      )}
+      {state?.platform === 'android' && settingsFab && !setup && (
+        <button
+          type="button"
+          className={`settings-fab${tab === 'More' && sub !== null && SETTINGS_TAB_IDS.has(sub) ? ' active' : ''}`}
+          aria-label={t('Settings')}
+          title={t('Settings')}
+          onClick={() => open('More', 'General', 'Home')}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
       )}
       {state && setup && (
         <Setup

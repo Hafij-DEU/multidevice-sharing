@@ -45,3 +45,8 @@
 -keep class io.github.hafijbge.meshdrop.KvmInjector { public static void main(java.lang.String[]); }
 -keep class io.github.hafijbge.meshdrop.engine.kvm.KvmKeys { *; }
 -keep public class io.github.hafijbge.meshdrop.KvmService
+
+# Rust native JNI core (libmeshdrop_native.so)
+-keep class io.github.hafijbge.meshdrop.NativeEngine {
+    native <methods>;
+}
