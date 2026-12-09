@@ -55,6 +55,23 @@ function DeviceSpotlight({ state, run, go, compact = false }: { state: AppState;
       /* ignore */
     }
   };
+  const [mirrorScreenOff, setMirrorScreenOff] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem('md.desk.screenOff');
+      return raw === null ? false : JSON.parse(raw) === true;
+    } catch {
+      return false;
+    }
+  });
+  const toggleMirrorScreenOff = () => {
+    const next = !mirrorScreenOff;
+    setMirrorScreenOff(next);
+    try {
+      localStorage.setItem('md.desk.screenOff', JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  };
 
   const active = trusted.find((d) => d.deviceId === pickedId) ?? onlineFirst;
   if (!active) {
@@ -238,6 +255,7 @@ function DeviceSpotlight({ state, run, go, compact = false }: { state: AppState;
                             fps: 60,
                             bitrate: 16,
                             audio: mirrorAudioPc,
+                            turnScreenOff: mirrorScreenOff,
                             stayAwake: true,
                           }),
                         )
@@ -252,6 +270,14 @@ function DeviceSpotlight({ state, run, go, compact = false }: { state: AppState;
                   onClick={toggleMirrorAudio}
                 >
                   {mirrorAudioPc ? t('Sound: PC') : t('Sound: Phone')}
+                </button>
+                <button
+                  type="button"
+                  className={mirrorScreenOff ? 'primary' : ''}
+                  title={t('Turn off the phone’s physical display while mirroring or opening apps')}
+                  onClick={toggleMirrorScreenOff}
+                >
+                  {mirrorScreenOff ? t('Screen: Off') : t('Screen: On')}
                 </button>
               </>
             )}
