@@ -399,9 +399,7 @@ export function ExtendoView({ state, run, running, logs, onChange }: { state: Ap
               <button key={d.serial} type="button" role="radio" aria-checked={d.serial === serial} className={`adesk-phone${d.serial === serial ? ' active' : ''}`} onClick={() => setPicked(d.serial)}>
                 <Ico d="M7 2h10v20H7zM11 18h2" size={16} />
                 <span>{d.model ?? d.serial}</span>
-                <span className="adesk-via">
-                  {/^[\d.]+:\d+$/.test(d.serial) || /_adb-tls-connect\._tcp|^adb-.*\._tcp/i.test(d.serial) ? t('Wi-Fi') : t('USB')}
-                </span>
+                <span className="adesk-via">{/^[\d.]+:\d+$/.test(d.serial) ? t('Wi-Fi') : t('USB')}</span>
               </button>
             ))}
             <button type="button" className="adesk-iconbtn" title={t('Look again')} aria-label={t('Look again')} onClick={() => void run(() => window.meshdrop.kvmAdbRefresh())}>
@@ -425,14 +423,6 @@ export function ExtendoView({ state, run, running, logs, onChange }: { state: Ap
                     {t('Its screen in a window on this PC; mouse and keyboard work on it')} · {MIRROR_RES.find(([v]) => v === m.res)?.[1] ? t(MIRROR_RES.find(([v]) => v === m.res)![1]) : m.res} · {m.fps} Hz
                   </span>
                 </span>
-                <button
-                  type="button"
-                  className={m.screenOff ? 'primary' : ''}
-                  title={t('Turn off the phone’s physical screen while mirroring')}
-                  onClick={() => setMirror({ screenOff: !m.screenOff })}
-                >
-                  {m.screenOff ? t('Phone screen: Off') : t('Phone screen: On')}
-                </button>
                 <button type="button" className="ext2-btn-main" onClick={mirror}>
                   {t('Show its screen')}
                 </button>
