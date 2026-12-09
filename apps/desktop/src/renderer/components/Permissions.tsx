@@ -182,7 +182,7 @@ export function Setup({ state, run, onDone }: { state: AppState; run: Run; onDon
           <Row label={mark('Language')}>
             <LanguageSelect />
           </Row>
-          <Row label={mark('Device name')} hint={t('How your other devices see this one')}>
+          <Row label={mark('Device name')} hint={t('How your other devices see this one')} stack>
             <input aria-label={mark('Device name')} value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
           </Row>
         </div>

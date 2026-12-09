@@ -368,12 +368,14 @@ export function App() {
   const [backTo, setBackTo] = useState<'Home' | 'More'>('More');
   const [usage, setUsage] = useState(readUsage);
   const [setup, setSetup] = useState(setupPending);
+  const [onboardingConnect, setOnboardingConnect] = useState(false);
   useEffect(() => {
     const on = () => setSetup(true);
     window.addEventListener(SETUP_EVENT, on);
     return () => window.removeEventListener(SETUP_EVENT, on);
   }, []);
   const open = (to: Tab, s: Sub | null = null, from: 'Home' | 'More' = 'More') => {
+    setPickedDevice(null);
     setTab(to);
     setSub(s);
     setBackTo(from);
@@ -387,9 +389,21 @@ export function App() {
   // the bottom tabs. "md.layout" (phone | tablet) overrides the guess.
   const forced = localStorage.getItem('md.layout');
   const tablet = state?.platform === 'android' && (forced ? forced === 'tablet' : Math.min(screen.width, screen.height) >= 600);
+  const [tabletDock, setTabletDock] = useState<'auto' | 'always' | 'off'>(
+    () => (localStorage.getItem('md.tablet.dock') as 'auto' | 'always' | 'off' | null) ?? 'auto',
+  );
   useEffect(() => {
-    document.documentElement.classList.toggle('tablet', tablet);
-  }, [tablet]);
+    const syncDock = () => setTabletDock((localStorage.getItem('md.tablet.dock') as 'auto' | 'always' | 'off' | null) ?? 'auto');
+    window.addEventListener('md-tablet-dock', syncDock);
+    return () => window.removeEventListener('md-tablet-dock', syncDock);
+  }, []);
+  useEffect(() => {
+    const cl = document.documentElement.classList;
+    cl.toggle('tablet', tablet);
+    cl.toggle('tablet-dock-auto', tablet && tabletDock === 'auto');
+    cl.toggle('tablet-dock-on', tablet && tabletDock === 'always');
+    cl.toggle('tablet-dock-off', tablet && tabletDock === 'off');
+  }, [tablet, tabletDock]);
   const wide = wideWindow || tablet;
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [pickedDevice, setPickedDevice] = useState<string | null>(null);
@@ -542,6 +556,13 @@ export function App() {
           : t('Receiving paused');
   const trusted = state ? state.devices.filter((d) => d.trusted && d.role !== 'localsend' && d.role !== 'addon') : [];
   const online = trusted.filter((d) => d.reach !== 'offline').length;
+  // First-time Android onboarding: once a device connects from the initial Connection page, return to Home.
+  useEffect(() => {
+    if (onboardingConnect && trusted.length > 0) {
+      setOnboardingConnect(false);
+      open('Home');
+    }
+  }, [onboardingConnect, trusted.length]);
   const notes = (state?.phoneNotes ?? []).length;
   const missing = state ? permissionsMissing(state) : 0;
   const isActive = (id: PageId) => !pickedDevice && (id === 'Home' || id === 'Send' || id === 'Received' ? tab === id : tab === 'More' && sub === id);
@@ -565,7 +586,7 @@ export function App() {
   const navButton = (p: PageInfo, core = false) => (
     <button
       key={p.id}
-      className={`nav-item${isActive(p.id) ? ' active' : ''}${core ? '' : ' side-only'}`}
+      className={`nav-item${isActive(p.id) ? ' active' : ''}${core ? '' : ' side-only'}${p.id === 'Received' ? ' phone-hide' : ''}`}
       onClick={() => {
         setPickedDevice(null);
         openPage(p.id);
@@ -573,7 +594,16 @@ export function App() {
       aria-current={isActive(p.id) ? 'page' : undefined}
     >
       <PageIcon id={p.id} />
-      <span className="nav-label">{t(p.name)}</span>
+      <span className="nav-label">
+        {p.id === 'Send' ? (
+          <>
+            <span className="phone-hide">{t(p.name)}</span>
+            <span className="phone-only-inline">{t('Transfer')}</span>
+          </>
+        ) : (
+          t(p.name)
+        )}
+      </span>
       {dot(p.id)}
     </button>
   );
@@ -723,9 +753,35 @@ export function App() {
               {list.map((p) => navButton(p, g === 'main'))}
             </div>
           ))}
-          <button className={`nav-item more-tab${tab === 'More' ? ' active' : ''}`} onClick={() => open('More')} aria-current={tab === 'More' && !sub ? 'page' : undefined}>
-            <Glyph d="M5 12h.01M12 12h.01M19 12h.01" className="nav-icon dots" />
-            <span>{t('More')}</span>
+          <button
+            className={`nav-item phone-only-tab${tab === 'More' && sub === 'Device files' ? ' active' : ''}`}
+            onClick={() => open('More', 'Device files')}
+            aria-current={tab === 'More' && sub === 'Device files' ? 'page' : undefined}
+          >
+            <span className="nav-pill" aria-hidden="true">
+              <Glyph d="M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5 12 16l2.5-2.5" className="nav-icon" />
+            </span>
+            <span className="nav-label">{t('Files')}</span>
+          </button>
+          <button
+            className={`nav-item phone-only-tab${tab === 'More' && sub === 'With PC' ? ' active' : ''}`}
+            onClick={() => open('More', 'With PC')}
+            aria-current={tab === 'More' && sub === 'With PC' ? 'page' : undefined}
+          >
+            <span className="nav-pill" aria-hidden="true">
+              <Glyph d="M2 4h13v10H2zM6 18h5M8.5 14v4M17 7h5v13h-5zM19.5 17h.01" className="nav-icon" />
+            </span>
+            <span className="nav-label">{t('Mirror')}</span>
+          </button>
+          <button
+            className={`nav-item more-tab${tab === 'More' && sub !== 'Device files' && sub !== 'With PC' ? ' active' : ''}`}
+            onClick={() => open('More')}
+            aria-current={tab === 'More' && !sub ? 'page' : undefined}
+          >
+            <span className="nav-pill" aria-hidden="true">
+              <Glyph d="M5 12h.01M12 12h.01M19 12h.01" className="nav-icon dots" />
+            </span>
+            <span className="nav-label">{t('More')}</span>
           </button>
         </nav>
         {state && <div className="side-only side-status muted">{status}</div>}
@@ -736,12 +792,22 @@ export function App() {
           MeshDrop
         </span>
         <QuickPrefs />
-        <button className="icon-btn" aria-label={notes ? t('{n} notifications from your phone', { n: notes }) : t('Notifications')} onClick={() => open('More', 'Remote')}>
-          <Glyph d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+        <button
+          className={`icon-btn${tab === 'More' && sub === 'Remote' ? ' active' : ''}`}
+          aria-label={notes ? t('{n} notifications from your phone', { n: notes }) : t('Remote control')}
+          title={t('Remote control')}
+          onClick={() => open('More', 'Remote', 'Home')}
+        >
+          <Glyph d="M7 3h10v18H7zM12 17h.01M10 7h4M9 11h6" />
           {notes > 0 && <span className="icon-badge">{notes}</span>}
         </button>
-        <button className="icon-btn" aria-label={t('Menu')} onClick={() => open('More')}>
-          <Glyph d="M12 5h.01M12 12h.01M12 19h.01" className="dots" />
+        <button
+          className={`icon-btn${tab === 'More' && sub === 'Devices' ? ' active' : ''}`}
+          aria-label={t('Connect device')}
+          title={t('Scan & connect')}
+          onClick={() => open('More', 'Devices', 'Home')}
+        >
+          <Glyph d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
         </button>
       </header>
       <main className="content">
@@ -766,7 +832,18 @@ export function App() {
             go={(to) => ('tab' in to ? open(to.tab) : openPage(to.sub === 'Settings' ? 'General' : (to.sub as PageId), 'Home'))}
           />
         ) : tab === 'Send' ? (
-          <Devices state={state} run={run} />
+          wide ? (
+            <Devices state={state} run={run} />
+          ) : (
+            <div className="phone-transfer-feed">
+              <Devices state={state} run={run} />
+              <div className="phone-feed-divider">
+                <h2>{t('Received')}</h2>
+                {state.received.length > 0 && <span className="muted">{state.received.length}</span>}
+              </div>
+              <Inbox state={state} run={run} />
+            </div>
+          )
         ) : tab === 'Received' ? (
           <Inbox state={state} run={run} />
         ) : sub === null ? (
@@ -785,9 +862,10 @@ export function App() {
                           <PageIcon id={p.id} size="lg" />
                           <span className="menu-text">
                             <span className="menu-title">{t(p.name)}</span>
-                            <span className="muted">{t(p.hint)}</span>
+                            <span className="muted menu-hint">{t(p.hint)}</span>
                           </span>
                           {dot(p.id)}
+                          <span className="menu-chev" aria-hidden="true">›</span>
                         </button>
                       </li>
                     ))}
@@ -808,7 +886,53 @@ export function App() {
           />
         )}
       </main>
-      {state && setup && <Setup state={state} run={run} onDone={() => setSetup(false)} />}
+      {tablet && tabletDock !== 'off' && (
+        <nav className="tablet-float-dock" aria-label={t('Quick navigation')}>
+          <button className={`nav-item${tab === 'Home' ? ' active' : ''}`} onClick={() => open('Home')}>
+            <span className="nav-pill" aria-hidden="true">
+              <Glyph d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" className="nav-icon" />
+            </span>
+            <span className="nav-label">{t('Home')}</span>
+          </button>
+          <button className={`nav-item${tab === 'Send' ? ' active' : ''}`} onClick={() => open('Send')}>
+            <span className="nav-pill" aria-hidden="true">
+              <Glyph d="M4 12l16-8-6 16-2-7-8-1z" className="nav-icon" />
+            </span>
+            <span className="nav-label">{t('Transfer')}</span>
+          </button>
+          <button className={`nav-item${tab === 'More' && sub === 'Device files' ? ' active' : ''}`} onClick={() => open('More', 'Device files')}>
+            <span className="nav-pill" aria-hidden="true">
+              <Glyph d="M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5 12 16l2.5-2.5" className="nav-icon" />
+            </span>
+            <span className="nav-label">{t('Files')}</span>
+          </button>
+          <button className={`nav-item${tab === 'More' && sub === 'With PC' ? ' active' : ''}`} onClick={() => open('More', 'With PC')}>
+            <span className="nav-pill" aria-hidden="true">
+              <Glyph d="M2 4h13v10H2zM6 18h5M8.5 14v4M17 7h5v13h-5zM19.5 17h.01" className="nav-icon" />
+            </span>
+            <span className="nav-label">{t('Mirror')}</span>
+          </button>
+          <button className={`nav-item${tab === 'More' && sub !== 'Device files' && sub !== 'With PC' ? ' active' : ''}`} onClick={() => open('More')}>
+            <span className="nav-pill" aria-hidden="true">
+              <Glyph d="M5 12h.01M12 12h.01M19 12h.01" className="nav-icon dots" />
+            </span>
+            <span className="nav-label">{t('More')}</span>
+          </button>
+        </nav>
+      )}
+      {state && setup && (
+        <Setup
+          state={state}
+          run={run}
+          onDone={() => {
+            setSetup(false);
+            if (state.platform === 'android' && trusted.length === 0) {
+              setOnboardingConnect(true);
+              open('More', 'Devices', 'Home');
+            }
+          }}
+        />
+      )}
       {state?.guest?.offers[0] && <GuestOffer key={state.guest.offers[0].id} offer={state.guest.offers[0]} run={run} />}
       <Toasts items={toasts} onClose={(id) => setToasts((l) => l.filter((x) => x.id !== id))} />
     </div>

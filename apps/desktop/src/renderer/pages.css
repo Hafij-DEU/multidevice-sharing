@@ -1176,3 +1176,357 @@ button.dfiles-row:hover, .dfiles-row:hover { background: color-mix(in srgb, var(
 /* A page switched off with its head switch: body locked and dimmed. */
 .page-off { opacity: 0.45; filter: grayscale(0.6); pointer-events: none; user-select: none; }
 .page-off-note { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); color: var(--text); font-weight: 600; }
+
+/* ---- TwinDesk-inspired phone polish (small screens only; desktop & tablet unchanged) ----------- */
+.phone-only-tab { display: none; }
+.phone-only-inline { display: none; }
+.menu-chev { margin-inline-start: auto; font-size: 18px; line-height: 1; color: var(--muted); opacity: 0.65; flex: none; }
+
+/* Visual Phone <-> PC diagram inside Spotlight on Android */
+.phone-link-diagram { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px 12px; margin-bottom: 12px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 7%, var(--panel)); border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); }
+.phone-link-node { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 72px; max-width: 112px; font-size: 11.5px; font-weight: 600; text-align: center; }
+.phone-link-node svg { width: 26px; height: 26px; stroke-width: 1.8; color: var(--text); }
+.phone-link-node span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.phone-link-line { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative; }
+.phone-link-line::before { content: ''; display: block; width: 100%; height: 2px; border-radius: 99px; background: var(--grad); }
+.phone-link-line.idle::before { background: color-mix(in srgb, var(--muted) 35%, transparent); }
+.phone-link-line span { font-size: 11px; font-weight: 600; color: var(--muted); }
+.phone-connect-cta { text-align: center; }
+.phone-cta-btn { width: 100%; margin-top: 6px; padding: 11px 16px; border-radius: 999px; font-weight: 650; }
+
+/* Phone Home: Shortcuts 4-up grid & Most used tools list */
+.phone-home { display: flex; flex-direction: column; gap: 11px; }
+
+/* Ultra-compact modern connected devices card on Phone Home */
+.phone-devs-card { padding: 4px 12px !important; }
+.phone-devs-list { display: flex; flex-direction: column; }
+.phone-dev-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; min-height: 52px; }
+.phone-dev-row + .phone-dev-row { border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent); }
+.phone-dev-row.away { opacity: 0.62; }
+.phone-dev-ico {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: var(--grad);
+  color: #fff;
+  box-shadow: 0 3px 10px var(--glow);
+}
+.phone-dev-ico svg { width: 18px; height: 18px; }
+.phone-dev-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.phone-dev-name { font-size: 14px; font-weight: 650; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-dev-meta { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); flex-wrap: nowrap; min-width: 0; }
+.phone-dev-bat { width: 34px; height: 5px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 25%, transparent); overflow: hidden; flex: none; }
+.phone-dev-bat > span { display: block; height: 100%; border-radius: 99px; background: var(--ok); }
+.phone-dev-bat > span.low { background: #ef4444; }
+.phone-dev-acts { flex: none; display: flex; align-items: center; gap: 6px; }
+.phone-dev-btn { padding: 6px 12px !important; font-size: 12.5px !important; border-radius: 999px !important; min-height: 0 !important; font-weight: 600; }
+.phone-dev-ring {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  display: inline-grid;
+  place-items: center;
+}
+.phone-dev-ring svg { width: 15px; height: 15px; }
+.phone-shortcuts-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.phone-shortcut-btn { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 4px; border-radius: 14px; border: 1px solid transparent; background: color-mix(in srgb, var(--panel) 65%, transparent); box-shadow: none; text-align: center; min-height: 0; }
+.phone-shortcut-btn:active { transform: scale(0.97); }
+.phone-shortcut-ico { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, hsl(var(--h) 82% 58%), hsl(calc(var(--h) + 28) 78% 48%)); box-shadow: 0 4px 12px hsl(var(--h) 75% 45% / 0.28); }
+.phone-shortcut-ico svg { width: 20px; height: 20px; }
+.phone-shortcut-label { font-size: 11px; font-weight: 600; line-height: 1.2; color: var(--text); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+.phone-most-list { display: flex; flex-direction: column; margin: 0 -14px -12px; border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent); }
+.phone-most-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 14px; border: 0; border-radius: 0; background: transparent; box-shadow: none; text-align: start; min-height: 48px; }
+.phone-most-row + .phone-most-row { border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.phone-most-ico { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); flex: none; }
+.phone-most-ico svg { width: 17px; height: 17px; }
+.phone-most-label { font-size: 14px; font-weight: 600; color: var(--text); flex: 1; min-width: 0; }
+
+/* Merged Send + Received scrollable feed on phone */
+.phone-transfer-feed { display: flex; flex-direction: column; gap: 14px; }
+.phone-feed-divider { display: flex; align-items: baseline; justify-content: space-between; margin: 10px 2px -4px; padding-top: 12px; border-top: 1px solid var(--border); }
+.phone-feed-divider h2 { margin: 0; font-size: 18px; }
+
+@media (max-width: 859px) {
+  html:not(.tablet) .phone-hide { display: none !important; }
+  html:not(.tablet) .phone-only-tab { display: flex; }
+  html:not(.tablet) .phone-only-inline { display: inline; }
+  /* Hide large animated illustration cards on small phones to save vertical space */
+  html:not(.tablet) .intro { display: none; }
+
+  /* Floating rounded bottom nav dock (TwinDesk v3.0 feel, MeshDrop theme colors) */
+  html:not(.tablet) .sidebar {
+    left: 10px;
+    right: 10px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    padding: 6px 6px;
+    border-radius: 26px;
+    border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+    background: color-mix(in srgb, var(--panel) 90%, transparent);
+    backdrop-filter: blur(18px);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.24), var(--shadow);
+  }
+  html:not(.tablet) .sidebar .nav { gap: 2px; }
+  html:not(.tablet) .sidebar .nav-item {
+    padding: 4px 2px;
+    gap: 3px;
+    border-radius: 18px;
+    background: transparent !important;
+    box-shadow: none !important;
+    font-size: 11px;
+    font-weight: 550;
+  }
+  html:not(.tablet) .sidebar .nav-item.active {
+    color: var(--accent);
+    font-weight: 700;
+  }
+  html:not(.tablet) .sidebar .nav-item .pico,
+  html:not(.tablet) .sidebar .nav-item .nav-pill {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 30px;
+    border-radius: 999px;
+    background: transparent !important;
+    box-shadow: none;
+    color: inherit;
+    transition: background 0.16s ease;
+  }
+  html:not(.tablet) .sidebar .nav-item.active .pico,
+  html:not(.tablet) .sidebar .nav-item.active .nav-pill {
+    background: color-mix(in srgb, var(--accent) 18%, transparent) !important;
+    color: var(--accent);
+  }
+  html:not(.tablet) .sidebar .nav-item .nav-icon,
+  html:not(.tablet) .sidebar .nav-item .pico svg { width: 20px; height: 20px; }
+  html:not(.tablet) .content { padding-bottom: 6.8rem; }
+
+  /* Uniform, perfectly centered 4 icon buttons in the phone top bar (Language, Theme, Remote, Connect) */
+  html:not(.tablet) .appbar { gap: 6px; padding: 10px 12px; }
+  html:not(.tablet) .appbar .quick-prefs { gap: 6px; flex: none; }
+  html:not(.tablet) .appbar .qp {
+    position: relative !important;
+    flex: none !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    max-height: 38px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-radius: 12px !important;
+    overflow: hidden !important;
+    background: color-mix(in srgb, var(--panel) 88%, transparent);
+    border: 1px solid var(--border);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+  }
+  html:not(.tablet) .appbar .qp select {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    opacity: 0 !important;
+    cursor: pointer;
+  }
+  html:not(.tablet) .appbar .qp svg {
+    position: static !important;
+    inset: auto !important;
+    left: auto !important;
+    top: auto !important;
+    translate: none !important;
+    transform: none !important;
+    width: 18px !important;
+    height: 18px !important;
+    display: block !important;
+    margin: 0 !important;
+    color: var(--accent);
+    pointer-events: none;
+  }
+  html:not(.tablet) .appbar .icon-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0 !important;
+    border-radius: 12px;
+    display: inline-grid !important;
+    place-items: center !important;
+    background: color-mix(in srgb, var(--panel) 88%, transparent);
+    border: 1px solid var(--border);
+    color: var(--accent);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+  }
+  html:not(.tablet) .appbar .icon-btn svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+    margin: 0;
+  }
+  html:not(.tablet) .appbar .icon-btn.active {
+    color: #fff;
+    background: var(--grad);
+    border-color: transparent;
+  }
+
+  /* Fix Search bar icon overlap on mobile */
+  html:not(.tablet) .search .search-icon {
+    inset-inline-start: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 17px;
+    height: 17px;
+  }
+  html:not(.tablet) .search input {
+    padding-block: 10px;
+    padding-inline-start: 40px !important;
+    padding-inline-end: 16px !important;
+    border-radius: 999px;
+  }
+
+  /* TwinDesk-style More grouped card rows (clean single-card groups with hairline dividers) */
+  html:not(.tablet) .more-group { margin-bottom: 16px; }
+  html:not(.tablet) .more-group .menu {
+    gap: 0;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  html:not(.tablet) .more-group .menu > li + li {
+    border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  }
+  html:not(.tablet) .more-group .menu-item {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+    padding: 12px 14px;
+    gap: 13px;
+  }
+  html:not(.tablet) .more-group .menu-item:hover { transform: none; background: color-mix(in srgb, var(--accent) 7%, transparent); }
+  html:not(.tablet) .more-group .menu-item .pico-lg { width: 34px; height: 34px; border-radius: 10px; }
+  html:not(.tablet) .more-group .menu-item .pico-lg svg { width: 18px; height: 18px; }
+  html:not(.tablet) .more-group .menu-title { font-size: 14.5px; font-weight: 560; }
+  html:not(.tablet) .more-group .menu-hint { display: none; }
+
+/* Sticky Setup footer so Skip/Done are always reachable on phones */
+  html:not(.tablet) .setup { padding: 18px 12px 92px; }
+  html:not(.tablet) .setup-foot {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--panel) 94%, transparent);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid var(--border);
+    justify-content: flex-end;
+  }
+  html:not(.tablet) .setup-foot .muted { display: none; }
+}
+
+/* Dismissible Wireless Debugging banner at top of Phone Home */
+.wd-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px !important;
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border)) !important;
+  background: color-mix(in srgb, var(--accent) 8%, var(--glass)) !important;
+}
+.wd-banner-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.wd-banner-text .muted { font-size: 11.5px; line-height: 1.3; }
+.wd-banner-btn { flex: none; padding: 7px 12px; font-size: 12.5px; border-radius: 999px; min-height: 0; }
+.wd-banner-close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  box-shadow: none;
+  display: inline-grid;
+  place-items: center;
+}
+
+/* Tablet floating bottom dock (permanent sidebar stays visible; dock shows in portrait or when Always) */
+.tablet-float-dock { display: none; }
+html.tablet.tablet-dock-on .tablet-float-dock,
+html.tablet.tablet-dock-auto .tablet-float-dock {
+  position: fixed;
+  z-index: 12;
+  left: 112px;
+  right: 16px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  max-width: 520px;
+  margin-inline: auto;
+  padding: 6px;
+  border-radius: 26px;
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.24), var(--shadow);
+  align-items: center;
+  justify-content: space-around;
+  gap: 2px;
+}
+html.tablet.tablet-dock-on .tablet-float-dock { display: flex; }
+@media (orientation: portrait) {
+  html.tablet.tablet-dock-auto .tablet-float-dock { display: flex; }
+  html.tablet.tablet-dock-auto .content { padding-bottom: 6.8rem; }
+}
+html.tablet.tablet-dock-on .content { padding-bottom: 6.8rem; }
+@media (min-width: 860px) {
+  html.tablet.tablet-dock-on .tablet-float-dock,
+  html.tablet.tablet-dock-auto .tablet-float-dock { left: 264px; }
+}
+.tablet-float-dock .nav-item {
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 2px;
+  border-radius: 18px;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--muted);
+  text-align: center;
+  min-height: 0;
+}
+.tablet-float-dock .nav-item.active { color: var(--accent); font-weight: 700; }
+.tablet-float-dock .nav-item .nav-pill {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 30px;
+  border-radius: 999px;
+}
+.tablet-float-dock .nav-item.active .nav-pill {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+.tablet-float-dock .nav-item .nav-icon { width: 20px; height: 20px; }

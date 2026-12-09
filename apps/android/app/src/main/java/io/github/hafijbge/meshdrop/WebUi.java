@@ -48,7 +48,11 @@ final class WebUi {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                if (!request.getUrl().toString().startsWith(ORIGIN + "/")) return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", null, null);
+                String u = request.getUrl().toString();
+                if (u.startsWith("https://www.googleapis.com/") || u.startsWith("https://oauth2.googleapis.com/")) {
+                    return null; // allow Google Drive API calls from the Android WebView
+                }
+                if (!u.startsWith(ORIGIN + "/")) return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", null, null);
                 return loader.shouldInterceptRequest(request.getUrl());
             }
 

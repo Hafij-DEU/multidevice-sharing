@@ -329,6 +329,14 @@ export function GeneralPage({ state, run }: PageProps) {
 /** Appearance: language, theme, colours, the pictures on the pages. */
 export function AppearancePage() {
   const [hidden, setHidden] = useState(introsHidden);
+  const [tabletDock, setTabletDock] = useState<'auto' | 'always' | 'off'>(
+    () => (localStorage.getItem('md.tablet.dock') as 'auto' | 'always' | 'off' | null) ?? 'auto',
+  );
+  const pickTabletDock = (v: 'auto' | 'always' | 'off') => {
+    setTabletDock(v);
+    localStorage.setItem('md.tablet.dock', v);
+    window.dispatchEvent(new Event('md-tablet-dock'));
+  };
   return (
     <>
       <Group title={mark('Appearance')}>
@@ -340,6 +348,25 @@ export function AppearancePage() {
         </Row>
         <Row label={mark('Colours')} hint={t('The accent and the gradients of the app')} stack>
           <Colours />
+        </Row>
+        <Row
+          label={mark('Tablet bottom bar')}
+          hint={t('Show the floating bottom bar on larger screens alongside the permanent sidebar')}
+          stack
+        >
+          <div className="segmented" role="radiogroup" aria-label={t('Tablet bottom bar')}>
+            {(
+              [
+                ['auto', mark('Portrait only')],
+                ['always', mark('Always')],
+                ['off', mark('Off')],
+              ] as const
+            ).map(([v, lbl]) => (
+              <button key={v} type="button" role="radio" aria-checked={tabletDock === v} className={tabletDock === v ? 'active' : ''} onClick={() => pickTabletDock(v)}>
+                {t(lbl)}
+              </button>
+            ))}
+          </div>
         </Row>
         <Row label={mark('Feature pictures')} hint={hidden ? t('{n} dismissed', { n: hidden }) : t('The pictures at the top of the pages')}>
           <button

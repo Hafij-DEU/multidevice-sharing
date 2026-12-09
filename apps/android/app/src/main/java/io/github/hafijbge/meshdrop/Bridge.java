@@ -9,6 +9,7 @@ import io.github.hafijbge.meshdrop.engine.app.AppController;
 import io.github.hafijbge.meshdrop.engine.util.Json;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -180,6 +181,86 @@ public final class Bridge {
             case "keepAliveAction":
                 p.keepAliveAction(activity, (String) args.get(0));
                 return null;
+            case "gdriveAndroidAuth": {
+                Map<String, Object> tok = AndroidGDriveAuth.signIn(activity);
+                AndroidGDriveTransfer.of(activity).setTokens(
+                        String.valueOf(tok.get("accessToken")),
+                        String.valueOf(tok.get("refreshToken")));
+                return tok;
+            }
+            case "gdriveAndroidRefresh": {
+                String rt = String.valueOf(args.get(0));
+                Map<String, Object> tok = AndroidGDriveAuth.refresh(rt);
+                AndroidGDriveTransfer.of(activity).setTokens(String.valueOf(tok.get("accessToken")), rt);
+                return tok;
+            }
+            case "gdriveAndroidSetToken": {
+                String at = args.size() > 0 && args.get(0) != null ? String.valueOf(args.get(0)) : "";
+                String rt = args.size() > 1 && args.get(1) != null ? String.valueOf(args.get(1)) : "";
+                AndroidGDriveTransfer.of(activity).setTokens(at, rt);
+                return true;
+            }
+            case "gdriveAndroidTransfers":
+                return AndroidGDriveTransfer.of(activity).list();
+            case "gdriveAndroidUpload": {
+                @SuppressWarnings("unchecked")
+                List<Object> raw = (List<Object>) args.get(0);
+                List<String> uris = new ArrayList<>();
+                for (Object o : raw) if (o != null) uris.add(String.valueOf(o));
+                String parentId = args.size() > 1 && args.get(1) != null ? String.valueOf(args.get(1)) : "root";
+                return AndroidGDriveTransfer.of(activity).enqueueUploads(uris, parentId);
+            }
+            case "gdriveAndroidDownload": {
+                String fileId = String.valueOf(args.get(0));
+                String fileName = args.size() > 1 && args.get(1) != null ? String.valueOf(args.get(1)) : "download";
+                long size = args.size() > 2 && args.get(2) instanceof Number ? ((Number) args.get(2)).longValue() : 0L;
+                return AndroidGDriveTransfer.of(activity).enqueueDownload(fileId, fileName, size);
+            }
+            case "gdriveAndroidPause":
+                AndroidGDriveTransfer.of(activity).pause(String.valueOf(args.get(0)));
+                return true;
+            case "gdriveAndroidResume":
+                AndroidGDriveTransfer.of(activity).resume(String.valueOf(args.get(0)));
+                return true;
+            case "gdriveAndroidCancel":
+                AndroidGDriveTransfer.of(activity).cancel(String.valueOf(args.get(0)));
+                return true;
+            case "gdriveAndroidClearDone":
+                AndroidGDriveTransfer.of(activity).clearCompleted();
+                return true;
+            case "extendoScan": {
+                List<io.github.hafijbge.secondmonitor.Host> hosts = io.github.hafijbge.secondmonitor.Discovery.INSTANCE.scan(activity, 1800L);
+                List<Map<String, Object>> found = new ArrayList<>();
+                for (io.github.hafijbge.secondmonitor.Host h : hosts) {
+                    Map<String, Object> m = new java.util.HashMap<>();
+                    m.put("name", h.getName());
+                    m.put("host", h.getAddress());
+                    m.put("port", h.getPort());
+                    found.add(m);
+                }
+                return found;
+            }
+            case "extendoLaunch": {
+                String host = args.size() > 0 && args.get(0) != null ? String.valueOf(args.get(0)) : "127.0.0.1";
+                int port = args.size() > 1 && args.get(1) instanceof Number ? ((Number) args.get(1)).intValue() : io.github.hafijbge.secondmonitor.Protocol.DEFAULT_PORT;
+                String name = args.size() > 2 && args.get(2) != null ? String.valueOf(args.get(2)) : host;
+                io.github.hafijbge.secondmonitor.AppSettings es = new io.github.hafijbge.secondmonitor.AppSettings(activity);
+                es.setLastHost(host);
+                es.setLastPort(port);
+                es.setLastHostName(name);
+                activity.runOnUiThread(() -> {
+                    android.content.Intent si = new android.content.Intent(activity, io.github.hafijbge.secondmonitor.StreamActivity.class);
+                    si.putExtra(io.github.hafijbge.secondmonitor.StreamActivity.EXTRA_HOST, host);
+                    si.putExtra(io.github.hafijbge.secondmonitor.StreamActivity.EXTRA_PORT, port);
+                    si.putExtra(io.github.hafijbge.secondmonitor.StreamActivity.EXTRA_NAME, name);
+                    activity.startActivity(si);
+                });
+                return true;
+            }
+            case "wifiDebugStatus": {
+                int wifiAdb = android.provider.Settings.Global.getInt(activity.getContentResolver(), "adb_wifi_enabled", 0);
+                return wifiAdb == 1;
+            }
             default:
                 AppController c = core.controller;
                 return c.call(method, args);

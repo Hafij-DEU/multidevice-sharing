@@ -44,6 +44,11 @@
     'keepAliveAction', 'guestStart', 'guestEnd', 'guestShare', 'guestUnshare', 'guestAccept', 'guestReject', 'linkCreate', 'linkRevoke', 'openFile', 'thumb', 'unpair', 'receivedPin', 'receivedDelete', 'receivedClear', 'syncPut', 'syncRemove', 'syncNow', 'backupSet', 'backupPermission',
     'hotspotStart', 'hotspotJoin', 'hotspotStop',
     'setLang', 'qrShareStatus', 'qrShareSetEnabled', 'qrShareSend', 'qrShareReceive', 'qrShareStop', 'qrShareOpen',
+    'fsCall', 'fsGet', 'fsPut', 'fsPermission', 'fsOpenApp', 'fsDavUrl',
+    'gdriveAndroidAuth', 'gdriveAndroidRefresh', 'gdriveAndroidSetToken',
+    'gdriveAndroidTransfers', 'gdriveAndroidUpload', 'gdriveAndroidDownload',
+    'gdriveAndroidPause', 'gdriveAndroidResume', 'gdriveAndroidCancel', 'gdriveAndroidClearDone',
+    'extendoScan', 'extendoLaunch', 'wifiDebugStatus',
   ]) {
     api[m] = call(m);
   }

@@ -91,11 +91,12 @@ deb:
   artifactName: meshdrop_${version}_amd64.deb
   afterInstall: build/after-install.tpl
   afterRemove: build/after-remove.tpl
-  # optional helpers, installed with MeshDrop by default: adb (Set up a phone), python3-gi (remote
-  # control through the desktop portal, Bluetooth links through BlueZ), PipeWire and GStreamer tools (sound, camera, microphone), lp
+  # optional helpers, installed with MeshDrop by default: adb (Set up a phone), scrcpy (phone mirroring &
+  # Android Desk), python3-gi (remote control through the desktop portal, Bluetooth links through BlueZ), PipeWire and GStreamer tools (sound, camera, microphone), lp
   recommends:
     - libappindicator3-1
     - adb
+    - scrcpy
     - python3-gi
     - pipewire-bin
     - gstreamer1.0-tools
@@ -113,6 +114,8 @@ rpm:
   fpm:
     - --rpm-tag
     - 'Recommends: android-tools'
+    - --rpm-tag
+    - 'Recommends: scrcpy'
     - --rpm-tag
     - 'Recommends: python3-gobject'
     - --rpm-tag

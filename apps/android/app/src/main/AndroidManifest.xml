@@ -49,6 +49,7 @@
     <queries>
         <package android:name="io.github.hafijbge.extendo" />
         <package android:name="com.hafij.harborfiles" />
+        <package android:name="com.hafij.harborfiles" />
     </queries>
 
     <application
@@ -195,6 +196,22 @@
             android:name=".Watchdog"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <activity
+            android:name="io.github.hafijbge.secondmonitor.StreamActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|smallestScreenSize|navigation"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/StreamTheme"
+            android:windowSoftInputMode="adjustNothing|stateHidden" />
+
+        <activity
+            android:name="io.github.hafijbge.secondmonitor.UsbConnectActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <receiver
             android:name=".RingStopReceiver"

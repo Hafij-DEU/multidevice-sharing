@@ -206,7 +206,17 @@ function tilesFor(state: AppState, run: Run, d: DeviceView, ringing: boolean, se
       add('desk', {
         ready: !!adbFirst,
         note: adbFirst ? undefined : t('Needs ADB'),
-        tap: () => (adbFirst ? run(() => window.meshdrop.deskLaunch!({ serial: adbFirst, mode: 'desktop', resolution: '1920x1080', fps: 60, bitrate: 16, audio: true, stayAwake: true })) : undefined),
+        tap: () => {
+          if (!adbFirst) return undefined;
+          let audio = true;
+          try {
+            const raw = localStorage.getItem('md.desk.audio');
+            if (raw !== null) audio = JSON.parse(raw) !== false;
+          } catch {
+            audio = true;
+          }
+          return run(() => window.meshdrop.deskLaunch!({ serial: adbFirst, mode: 'desktop', resolution: '1920x1080', fps: 60, bitrate: 16, audio, stayAwake: true }));
+        },
       });
     }
   }

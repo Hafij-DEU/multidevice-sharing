@@ -28,15 +28,58 @@ interface Tile {
 }
 
 /** Hero spotlight card for the active/selected paired device (inspired by TwinDesk Overview, MeshDrop theme). */
-function DeviceSpotlight({ state, run, go }: { state: AppState; run: Run; go: Go }) {
+function DeviceSpotlight({ state, run, go, compact = false }: { state: AppState; run: Run; go: Go; compact?: boolean }) {
   const android = state.platform === 'android';
-  const trusted = state.devices.filter((d) => d.trusted && d.role !== 'localsend' && d.role !== 'hub');
+  // On Android, the PC is often role === 'hub' — include it so the PC always appears alongside phones/tablets!
+  const trusted = state.devices
+    .filter((d) => d.trusted && d.role !== 'localsend' && d.role !== 'addon' && (android || d.role !== 'hub'))
+    .sort((a, b) => Number(a.reach === 'offline') - Number(b.reach === 'offline'));
   const onlineFirst = trusted.find((d) => d.reach !== 'offline') ?? trusted[0];
   const [pickedId, setPickedId] = useState<string | undefined>(() => onlineFirst?.deviceId);
-  const [ringing, setRinging] = useState(false);
+  const [ringingId, setRingingId] = useState<string | null>(null);
+  const ringing = ringingId !== null;
+  const [mirrorAudioPc, setMirrorAudioPc] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem('md.desk.audio');
+      return raw === null ? true : JSON.parse(raw) !== false;
+    } catch {
+      return true;
+    }
+  });
+  const toggleMirrorAudio = () => {
+    const next = !mirrorAudioPc;
+    setMirrorAudioPc(next);
+    try {
+      localStorage.setItem('md.desk.audio', JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  };
 
   const active = trusted.find((d) => d.deviceId === pickedId) ?? onlineFirst;
-  if (!active) return null;
+  if (!active) {
+    if (!android) return null;
+    return (
+      <div className="rcard spot-card phone-connect-cta">
+        <div className="phone-link-diagram" aria-hidden="true">
+          <div className="phone-link-node">
+            <Glyph d={PHONE_ICON} />
+            <span><Peer text={state.self.alias} /></span>
+          </div>
+          <div className="phone-link-line idle">
+            <span>{t('Not paired')}</span>
+          </div>
+          <div className="phone-link-node muted">
+            <Glyph d={PC_ICON} />
+            <span>{t('Your PC')}</span>
+          </div>
+        </div>
+        <button type="button" className="primary phone-cta-btn" onClick={() => go({ sub: 'Devices' })}>
+          {t('Scan & Connect')}
+        </button>
+      </div>
+    );
+  }
 
   const st = state.deviceStatus?.[active.deviceId];
   const isPc = active.deviceType === 'desktop' || active.deviceType === 'headless';
@@ -45,18 +88,83 @@ function DeviceSpotlight({ state, run, go }: { state: AppState; run: Run; go: Go
   const adb = (state.kvm?.adb ?? []).find((x) => x.state === 'device');
   const batPct = st?.battery ? Math.max(0, Math.min(100, st.battery.level)) : undefined;
 
-  const toggleRing = () => {
-    const next = !ringing;
-    setRinging(next);
-    if (next) setTimeout(() => setRinging(false), 30_000);
-    void run(() => window.meshdrop.appSend(active.deviceId, next ? { kind: 'ring' } : { kind: 'ring', on: false }));
+  const toggleRingFor = (deviceId: string) => {
+    const next = ringingId !== deviceId;
+    setRingingId(next ? deviceId : null);
+    if (next) setTimeout(() => setRingingId((cur) => (cur === deviceId ? null : cur)), 30_000);
+    void run(() => window.meshdrop.appSend(deviceId, next ? { kind: 'ring' } : { kind: 'ring', on: false }));
   };
 
-  const sendFiles = () =>
+  const sendFilesTo = (deviceId: string) =>
     void run(async () => {
       const paths = await window.meshdrop.pickFiles();
-      if (paths.length) await window.meshdrop.send([active.deviceId], paths.map((path) => ({ kind: 'file' as const, path })));
+      if (paths.length) await window.meshdrop.send([deviceId], paths.map((path) => ({ kind: 'file' as const, path })));
     });
+
+  // Compact modern phone list: shows ALL paired devices (PC + Tab + phones) in slim single-row tiles
+  if (compact) {
+    return (
+      <div className="rcard phone-devs-card">
+        <div className="phone-devs-list">
+          {trusted.map((d) => {
+            const dst = state.deviceStatus?.[d.deviceId];
+            const dPc = d.deviceType === 'desktop' || d.deviceType === 'headless' || d.role === 'hub';
+            const dAway = d.reach === 'offline';
+            const dReach = dAway ? t('Away') : d.reach === 'bt' ? t('Bluetooth') : d.reach === 'lan' ? t('Wi-Fi') : t('Online');
+            const dBat = dst?.battery ? Math.max(0, Math.min(100, dst.battery.level)) : undefined;
+            const dRinging = ringingId === d.deviceId;
+            return (
+              <div key={d.deviceId} className={`phone-dev-row${dAway ? ' away' : ''}`}>
+                <span className="phone-dev-ico" aria-hidden="true">
+                  <Glyph d={dPc ? PC_ICON : PHONE_ICON} />
+                </span>
+                <div className="phone-dev-info">
+                  <div className="phone-dev-top">
+                    <span className="phone-dev-name"><Peer text={d.alias} /></span>
+                  </div>
+                  <div className="phone-dev-meta">
+                    <span className={`status-dot${dAway ? '' : ' on'}`} aria-hidden="true" />
+                    <span>{dReach}</span>
+                    {dBat !== undefined && (
+                      <>
+                        <span>· {dBat}%{dst?.battery?.charging ? ' ⚡' : ''}</span>
+                        <span className="phone-dev-bat" aria-hidden="true">
+                          <span style={{ width: `${dBat}%` }} className={dBat <= 20 ? 'low' : ''} />
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <div className="phone-dev-acts">
+                  <button
+                    type="button"
+                    className="primary phone-dev-btn"
+                    disabled={dAway}
+                    onClick={() => sendFilesTo(d.deviceId)}
+                  >
+                    {t('Send')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`phone-dev-ring${dRinging ? ' danger' : ''}`}
+                    disabled={dAway && !dRinging}
+                    aria-label={dRinging ? t('Stop') : t('Ring')}
+                    title={dRinging ? t('Stop') : t('Ring')}
+                    onClick={() => toggleRingFor(d.deviceId)}
+                  >
+                    <Glyph d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  const toggleRing = () => toggleRingFor(active.deviceId);
+  const sendFiles = () => sendFilesTo(active.deviceId);
 
   return (
     <div className="rcard spot-card">
@@ -71,7 +179,7 @@ function DeviceSpotlight({ state, run, go }: { state: AppState; run: Run; go: Go
               className={`cam-phone-pill${d.deviceId === active.deviceId ? ' selected' : ''}${d.reach === 'offline' ? ' offline' : ''}`}
               onClick={() => {
                 setPickedId(d.deviceId);
-                setRinging(false);
+                setRingingId(null);
               }}
             >
               <span className={`status-dot${d.reach === 'offline' ? '' : ' on'}`} aria-hidden="true" />
@@ -107,17 +215,35 @@ function DeviceSpotlight({ state, run, go }: { state: AppState; run: Run; go: Go
 
           <div className="row wrap spot-actions">
             {!android && !WINDOWS && window.meshdrop.deskLaunch && !isPc && (
-              <button
-                type="button"
-                className="primary"
-                onClick={() =>
-                  adb
-                    ? void run(() => window.meshdrop.deskLaunch!({ serial: adb.serial, mode: 'mirror', fps: 60, bitrate: 16, audio: true, stayAwake: true }))
-                    : go({ sub: 'Android Desk' })
-                }
-              >
-                {t('Show screen')}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() =>
+                    adb
+                      ? void run(() =>
+                          window.meshdrop.deskLaunch!({
+                            serial: adb.serial,
+                            mode: 'mirror',
+                            fps: 60,
+                            bitrate: 16,
+                            audio: mirrorAudioPc,
+                            stayAwake: true,
+                          }),
+                        )
+                      : go({ sub: 'Android Desk' })
+                  }
+                >
+                  {t('Show screen')}
+                </button>
+                <button
+                  type="button"
+                  title={t('Choose whether mirrored phone sound plays on this PC or stays on the phone')}
+                  onClick={toggleMirrorAudio}
+                >
+                  {mirrorAudioPc ? t('Sound: PC') : t('Sound: Phone')}
+                </button>
+              </>
             )}
             <button type="button" className={android || isPc ? 'primary' : ''} disabled={away} onClick={sendFiles}>
               {t('Send files')}
@@ -128,40 +254,42 @@ function DeviceSpotlight({ state, run, go }: { state: AppState; run: Run; go: Go
           </div>
         </div>
 
-        <dl className="spot-specs">
-          <div>
-            <dt>{t('Link')}</dt>
-            <dd>{reach}</dd>
-          </div>
-          {st?.battery && (
+        {!compact && (
+          <dl className="spot-specs">
             <div>
-              <dt>{t('Battery')}</dt>
-              <dd>
-                {st.battery.level}%{st.battery.charging ? ' ⚡' : ''}
-              </dd>
+              <dt>{t('Link')}</dt>
+              <dd>{reach}</dd>
             </div>
-          )}
-          {st?.storage && (
-            <div>
-              <dt>{t('Storage')}</dt>
-              <dd>{t('{size} free', { size: fmtBytes(st.storage.free) })}</dd>
-            </div>
-          )}
-          {st?.signal && (
-            <div>
-              <dt>{t('Signal')}</dt>
-              <dd>
-                {st.signal.level}/4{st.signal.type ? ` ${st.signal.type}` : ''}
-              </dd>
-            </div>
-          )}
-          {!android && state.kvm && !isPc && (
-            <div>
-              <dt>ADB</dt>
-              <dd>{adb ? t('Ready') : t('Off')}</dd>
-            </div>
-          )}
-        </dl>
+            {st?.battery && (
+              <div>
+                <dt>{t('Battery')}</dt>
+                <dd>
+                  {st.battery.level}%{st.battery.charging ? ' ⚡' : ''}
+                </dd>
+              </div>
+            )}
+            {st?.storage && (
+              <div>
+                <dt>{t('Storage')}</dt>
+                <dd>{t('{size} free', { size: fmtBytes(st.storage.free) })}</dd>
+              </div>
+            )}
+            {st?.signal && (
+              <div>
+                <dt>{t('Signal')}</dt>
+                <dd>
+                  {st.signal.level}/4{st.signal.type ? ` ${st.signal.type}` : ''}
+                </dd>
+              </div>
+            )}
+            {!android && state.kvm && !isPc && (
+              <div>
+                <dt>ADB</dt>
+                <dd>{adb ? t('Ready') : t('Off')}</dd>
+              </div>
+            )}
+          </dl>
+        )}
       </div>
     </div>
   );
@@ -179,7 +307,36 @@ function GoogleDriveHomeCard({
   onRefreshGd?: () => Promise<void>;
   onOpenDrive?: (tab?: DriveSubTab) => void;
 }) {
-  if (!window.meshdrop.gdriveState) return null;
+  if (!window.meshdrop.gdriveState) {
+    const hasAndroidToken = Boolean(localStorage.getItem('md.gdrive.token')?.trim());
+    return (
+      <div className="rcard gdrive-home-card">
+        <div className="gdrive-home-head">
+          <div className="gdrive-home-id">
+            <span className="gdrive-home-ico" aria-hidden="true">
+              <GoogleDriveLogo />
+            </span>
+            <div>
+              <div className="gdrive-home-title-row">
+                <h2>Google Drive</h2>
+                <span className={`gdrive-home-pill${hasAndroidToken ? ' ok' : ''}`}>
+                  {hasAndroidToken ? 'Connected' : 'Sign in'}
+                </span>
+              </div>
+              <p className="muted gdrive-home-sub">
+                {hasAndroidToken ? 'Browse your Online Drive' : 'Sign in with Google to browse your 5 TB Drive'}
+              </p>
+            </div>
+          </div>
+          <div className="row" style={{ gap: 6 }}>
+            <button type="button" className="primary" onClick={() => onOpenDrive?.('browse')}>
+              {hasAndroidToken ? 'Open Drive' : 'Sign in'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   const s = summarizeDrive(gd);
   const quotaPct = s.quotaLimitBytes > 0 ? Math.min(100, (s.quotaUsageBytes / s.quotaLimitBytes) * 100) : 0;
   const primaryTab: DriveSubTab =
@@ -374,9 +531,22 @@ export function Home({
   const waiting = state.outbox.length;
   const unseen = state.received.length;
   const [qrShare, setQrShare] = useState(false);
+  const [wifiDebugOn, setWifiDebugOn] = useState<boolean | null>(null);
+  const [wdDismissed, setWdDismissed] = useState(false);
   useEffect(() => {
     void window.meshdrop.qrShareStatus?.().then((s) => setQrShare(s.enabled), () => undefined);
   }, []);
+  useEffect(() => {
+    if (!android) return;
+    const check = () => {
+      const fn = (window.meshdrop as { wifiDebugStatus?: () => Promise<boolean> }).wifiDebugStatus;
+      if (!fn) return;
+      void fn().then((on) => setWifiDebugOn(Boolean(on)), () => undefined);
+    };
+    check();
+    window.addEventListener('focus', check);
+    return () => window.removeEventListener('focus', check);
+  }, [android]);
 
   const tiles: Tile[] = [
     { id: 'send', title: t('Send Files'), hint: t('Files, folders, text'), icon: 'M4 12l16-8-6 16-2-7-8-1z', hue: 262, onOpen: () => go({ tab: 'Send' }) },
@@ -436,6 +606,125 @@ export function Home({
 
   const driveSummary = summarizeDrive(gd);
   const driveAtTop = Boolean(window.meshdrop.gdriveState) && (driveSummary.isSyncing || driveSummary.hasPaused);
+  const phoneCompact = android && !wide;
+
+  // Phone-specific quick shortcuts (TwinDesk 4-icon Shortcuts bar, MeshDrop actions & theme)
+  const phoneShortcuts: Tile[] = [
+    tiles.find((x) => x.id === 'clipboard')!,
+    tiles.find((x) => x.id === 'voice')!,
+    tiles.find((x) => x.id === 'remote')!,
+    tiles.find((x) => x.id === 'continue')!,
+  ].filter(Boolean);
+
+  // Phone "Most used tools": live frequent list padded with top Android tools so it is always ready.
+  const defaultPhoneTools: { label: string; icon: string; onOpen: () => void }[] = [
+    { label: 'Device files', icon: 'M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5 12 16l2.5-2.5', onOpen: () => go({ sub: 'Device files' }) },
+    { label: 'Sync & Backup', icon: 'M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4', onOpen: () => go({ sub: 'Sync' }) },
+    { label: 'With your PC', icon: 'M2 4h13v10H2zM6 18h5M8.5 14v4M17 7h5v13h-5zM19.5 17h.01', onOpen: () => go({ sub: 'With PC' }) },
+    { label: 'Devices & Mesh', icon: 'M4 5h10v14H4zM16 9h4v10h-4M8 16h2', onOpen: () => go({ sub: 'Devices' }) },
+  ];
+  const phoneMostUsed = [
+    ...frequent,
+    ...defaultPhoneTools.filter((d) => !frequent.some((f) => f.label === d.label)),
+  ].slice(0, 4);
+
+  if (phoneCompact) {
+    return (
+      <section className="home phone-home">
+        {wifiDebugOn === false && !wdDismissed && (
+          <div className="rcard wd-banner" role="region" aria-label={t('Wireless debugging')}>
+            <div className="wd-banner-text">
+              <strong>{t('Wireless debugging is off')}</strong>
+              <span className="muted">{t('Turn it on to mirror this phone and open apps on your PC')}</span>
+            </div>
+            <button
+              type="button"
+              className="primary wd-banner-btn"
+              onClick={() => void run(() => window.meshdrop.keepAliveAction!('kvm-developer'))}
+            >
+              {t('Turn on')}
+            </button>
+            <button
+              type="button"
+              className="wd-banner-close"
+              aria-label={t('Dismiss')}
+              onClick={() => setWdDismissed(true)}
+            >
+              ×
+            </button>
+          </div>
+        )}
+        {state.ringing && (
+          <div className="banner warn row space" role="alert">
+            <span>{t('This device is ringing (Find my device).')}</span>
+            <button className="primary" onClick={() => void run(() => window.meshdrop.ringStop())}>
+              {t('Stop')}
+            </button>
+          </div>
+        )}
+        {(state.phoneNotes ?? []).length > 0 && (
+          <button className="home-notes" onClick={() => go({ sub: 'Remote' })}>
+            🔔 {(state.phoneNotes ?? []).length === 1 ? t('1 notification from your phone') : t('{n} notifications from your phone', { n: (state.phoneNotes ?? []).length })}
+          </button>
+        )}
+
+        {/* 1. Connected device details card (compact: icon, name, link, battery bar, Send & Ring) */}
+        <DeviceSpotlight state={state} run={run} go={go} compact />
+
+        {/* 2. Google Drive integration card (shown when Drive bridge is available) */}
+        <GoogleDriveHomeCard gd={gd} run={run} onRefreshGd={onRefreshGd} onOpenDrive={onOpenDrive} />
+
+        {/* 3. Shortcuts: Send Clipboard, Voice Note, Remote Control, Continue */}
+        <div className="rcard phone-shortcuts-card">
+          <div className="rcard-head">
+            <h2>{t('Shortcuts')}</h2>
+          </div>
+          <div className="phone-shortcuts-grid">
+            {phoneShortcuts.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                className="phone-shortcut-btn"
+                style={{ '--h': x.hue } as CSSProperties}
+                onClick={x.onOpen}
+              >
+                <span className="phone-shortcut-ico" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d={x.icon} />
+                  </svg>
+                </span>
+                <span className="phone-shortcut-label">{x.title}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 4. Most used tools */}
+        <div className="rcard phone-most-card">
+          <div className="rcard-head">
+            <h2>{t('Most used tools')}</h2>
+          </div>
+          <div className="phone-most-list">
+            {phoneMostUsed.map((f) => (
+              <button key={f.label} type="button" className="phone-most-row" onClick={f.onOpen}>
+                <span className="phone-most-ico" aria-hidden="true">
+                  {f.label === 'Google Drive' ? (
+                    <GoogleDriveLogo />
+                  ) : (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d={f.icon} />
+                    </svg>
+                  )}
+                </span>
+                <span className="phone-most-label">{t(f.label)}</span>
+                <span className="menu-chev" aria-hidden="true">›</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="home">

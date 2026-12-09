@@ -16,6 +16,7 @@ pnpm exec electron-builder --linux $targets --config electron-builder.yml --publ
 # so it is made again, from the archive itself so every entry stays owned by root.
 optdepends=(
   'android-tools: Set up a phone over USB'
+  'scrcpy: Phone screen mirroring and Android Desk'
   'python-gobject: remote control on GNOME'
   'pipewire: PC sound and microphone to a phone'
   'gstreamer: phone camera as a webcam'

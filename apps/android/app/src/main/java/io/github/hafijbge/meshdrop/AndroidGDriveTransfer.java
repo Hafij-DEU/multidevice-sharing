@@ -1,0 +1,509 @@
+package io.github.hafijbge.meshdrop;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Environment;
+import android.provider.OpenableColumns;
+import java.io.BufferedInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Persistent, restart-resumable Google Drive upload & download manager for Android.
+ * - Uploads use Google Drive Resumable Upload API (uploadType=resumable), saving sessionUri + offset.
+ * - Downloads use HTTP Range resumption into Download/MeshDrop/<name>.part, renaming on completion.
+ * - Queue state persists in SharedPreferences so unfinished transfers resume cleanly after app/device restart.
+ */
+final class AndroidGDriveTransfer {
+    private static final String PREFS = "meshdrop_gdrive_queue";
+    private static final String KEY_JOBS = "jobs_v1";
+    private static final String KEY_ACCESS = "access_token";
+    private static final String KEY_REFRESH = "refresh_token";
+    private static final int CHUNK_SIZE = 2 * 1024 * 1024; // 2 MiB (multiple of 256 KiB)
+
+    private static AndroidGDriveTransfer INSTANCE;
+    private final Context ctx;
+    private final SharedPreferences prefs;
+    private final ExecutorService pool = Executors.newFixedThreadPool(3);
+    private final List<Job> jobs = new ArrayList<>();
+    private final ConcurrentHashMap<String, Boolean> paused = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Boolean> cancelled = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Boolean> running = new ConcurrentHashMap<>();
+
+    static final class Job {
+        String id;
+        String direction; // "upload" | "download"
+        String fileName;
+        String localUri; // content:// or file path
+        String driveFileId;
+        String parentId;
+        String sessionUri;
+        long totalBytes;
+        long doneBytes;
+        String status; // "active" | "paused" | "completed" | "failed"
+        String error;
+        long updatedAt;
+    }
+
+    private AndroidGDriveTransfer(Context ctx) {
+        this.ctx = ctx.getApplicationContext();
+        this.prefs = this.ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        loadJobs();
+    }
+
+    static synchronized AndroidGDriveTransfer of(Context ctx) {
+        if (INSTANCE == null) INSTANCE = new AndroidGDriveTransfer(ctx);
+        return INSTANCE;
+    }
+
+    synchronized void setTokens(String accessToken, String refreshToken) {
+        SharedPreferences.Editor e = prefs.edit();
+        if (accessToken != null && !accessToken.isEmpty()) e.putString(KEY_ACCESS, accessToken);
+        if (refreshToken != null && !refreshToken.isEmpty()) e.putString(KEY_REFRESH, refreshToken);
+        e.apply();
+        autoResumeAll();
+    }
+
+    private String getAccessToken(boolean forceRefresh) throws Exception {
+        String tok = prefs.getString(KEY_ACCESS, "");
+        String rt = prefs.getString(KEY_REFRESH, "");
+        if ((forceRefresh || tok.isEmpty()) && !rt.isEmpty()) {
+            Map<String, Object> r = AndroidGDriveAuth.refresh(rt);
+            String fresh = String.valueOf(r.get("accessToken"));
+            if (!fresh.isEmpty()) {
+                prefs.edit().putString(KEY_ACCESS, fresh).apply();
+                return fresh;
+            }
+        }
+        if (tok.isEmpty()) throw new IllegalStateException("Sign in with Google Drive first.");
+        return tok;
+    }
+
+    synchronized List<Map<String, Object>> list() {
+        autoResumeAll();
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Job j : jobs) {
+            Map<String, Object> m = new HashMap<>();
+            m.put("id", j.id);
+            m.put("direction", j.direction);
+            m.put("fileName", j.fileName);
+            m.put("totalBytes", j.totalBytes);
+            m.put("doneBytes", j.doneBytes);
+            m.put("status", j.status);
+            m.put("error", j.error == null ? "" : j.error);
+            m.put("updatedAt", j.updatedAt);
+            out.add(m);
+        }
+        return out;
+    }
+
+    synchronized Map<String, Object> enqueueUploads(List<String> uris, String parentId) {
+        int count = 0;
+        for (String uStr : uris) {
+            if (uStr == null || uStr.isEmpty()) continue;
+            Uri uri = Uri.parse(uStr);
+            String name = "file";
+            long size = 0;
+            try (Cursor c = ctx.getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
+                if (c != null && c.moveToFirst()) {
+                    int ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    int si = c.getColumnIndex(OpenableColumns.SIZE);
+                    if (ni >= 0 && c.getString(ni) != null) name = c.getString(ni);
+                    if (si >= 0 && !c.isNull(si)) size = c.getLong(si);
+                }
+            } catch (Exception ignored) {
+                File f = new File(uStr);
+                if (f.exists()) {
+                    name = f.getName();
+                    size = f.length();
+                }
+            }
+            Job j = new Job();
+            j.id = UUID.randomUUID().toString();
+            j.direction = "upload";
+            j.fileName = name;
+            j.localUri = uStr;
+            j.parentId = (parentId == null || parentId.isEmpty()) ? "root" : parentId;
+            j.totalBytes = size;
+            j.doneBytes = 0;
+            j.status = "active";
+            j.updatedAt = System.currentTimeMillis();
+            jobs.add(0, j);
+            count++;
+            schedule(j);
+        }
+        saveJobs();
+        Map<String, Object> r = new HashMap<>();
+        r.put("queued", count);
+        return r;
+    }
+
+    synchronized Map<String, Object> enqueueDownload(String fileId, String fileName, long size) {
+        Job j = new Job();
+        j.id = UUID.randomUUID().toString();
+        j.direction = "download";
+        j.driveFileId = fileId;
+        j.fileName = (fileName == null || fileName.isEmpty()) ? "download" : fileName;
+        File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MeshDrop");
+        dir.mkdirs();
+        j.localUri = new File(dir, j.fileName).getAbsolutePath();
+        j.totalBytes = size;
+        j.doneBytes = 0;
+        j.status = "active";
+        j.updatedAt = System.currentTimeMillis();
+        jobs.add(0, j);
+        saveJobs();
+        schedule(j);
+        Map<String, Object> r = new HashMap<>();
+        r.put("id", j.id);
+        r.put("path", j.localUri);
+        return r;
+    }
+
+    synchronized void pause(String id) {
+        paused.put(id, true);
+        for (Job j : jobs) {
+            if (j.id.equals(id) && "active".equals(j.status)) {
+                j.status = "paused";
+                j.updatedAt = System.currentTimeMillis();
+            }
+        }
+        saveJobs();
+    }
+
+    synchronized void resume(String id) {
+        paused.remove(id);
+        cancelled.remove(id);
+        for (Job j : jobs) {
+            if (j.id.equals(id) && !"completed".equals(j.status)) {
+                j.status = "active";
+                j.error = null;
+                j.updatedAt = System.currentTimeMillis();
+                schedule(j);
+            }
+        }
+        saveJobs();
+    }
+
+    synchronized void cancel(String id) {
+        cancelled.put(id, true);
+        paused.remove(id);
+        jobs.removeIf(j -> j.id.equals(id));
+        saveJobs();
+    }
+
+    synchronized void clearCompleted() {
+        jobs.removeIf(j -> "completed".equals(j.status));
+        saveJobs();
+    }
+
+    private synchronized void autoResumeAll() {
+        for (Job j : jobs) {
+            if ("active".equals(j.status) && !Boolean.TRUE.equals(running.get(j.id))) {
+                schedule(j);
+            }
+        }
+    }
+
+    private void schedule(Job j) {
+        if (Boolean.TRUE.equals(running.putIfAbsent(j.id, true))) return;
+        pool.execute(() -> {
+            try {
+                if ("upload".equals(j.direction)) runUpload(j);
+                else runDownload(j);
+            } catch (Exception e) {
+                synchronized (this) {
+                    if (!Boolean.TRUE.equals(paused.get(j.id)) && !Boolean.TRUE.equals(cancelled.get(j.id))) {
+                        j.status = "failed";
+                        j.error = e.getMessage() != null ? e.getMessage() : e.toString();
+                        j.updatedAt = System.currentTimeMillis();
+                        saveJobs();
+                    }
+                }
+            } finally {
+                running.remove(j.id);
+            }
+        });
+    }
+
+    private void runUpload(Job j) throws Exception {
+        String token = getAccessToken(false);
+        // 1. Start or resume resumable upload session
+        if (j.sessionUri == null || j.sessionUri.isEmpty()) {
+            j.sessionUri = initResumableUpload(j, token);
+            synchronized (this) { saveJobs(); }
+        } else {
+            // Query server for exact committed offset after app/device restart
+            long serverOff = queryUploadOffset(j.sessionUri, j.totalBytes);
+            if (serverOff < 0) {
+                j.sessionUri = initResumableUpload(j, getAccessToken(true));
+                j.doneBytes = 0;
+            } else {
+                j.doneBytes = serverOff;
+            }
+            synchronized (this) { saveJobs(); }
+        }
+
+        Uri uri = Uri.parse(j.localUri);
+        InputStream raw = "content".equals(uri.getScheme())
+                ? ctx.getContentResolver().openInputStream(uri)
+                : new java.io.FileInputStream(new File(j.localUri));
+        if (raw == null) throw new IllegalStateException("Cannot read selected file.");
+
+        try (InputStream in = new BufferedInputStream(raw)) {
+            if (j.doneBytes > 0) {
+                long toSkip = j.doneBytes;
+                while (toSkip > 0) {
+                    long sk = in.skip(toSkip);
+                    if (sk <= 0) break;
+                    toSkip -= sk;
+                }
+            }
+            byte[] buf = new byte[CHUNK_SIZE];
+            while (true) {
+                if (Boolean.TRUE.equals(cancelled.get(j.id)) || Boolean.TRUE.equals(paused.get(j.id))) return;
+                int got = readFully(in, buf);
+                if (got <= 0) break;
+                long start = j.doneBytes;
+                long end = start + got - 1;
+                long total = j.totalBytes > 0 ? j.totalBytes : (got < CHUNK_SIZE ? end + 1 : -1);
+                String range = "bytes " + start + "-" + end + "/" + (total > 0 ? String.valueOf(total) : "*");
+
+                HttpURLConnection conn = (HttpURLConnection) new URL(j.sessionUri).openConnection();
+                conn.setRequestMethod("PUT");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(20_000);
+                conn.setReadTimeout(60_000);
+                conn.setFixedLengthStreamingMode(got);
+                conn.setRequestProperty("Content-Range", range);
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(buf, 0, got);
+                }
+                int code = conn.getResponseCode();
+                conn.disconnect();
+                if (code == 200 || code == 201) {
+                    synchronized (this) {
+                        j.doneBytes = end + 1;
+                        if (j.totalBytes <= 0) j.totalBytes = j.doneBytes;
+                        j.status = "completed";
+                        j.error = null;
+                        j.updatedAt = System.currentTimeMillis();
+                        saveJobs();
+                    }
+                    return;
+                } else if (code == 308) {
+                    synchronized (this) {
+                        j.doneBytes = end + 1;
+                        j.updatedAt = System.currentTimeMillis();
+                        saveJobs();
+                    }
+                } else {
+                    throw new IllegalStateException("Upload chunk failed (HTTP " + code + ")");
+                }
+            }
+            synchronized (this) {
+                j.status = "completed";
+                j.updatedAt = System.currentTimeMillis();
+                saveJobs();
+            }
+        }
+    }
+
+    private String initResumableUpload(Job j, String token) throws Exception {
+        JSONObject meta = new JSONObject();
+        meta.put("name", j.fileName);
+        if (j.parentId != null && !j.parentId.isEmpty() && !"root".equals(j.parentId)) {
+            JSONArray parents = new JSONArray();
+            parents.put(j.parentId);
+            meta.put("parents", parents);
+        }
+        byte[] body = meta.toString().getBytes(StandardCharsets.UTF_8);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            HttpURLConnection conn = (HttpURLConnection) new URL("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable").openConnection();
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setConnectTimeout(15_000);
+            conn.setReadTimeout(15_000);
+            conn.setRequestProperty("Authorization", "Bearer " + token);
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            if (j.totalBytes > 0) conn.setRequestProperty("X-Upload-Content-Length", String.valueOf(j.totalBytes));
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(body);
+            }
+            int code = conn.getResponseCode();
+            String loc = conn.getHeaderField("Location");
+            conn.disconnect();
+            if (code == 401 && attempt == 0) {
+                token = getAccessToken(true);
+                continue;
+            }
+            if (code >= 200 && code < 300 && loc != null && !loc.isEmpty()) return loc;
+            throw new IllegalStateException("Could not start upload (HTTP " + code + ")");
+        }
+        throw new IllegalStateException("Could not start upload");
+    }
+
+    private long queryUploadOffset(String sessionUri, long totalBytes) {
+        try {
+            HttpURLConnection conn = (HttpURLConnection) new URL(sessionUri).openConnection();
+            conn.setRequestMethod("PUT");
+            conn.setRequestProperty("Content-Length", "0");
+            conn.setRequestProperty("Content-Range", "bytes */" + (totalBytes > 0 ? String.valueOf(totalBytes) : "*"));
+            int code = conn.getResponseCode();
+            String rng = conn.getHeaderField("Range");
+            conn.disconnect();
+            if (code == 200 || code == 201) return totalBytes;
+            if (code == 308) {
+                if (rng == null) return 0;
+                int dash = rng.indexOf('-');
+                if (dash > 0) return Long.parseLong(rng.substring(dash + 1).trim()) + 1;
+                return 0;
+            }
+            return -1;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private void runDownload(Job j) throws Exception {
+        String token = getAccessToken(false);
+        File target = new File(j.localUri);
+        File part = new File(j.localUri + ".part");
+        if (target.getParentFile() != null) target.getParentFile().mkdirs();
+        long existing = part.exists() ? part.length() : 0;
+        j.doneBytes = existing;
+        synchronized (this) { saveJobs(); }
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            HttpURLConnection conn = (HttpURLConnection) new URL("https://www.googleapis.com/drive/v3/files/" + j.driveFileId + "?alt=media").openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(20_000);
+            conn.setReadTimeout(60_000);
+            conn.setRequestProperty("Authorization", "Bearer " + token);
+            if (existing > 0) conn.setRequestProperty("Range", "bytes=" + existing + "-");
+            int code = conn.getResponseCode();
+            if (code == 401 && attempt == 0) {
+                conn.disconnect();
+                token = getAccessToken(true);
+                continue;
+            }
+            if (code != 200 && code != 206) {
+                conn.disconnect();
+                throw new IllegalStateException("Download failed (HTTP " + code + ")");
+            }
+            boolean append = (code == 206 && existing > 0);
+            if (!append) existing = 0;
+            long cl = conn.getContentLengthLong();
+            if (cl > 0 && j.totalBytes <= 0) j.totalBytes = existing + cl;
+
+            try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(part, append)) {
+                byte[] buf = new byte[65536];
+                long lastSave = System.currentTimeMillis();
+                for (int n; (n = in.read(buf)) > 0; ) {
+                    if (Boolean.TRUE.equals(cancelled.get(j.id)) || Boolean.TRUE.equals(paused.get(j.id))) {
+                        conn.disconnect();
+                        synchronized (this) { saveJobs(); }
+                        return;
+                    }
+                    out.write(buf, 0, n);
+                    j.doneBytes += n;
+                    long now = System.currentTimeMillis();
+                    if (now - lastSave > 1200) {
+                        lastSave = now;
+                        synchronized (this) {
+                            j.updatedAt = now;
+                            saveJobs();
+                        }
+                    }
+                }
+            } finally {
+                conn.disconnect();
+            }
+            if (target.exists()) target.delete();
+            part.renameTo(target);
+            synchronized (this) {
+                if (j.totalBytes <= 0) j.totalBytes = j.doneBytes;
+                j.status = "completed";
+                j.error = null;
+                j.updatedAt = System.currentTimeMillis();
+                saveJobs();
+            }
+            return;
+        }
+    }
+
+    private static int readFully(InputStream in, byte[] buf) throws Exception {
+        int off = 0;
+        while (off < buf.length) {
+            int n = in.read(buf, off, buf.length - off);
+            if (n < 0) break;
+            off += n;
+        }
+        return off;
+    }
+
+    private void loadJobs() {
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_JOBS, "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                Job j = new Job();
+                j.id = o.optString("id");
+                j.direction = o.optString("direction");
+                j.fileName = o.optString("fileName");
+                j.localUri = o.optString("localUri");
+                j.driveFileId = o.optString("driveFileId");
+                j.parentId = o.optString("parentId", "root");
+                j.sessionUri = o.optString("sessionUri");
+                j.totalBytes = o.optLong("totalBytes", 0);
+                j.doneBytes = o.optLong("doneBytes", 0);
+                j.status = o.optString("status", "paused");
+                j.error = o.optString("error", "");
+                j.updatedAt = o.optLong("updatedAt", 0);
+                jobs.add(j);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void saveJobs() {
+        try {
+            JSONArray arr = new JSONArray();
+            int limit = Math.min(jobs.size(), 60);
+            for (int i = 0; i < limit; i++) {
+                Job j = jobs.get(i);
+                JSONObject o = new JSONObject();
+                o.put("id", j.id);
+                o.put("direction", j.direction);
+                o.put("fileName", j.fileName);
+                o.put("localUri", j.localUri);
+                o.put("driveFileId", j.driveFileId == null ? "" : j.driveFileId);
+                o.put("parentId", j.parentId == null ? "root" : j.parentId);
+                o.put("sessionUri", j.sessionUri == null ? "" : j.sessionUri);
+                o.put("totalBytes", j.totalBytes);
+                o.put("doneBytes", j.doneBytes);
+                o.put("status", j.status);
+                o.put("error", j.error == null ? "" : j.error);
+                o.put("updatedAt", j.updatedAt);
+                arr.put(o);
+            }
+            prefs.edit().putString(KEY_JOBS, arr.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+}
