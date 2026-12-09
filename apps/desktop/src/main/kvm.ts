@@ -143,7 +143,6 @@ export interface AdbDevice {
 
 export class Adb {
   readonly bin: string;
-  readonly #hwSerial = new Map<string, string>();
   constructor(bin = 'adb') {
     this.bin = bin;
   }
@@ -160,49 +159,9 @@ export class Adb {
     );
   }
 
-  /** Resolves the underlying hardware ro.serialno so USB + Wi-Fi IP + mDNS for one phone deduplicate cleanly. */
-  async #hardwareId(serial: string): Promise<string> {
-    const cached = this.#hwSerial.get(serial);
-    if (cached) return cached;
-    const mdns = /^adb-([^-]+)-/.exec(serial);
-    if (mdns?.[1]) {
-      this.#hwSerial.set(serial, mdns[1]);
-      return mdns[1];
-    }
-    try {
-      const hw = (await this.#adb(['-s', serial, 'shell', 'getprop', 'ro.serialno'], 3000)).trim();
-      if (hw) {
-        this.#hwSerial.set(serial, hw);
-        return hw;
-      }
-    } catch {
-      /* offline or unavailable */
-    }
-    return serial;
-  }
-
   async devices(): Promise<AdbDevice[]> {
     const out = await this.#adb(['devices', '-l']);
-    const raw = parseDevices(out);
-    if (raw.length <= 1) return raw;
-    // Rank transports for the same physical phone: real USB cable (0) > direct Wi-Fi IP:port (1) > mDNS TLS (2)
-    const rank = (s: string) =>
-      /_adb-tls-connect\._tcp|^adb-.*\._tcp/i.test(s) ? 2 : /^[\d.]+:\d+$/.test(s) || s.includes(':') ? 1 : 0;
-    const online = raw.filter((d) => d.state === 'device');
-    const hwIds = new Map<string, string>();
-    await Promise.all(online.map(async (d) => hwIds.set(d.serial, await this.#hardwareId(d.serial))));
-    const best = new Map<string, AdbDevice>();
-    const outList: AdbDevice[] = [];
-    for (const d of raw) {
-      if (d.state !== 'device') {
-        outList.push(d);
-        continue;
-      }
-      const key = hwIds.get(d.serial) ?? d.serial;
-      const prev = best.get(key);
-      if (!prev || rank(d.serial) < rank(prev.serial)) best.set(key, d);
-    }
-    return [...best.values(), ...outList];
+    return parseDevices(out);
   }
 
   /** Pairs with the phone's "Pair device with pairing code" or QR code (Android 11+). */
