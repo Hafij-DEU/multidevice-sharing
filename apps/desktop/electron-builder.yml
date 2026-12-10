@@ -42,6 +42,12 @@ linux:
       to: meshdrop-evdev.py
     - from: build/engines
       to: engines
+      filter:
+        - android-desk/**/*
+    - from: build/second-screen
+      to: second-screen
+    - from: build/meshdrop-adb-discovery.py
+      to: meshdrop-adb-discovery.py
   category: Network;FileTransfer
   executableName: meshdrop-desktop
   icon: build/icons
@@ -96,6 +102,7 @@ deb:
   recommends:
     - libappindicator3-1
     - adb
+    - avahi-daemon
     - scrcpy
     - python3-gi
     - pipewire-bin

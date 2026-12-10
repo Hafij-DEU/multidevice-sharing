@@ -6,6 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 targets=${*:-rpm pacman AppImage tar.gz}
 pnpm build
+bash scripts/build-second-screen.sh
+bash scripts/build-android-desk-toolbar.sh
 out=$(mktemp -d "${TMPDIR:-/tmp}/meshdrop-linux.XXXXXX")
 trap 'rm -rf "$out"' EXIT
 # shellcheck disable=SC2086

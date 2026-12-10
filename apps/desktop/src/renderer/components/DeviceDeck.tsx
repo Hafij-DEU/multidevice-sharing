@@ -54,7 +54,7 @@ const NAME: Record<TileId, string> = {
   kvm: mark('Keyboard and mouse'),
   control: mark('Remote control'),
   desk: mark('Android Desk'),
-  extendo: mark('Extendo'),
+  extendo: mark('Second screen'),
   ring: mark('Ring'),
 };
 
@@ -151,7 +151,15 @@ function tilesFor(state: AppState, run: Run, d: DeviceView, ringing: boolean, se
       note: allowed ? undefined : t('Mouse, camera, sound'),
       tap: () => run(() => window.meshdrop.setSettings({ remoteFrom: allowed ? s.remoteFrom.filter((x) => x !== d.deviceId) : [...s.remoteFrom, d.deviceId] })),
     });
-    add('extendo', { ready: !!window.meshdrop.keepAliveAction, tap: () => run(() => window.meshdrop.keepAliveAction!('extendo')) });
+    const secondScreenHost = d.reach === 'lan' ? d.host : undefined;
+    const secondScreenConnect = window.meshdrop.secondScreenConnect;
+    add('extendo', {
+      ready: !!secondScreenHost && !!secondScreenConnect,
+      note: !secondScreenHost ? t('Connect from With your PC') : undefined,
+      tap: secondScreenHost && secondScreenConnect
+        ? () => run(() => secondScreenConnect(secondScreenHost, null, d.alias))
+        : undefined,
+    });
   } else if (!android && d.deviceType !== 'desktop' && d.deviceType !== 'headless') {
     // this PC → the phone
     const media = (id: TileId, kind: 'camera' | 'mic' | 'sound', kinds: string[]) => {

@@ -3,17 +3,17 @@
 // type-checked here); no navigation, no new windows.
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, shell, Tray, type IpcMainInvokeEvent } from 'electron';
 import { execFile, spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, isAbsolute, join } from 'node:path';
+import { basename, delimiter, isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { configDir } from '@meshdrop/core/src/paths.ts';
 import type { EngineOptions } from '@meshdrop/core/src/engine.ts';
-import type { AppState, DeskLaunchOpts, LinkCreateInput, ReachInput, ReceivedRecord, SendItemInput, Settings } from '../shared/api.ts';
+import type { AppState, DeskLaunchOpts, GDriveUploadProgress, LinkCreateInput, ReachInput, ReceivedRecord, SendItemInput, Settings } from '../shared/api.ts';
 import { AppController, type Platform } from './controller.ts';
-import { deskApps, deskClose, deskGroupClose, deskGroupOpen, deskIcons, deskKey, deskLaunch, deskOrient, deskStopAll, disposeEngines, engineStatus, extendoAction, extendoMonitors, extendoStart, extendoStop, phoneCalls, phoneDial, phoneQuickSetting, phoneQuickState, phoneSendSms, phoneSms } from './engines.ts';
+import { deskApps, deskClose, deskGroupClose, deskGroupOpen, deskIcons, deskKey, deskLaunch, deskOrient, deskStopAll, deskThemeSync, disposeEngines, engineStatus, phoneCalls, phoneDial, phoneQuickSetting, phoneQuickState, phoneSendSms, phoneSms } from './engines.ts';
 import { autostartDir, gnomeShortcutCommands, installNautilusScript, parseStrList, READ_KEYBINDINGS, sendArgs, setAutostart, validBinding } from './desktop.ts';
 import { HistoryStore } from './history.ts';
 import { Laser, mediaPlatform, remotePlatform } from './remote.ts';
@@ -28,6 +28,9 @@ import { CLIP_HELPER_ENV, ClipReader, runClipHelper } from './cliphelper.ts';
 import { NetMan, run as nmRun } from './netman.ts';
 import { loadAddons } from './addons.ts';
 import { loadLangFile, setLangTable, t } from './i18n.ts';
+import { extendoAction, extendoMonitors, extendoStart, extendoStop, secondScreenPair } from './second-screen.ts';
+import { startWirelessAdbReconnect } from './wifi-adb.ts';
+import { DebuggingPrompts } from './debugging-prompts.ts';
 
 const execFileP = promisify(execFile);
 const TEST = process.env.MESHDROP_TEST === '1';
@@ -50,6 +53,9 @@ let controller: AppController | null = null;
 let gdrive: GDriveManager | null = null;
 let settings: SettingsStore | null = null;
 let quitting = false;
+let stopWirelessAdb: (() => void) | undefined;
+const debuggingPrompts = new DebuggingPrompts(join(HOME, 'debugging-prompts.json'),
+  async (id, reason) => ctl().appSend(id, { kind: 'desk-debugging-request', reason }));
 /** MESHDROP_TEST only: what the next file picker returns (set by e2e through app.evaluate). */
 let picked: string[] | null = null;
 
@@ -429,7 +435,7 @@ function ctl(): AppController {
   return controller;
 }
 
-/** Built-in engines are managed in ./engines.ts (scrcpy + headless extendo). */
+/** Android Desk and Second screen options are handled in the main process. */
 
 /** Android Desk launch options from the renderer, checked field by field. */
 function deskOpts(o: unknown): DeskLaunchOpts {
@@ -440,6 +446,8 @@ function deskOpts(o: unknown): DeskLaunchOpts {
   const out: DeskLaunchOpts = { serial: str(v.serial, 80), mode };
   const pkg = s(v.pkg, 200), label = s(v.label, 80), resolution = s(v.resolution, 20), appSize = s(v.appSize, 20), fps = num(v.fps), bitrate = num(v.bitrate);
   if (pkg) out.pkg = pkg;
+  const deviceLabel = s(v.deviceLabel, 80)?.replace(/[\x00-\x1f\x7f]/g, ' ').trim();
+  if (deviceLabel) out.deviceLabel = deviceLabel;
   if (label) out.label = label;
   if (resolution) out.resolution = resolution;
   if (appSize) out.appSize = appSize;
@@ -518,6 +526,10 @@ function wireIpc(): void {
   handle('kvmQrStart', () => ctl().kvmQrStart());
   handle('kvmQrStop', () => ctl().kvmQrStop());
   handle('kvmAdbRefresh', () => ctl().kvmAdbRefresh());
+  handle('requestDebuggingFeature', (_e, feature) => {
+    if (feature !== 'desk' && feature !== 'mirror' && feature !== 'keyboard') throw new ArgError('unknown debugging feature');
+    debuggingPrompts.request(feature);
+  });
   handle('kvmRelease', () => ctl().kvmRelease());
   handle('kvmDirect', (_e, on) => ctl().kvmDirect(on === true));
   handle('kvmRecordHotkey', () => ctl().kvmRecordHotkey());
@@ -541,6 +553,10 @@ function wireIpc(): void {
   handle('deskClose', (_e, id) => deskClose(Number(id)));
   handle('deskOrient', (_e, id, orient) => deskOrient(Number(id), orient === 'portrait' ? 'portrait' : 'landscape'));
   handle('deskStopAll', () => deskStopAll());
+  handle('deskThemeSync', (_e, serial, enabled) => {
+    if (enabled !== undefined && typeof enabled !== 'boolean') throw new ArgError('invalid theme setting');
+    return deskThemeSync(str(serial, 80), enabled);
+  });
   handle('deskKey', (_e, serial, kc, display) => deskKey(str(serial, 80), Number(kc), display === undefined ? undefined : Number(display)));
   // "mesh:<deviceId>": the phone has no adb, so MeshDrop on it answers (its SMS / Phone permission)
   const viaMesh = (s: string): string | null => (s.startsWith('mesh:') ? s.slice(5) : null);
@@ -569,7 +585,13 @@ function wireIpc(): void {
   handle('phoneQuickState', (_e, serial) => phoneQuickState(str(serial, 80)));
   handle('phoneQuickSetting', (_e, serial, action) => phoneQuickSetting(str(serial, 80), str(action, 32)));
   handle('extendoMonitors', () => extendoMonitors());
-  handle('extendoStart', (_e, opts) => extendoStart((opts ?? {}) as Parameters<typeof extendoStart>[0]));
+  handle('extendoStart', (_e, opts) => extendoStart(HOME, (opts ?? {}) as Parameters<typeof extendoStart>[1]));
+  handle('secondScreenPair', (_e, id, decision) => {
+    if (decision !== 'allow-once' && decision !== 'always-allow' && decision !== 'deny') {
+      throw new Error('Invalid second-screen pairing decision.');
+    }
+    secondScreenPair(str(id, 128), decision);
+  });
   handle('extendoStop', () => extendoStop());
   handle('extendoAction', (_e, a) => extendoAction(a === 'disconnect' ? 'disconnect' : 'toggle-mode'));
   handle('engineStatus', () => engineStatus());
@@ -677,10 +699,12 @@ function wireIpc(): void {
     if (!gdrive) throw new Error('Google Drive engine is still starting');
     return gdrive;
   };
-  handle('gdriveState', () => gd().getPublicState());
-  handle('gdriveSaveConfig', (_e, p) => {
+  handle('gdriveState', (_e, mode) => gd().getPublicState(
+    mode === 'summary' || (typeof mode === 'number' && Number.isSafeInteger(mode)) ? mode : undefined,
+  ));
+  handle('gdriveSaveConfig', (_e, p, mode) => {
     if (typeof p !== 'object' || p === null || Array.isArray(p)) throw new ArgError('invalid config');
-    return gd().saveConfig(p as Record<string, never>);
+    return gd().saveConfig(p as Record<string, never>, mode === 'summary' ? mode : undefined);
   });
   handle('gdriveAuthStart', async () => {
     const authUrl = gd().startAuthUrl();
@@ -688,21 +712,91 @@ function wireIpc(): void {
   });
   handle('gdriveLogout', () => gd().logout());
   handle('gdriveRefreshAbout', () => gd().refreshAbout());
-  handle('gdriveList', (_e, parentId, search) =>
-    gd().listFiles(str(parentId, 256), search === undefined || search === null ? undefined : str(search, 256)));
+  handle('gdriveList', (_e, parentId, search, foldersOnly) =>
+    gd().listFiles(str(parentId, 256), search === undefined || search === null ? undefined : str(search, 256), foldersOnly === true));
   handle('gdriveCreateFolder', (_e, name, parentId) => gd().findOrCreateFolder(str(name, 256), str(parentId, 256)));
   handle('gdriveTrash', (_e, id) => gd().trashFile(str(id, 256)));
-  handle('gdriveUploadFolder', (_e, localDir, parentId, del, folderName) =>
-    gd().uploadFolder(str(localDir), str(parentId, 256), del === true, folderName ? str(folderName, 256) : 'My Drive'));
-  handle('gdriveUploadFile', (_e, localPath, parentId, del, folderName, batchId, batchName) =>
-    gd().queueFileUpload(
-      str(localPath),
-      str(parentId, 256),
-      del === true,
-      folderName ? str(folderName, 256) : 'My Drive',
-      batchId ? str(batchId, 128) : undefined,
-      batchName ? str(batchName, 256) : undefined,
-    ));
+  const trackDriveUpload = async <T>(
+    event: IpcMainInvokeEvent,
+    label: string,
+    work: (publish: (progress: GDriveUploadProgress) => void) => Promise<T>,
+  ): Promise<T> => {
+    const id = randomUUID();
+    const publish = (progress: GDriveUploadProgress | null) => {
+      if (!event.sender.isDestroyed()) event.sender.send('meshdrop:gdriveUploadProgress', { id, label, progress });
+    };
+    try {
+      return await work(publish);
+    } finally {
+      publish(null);
+    }
+  };
+  const confirmDriveUpload = (destination: string, deleteLocalAfter: boolean): Parameters<GDriveManager['uploadFolder']>[4] =>
+    async (plan) => {
+      const allAvailable = plan.alreadyOnDrive === plan.files;
+      const detail = [
+        `${plan.files.toLocaleString()} local files checked.`,
+        `${plan.queued.toLocaleString()} files ready to upload.`,
+        ...(plan.alreadyOnDrive ? [`Already available on Google Drive: ${plan.alreadyOnDrive.toLocaleString()} file(s).`] : []),
+        ...(plan.conflicts ? [`${plan.conflicts.toLocaleString()} files will be skipped because of a name conflict, an existing queue entry, or a missing source.`] : []),
+        ...(plan.examples.length ? ['', 'Examples ready to upload:', ...plan.examples] : []),
+        ...(plan.queued > 0 && deleteLocalAfter ? ['Newly uploaded local files are eligible for removal after checksum verification.'] : []),
+      ].join('\n');
+      const options = {
+        type: allAvailable ? 'info' as const : 'warning' as const,
+        title: allAvailable ? 'Already available' : 'Review Google Drive upload',
+        message: allAvailable ? 'Already available on Google Drive: “' + plan.folder + '”' : '“' + plan.folder + '” → ' + destination,
+        detail,
+        buttons: plan.queued > 0 ? ['Cancel', 'Upload missing files'] : ['OK'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      };
+      const result = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+      return result.response === 1;
+    };
+  handle('gdriveUploadFolder', (event, localDir, parentId, del, folderName) => {
+    const destination = folderName ? str(folderName, 256) : 'My Drive';
+    const path = str(localDir);
+    const parent = str(parentId, 256);
+    return trackDriveUpload(event, basename(path) || path, (publish) =>
+      gd().uploadFolder(path, parent, del === true, destination, confirmDriveUpload(destination, del === true), publish));
+  });
+  handle('gdriveUploadRemaining', async (event, id, name) => {
+    const batch = str(id, 128);
+    const label = str(name, 256);
+    try {
+      await gd().requireUploadSource(batch);
+    } catch (error) {
+      const warning = {
+        type: 'warning' as const,
+        title: 'Upload source unavailable',
+        message: error instanceof Error ? error.message : String(error),
+        buttons: ['OK'],
+      };
+      if (win) await dialog.showMessageBox(win, warning);
+      else await dialog.showMessageBox(warning);
+      return { queued: 0, batchId: batch };
+    }
+    const options = {
+      type: 'question' as const, title: 'Upload remaining files',
+      message: 'Continue “' + label + '” in its original Google Drive folder?',
+      detail: 'MeshDrop checks for matching files first and waits for the connection if Drive is unavailable.',
+      buttons: ['Cancel', 'Upload remaining'], defaultId: 0, cancelId: 0, noLink: true,
+    };
+    const answer = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+    if (answer.response !== 1) return { queued: 0, batchId: batch };
+    return trackDriveUpload(event, label, (publish) => gd().uploadRemaining(batch, publish));
+  });
+  handle('gdriveUploadFiles', (event, paths, parentId, del, folderName) => {
+    if (!Array.isArray(paths)) throw new ArgError('invalid file selection');
+    const selection = paths.map((path) => str(path));
+    const label = selection.length === 1 ? basename(selection[0]!) : `${selection.length} selected files`;
+    const parent = str(parentId, 256);
+    const destination = folderName ? str(folderName, 256) : 'My Drive';
+    return trackDriveUpload(event, label, (publish) =>
+      gd().uploadSelectedFiles(selection, parent, del === true, destination, publish));
+  });
   handle('gdriveDownloadFile', (_e, fileId, fileName, totalBytes, destDir) => {
     const dest = destDir ? str(destDir) : settings?.get().inbox || join(homedir(), 'Downloads');
     return gd().queueFileDownload(str(fileId, 256), str(fileName, 256), Number(totalBytes ?? 0), dest);
@@ -717,6 +811,31 @@ function wireIpc(): void {
   handle('gdrivePauseBatch', (_e, batchId) => gd().pauseBatch(str(batchId, 128)));
   handle('gdriveResumeBatch', (_e, batchId) => gd().resumeBatch(str(batchId, 128)));
   handle('gdriveCancelBatch', (_e, batchId) => gd().cancelBatch(str(batchId, 128)));
+  handle('gdriveCheckUploadSources', async (_e, ids) => {
+    if (!Array.isArray(ids) || ids.length > 1000) throw new ArgError('invalid upload selection');
+    const results = await Promise.all(ids.map(async (value) => {
+      const id = str(value, 128);
+      try {
+        await gd().requireUploadSource(id);
+        return [];
+      } catch (error) {
+        return [[id, error instanceof Error ? error.message : String(error)]];
+      }
+    }));
+    return Object.fromEntries(results.flat());
+  });
+  handle('gdriveRemoveUploadBatch', async (_e, batchId, name) => {
+    const id = str(batchId, 128);
+    const label = str(name, 256);
+    const warning = {
+      type: 'warning' as const, title: 'Remove upload permanently',
+      message: 'Remove “' + label + '” from MeshDrop?',
+      detail: 'MeshDrop will cancel any remaining transfers and forget this upload. Local files and files already on Google Drive will be kept.',
+      buttons: ['Cancel', 'Remove upload'], defaultId: 0, cancelId: 0, noLink: true,
+    };
+    const answer = win ? await dialog.showMessageBox(win, warning) : await dialog.showMessageBox(warning);
+    return answer.response === 1 ? gd().removeUploadBatch(id) : null;
+  });
   handle('gdriveSetBatchPriority', (_e, batchId, priority) => gd().setBatchPriority(str(batchId, 128), Number(priority ?? 0)));
   handle('gdriveVerifyFolder', (_e, localDir, driveFolderId, driveFolderName) =>
     gd().verifyFolder(str(localDir), str(driveFolderId, 256), driveFolderName ? str(driveFolderName, 256) : 'Google Drive'));
@@ -735,10 +854,16 @@ function wireIpc(): void {
       direction === 'upload' || direction === 'download' ? direction : undefined,
       batchId ? str(batchId, 128) : undefined,
     ));
-  handle('gdriveLiveAdd', (_e, localPath, folderId, folderName, del) =>
-    gd().addLiveRule(str(localPath), str(folderId, 256), str(folderName, 256), del === true));
+  handle('gdriveLiveAdd', (event, localPath, folderId, folderName, del) => {
+    const path = str(localPath);
+    const destination = str(folderId, 256);
+    const name = str(folderName, 256);
+    return trackDriveUpload(event, basename(path), (publish) =>
+      gd().addLiveRule(path, destination, name, del === true, publish));
+  });
   handle('gdriveLiveRemove', (_e, id) => gd().removeLiveRule(str(id, 128)));
-  handle('gdriveLiveSyncNow', (_e, id) => gd().runLiveSync(str(id, 128)));
+  handle('gdriveLiveSyncNow', (event, id) =>
+    trackDriveUpload(event, 'Live Sync', (publish) => gd().runLiveSync(str(id, 128), publish)));
   handle('gdriveMountStart', () => gd().startMount());
   handle('gdriveMountStop', () => gd().stopMount());
 }
@@ -776,6 +901,7 @@ async function startController(): Promise<void> {
     };
   }
   controller.on('state', (s: AppState) => {
+    debuggingPrompts.observe(s);
     for (const w of [win, picker]) if (w && !w.isDestroyed()) w.webContents.send('meshdrop:state', s);
   });
   await controller.start();
@@ -826,9 +952,29 @@ if (CLIP_HELPER) {
     const hidden = process.argv.includes('--hidden') || settings.get().startHidden;
     if (!clip && (!hidden || !tray)) showMain();
     try {
-      gdrive = new GDriveManager(HOME);
-      if (!TEST) void gdrive.start();
+      try {
+        gdrive = new GDriveManager(HOME, (folder, message) => {
+          if (settings?.get().notifications) platform.notify('Google Drive Live Sync', `${folder} · ${message}`);
+        });
+        if (!TEST) void gdrive.start().catch((error: unknown) => console.error('Could not start Google Drive:', error));
+      } catch (error) {
+        console.error('Could not load the Google Drive queue:', error);
+        if (!TEST) dialog.showErrorBox('Google Drive queue unavailable', 'MeshDrop could not open its saved Google Drive queue.');
+      }
       await startController();
+      if (!TEST && process.platform === 'linux') {
+        const root = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'build');
+        const refreshAdb = async () => {
+          const c = controller;
+          if (!c) return;
+          await c.kvmAdbRefresh();
+          if (controller === c && !quitting) debuggingPrompts.start(c.state());
+        };
+        stopWirelessAdb = startWirelessAdbReconnect(join(root, 'meshdrop-adb-discovery.py'), () => {
+          void refreshAdb().catch(() => undefined);
+        });
+        void refreshAdb().catch(() => undefined);
+      }
     } catch (x) {
       const msg = x instanceof Error ? x.message : String(x);
       console.error(`MeshDrop could not start: ${x instanceof Error ? (x.stack ?? msg) : msg}`);
@@ -875,7 +1021,9 @@ if (CLIP_HELPER) {
     gdrive?.stop();
     // Killed, not asked: a helper stuck in a clipboard read never sees its stdin close, and would
     // outlive the app holding the fds it inherited (a launcher waiting on them waits forever).
-    disposeEngines();
+    stopWirelessAdb?.();
+    debuggingPrompts.stop();
+    const enginesClosed = disposeEngines();
     clipReader?.close();
     if (!controller) return;
     e.preventDefault();
@@ -884,6 +1032,6 @@ if (CLIP_HELPER) {
     // Sends in flight end 'cancelled' and stay in the outbox (auto-resumed next time). A second
     // app.quit() after preventDefault() here is ignored by Electron: exit once stopped.
     // A stop stuck on a slow helper (nmcli waits up to 60 s) must not hang the quit: 5 s, then exit.
-    void Promise.race([c.stop(), new Promise((r) => setTimeout(r, 5000).unref())]).finally(() => app.exit(0));
+    void Promise.race([Promise.allSettled([c.stop(), enginesClosed]), new Promise((r) => setTimeout(r, 5000).unref())]).finally(() => app.exit(0));
   });
 }

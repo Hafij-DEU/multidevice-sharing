@@ -1,3 +1,4 @@
+import { ReleaseNotesList } from '../components/ReleaseNotes.tsx';
 // The settings, one page per subject (General, Appearance, Received files, Clipboard, Notifications,
 // Network, No Wi-Fi), each made of titled groups of rows that save at once.
 import { useEffect, useState } from 'react';
@@ -229,6 +230,10 @@ export function About() {
         {t('Third-party software: Electron, React, ws, qrcode (MIT/ISC), ZXing and AndroidX (Apache-2.0). Speaks the LocalSend protocol (MIT) to talk to LocalSend apps.')}{' '}
         {link('https://github.com/Hafij-DEU/multidevice-sharing/blob/main/THIRD_PARTY_NOTICES.md', t('Full notices'))}
       </p>
+      <details>
+        <summary>What’s new</summary>
+        <ReleaseNotesList />
+      </details>
       <p className="muted">{t('This app was generated with AI. Developer support may not be available.')}</p>
     </>
   );

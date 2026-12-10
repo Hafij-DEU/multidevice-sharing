@@ -1,3 +1,5 @@
+import type { GDriveUploadSelectionResult } from '../shared/api.ts';
+
 export function fmtBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   const units = ['KiB', 'MiB', 'GiB', 'TiB'];
@@ -25,3 +27,19 @@ export const errorText = (x: unknown): string => {
   // ipcRenderer.invoke wraps main-process errors: "Error invoking remote method 'x': Error: msg"
   return m.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '');
 };
+
+export function formatDriveUploadResult(result: GDriveUploadSelectionResult, paths: readonly string[]): string {
+  const { alreadyAvailable, alreadyQueued, queued } = result;
+  if (alreadyAvailable === 1 && paths.length === 1) {
+    return `Already available on Google Drive: ${baseName(paths[0]!)}`;
+  }
+  const messages: string[] = [];
+  if (alreadyAvailable) {
+    messages.push(`Already available on Google Drive: ${alreadyAvailable.toLocaleString()} ${alreadyAvailable === 1 ? 'file' : 'files'}.`);
+  }
+  if (alreadyQueued) {
+    messages.push(`Already queued: ${alreadyQueued.toLocaleString()} ${alreadyQueued === 1 ? 'file' : 'files'}.`);
+  }
+  if (queued) messages.push(`Queued ${queued.toLocaleString()} ${queued === 1 ? 'file' : 'files'} for upload.`);
+  return messages.join(' ');
+}

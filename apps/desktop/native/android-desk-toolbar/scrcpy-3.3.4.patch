@@ -1,0 +1,142 @@
+--- a/app/meson.build
++++ b/app/meson.build
+@@ -16,6 +16,7 @@
+     'src/demuxer.c',
+     'src/device_msg.c',
+     'src/display.c',
++    'src/meshdrop_toolbar.c',
+     'src/events.c',
+     'src/icon.c',
+     'src/file_pusher.c',
+@@ -189,6 +190,8 @@
+ 
+ executable('scrcpy', src,
+            dependencies: dependencies,
++           link_args: [meson.current_source_dir() / 'libmeshdrop_desk.a', '-lm', '-ldl', '-lpthread'],
++           link_depends: files('libmeshdrop_desk.a'),
+            include_directories: src_dir,
+            install: true,
+            c_args: [])
+--- a/app/src/display.c
++++ b/app/src/display.c
+@@ -1,4 +1,5 @@
+ #include "display.h"
++#include "meshdrop_toolbar.h"
+ 
+ #include <assert.h>
+ #include <inttypes.h>
+@@ -301,6 +302,7 @@
+ enum sc_display_result
+ sc_display_render(struct sc_display *display, const SDL_Rect *geometry,
+                   enum sc_orientation orientation) {
++    meshdrop_toolbar_background(display->renderer);
+     SDL_RenderClear(display->renderer);
+ 
+     if (display->pending.flags) {
+@@ -346,6 +348,7 @@
+         }
+     }
+ 
++    meshdrop_toolbar_draw(display->renderer);
+     SDL_RenderPresent(display->renderer);
+     return SC_DISPLAY_RESULT_OK;
+ }
+--- a/app/src/screen.c
++++ b/app/src/screen.c
+@@ -1,4 +1,5 @@
+ #include "screen.h"
++#include "meshdrop_toolbar.h"
+ 
+ #include <assert.h>
+ #include <string.h>
+@@ -172,13 +173,18 @@
+ 
+     struct sc_size content_size = screen->content_size;
+     // The drawable size is the window size * the HiDPI scale
+-    struct sc_size drawable_size = {dw, dh};
++    int window_width;
++    int window_height;
++    SDL_GetWindowSize(screen->window, &window_width, &window_height);
++    int left = window_width > 0 ? (meshdrop_toolbar_inset(screen->window) * dw + window_width - 1) / window_width : 0;
++    int top = window_height > 0 ? (meshdrop_toolbar_top_inset(screen->window) * dh + window_height - 1) / window_height : 0;
++    struct sc_size drawable_size = {dw - left, dh - top};
+ 
+     SDL_Rect *rect = &screen->rect;
+ 
+     if (is_optimal_size(drawable_size, content_size)) {
+-        rect->x = 0;
+-        rect->y = 0;
++        rect->x = left;
++        rect->y = top;
+         rect->w = drawable_size.width;
+         rect->h = drawable_size.height;
+         return;
+@@ -187,17 +193,17 @@
+     bool keep_width = content_size.width * drawable_size.height
+                     > content_size.height * drawable_size.width;
+     if (keep_width) {
+-        rect->x = 0;
++        rect->x = left;
+         rect->w = drawable_size.width;
+         rect->h = drawable_size.width * content_size.height
+                                       / content_size.width;
+-        rect->y = (drawable_size.height - rect->h) / 2;
++        rect->y = top + (drawable_size.height - rect->h) / 2;
+     } else {
+-        rect->y = 0;
++        rect->y = top;
+         rect->h = drawable_size.height;
+         rect->w = drawable_size.height * content_size.width
+                                        / content_size.height;
+-        rect->x = (drawable_size.width - rect->w) / 2;
++        rect->x = left + (drawable_size.width - rect->w) / 2;
+     }
+ }
+ 
+@@ -399,6 +405,7 @@
+         LOGE("Could not create window: %s", SDL_GetError());
+         goto error_destroy_fps_counter;
+     }
++    meshdrop_toolbar_setup_window(screen->window);
+ 
+     SDL_Surface *icon = scrcpy_icon_load();
+     if (icon) {
+@@ -861,6 +868,11 @@
+             return true;
+     }
+ 
++    if (meshdrop_toolbar_event(screen->window, event)) {
++        if (screen->has_frame) sc_screen_render(screen, false);
++        return true;
++    }
++
+     if (sc_screen_is_relative_mode(screen)
+             && sc_mouse_capture_handle_event(&screen->mc, event)) {
+         // The mouse capture handler consumed the event
+--- a/app/src/scrcpy.c
++++ b/app/src/scrcpy.c
+@@ -1,4 +1,5 @@
+ #include "scrcpy.h"
++#include "meshdrop_toolbar.h"
+ 
+ #include <assert.h>
+ #include <inttypes.h>
+@@ -178,7 +179,17 @@
+ static enum scrcpy_exit_code
+ event_loop(struct scrcpy *s, bool has_screen) {
+     SDL_Event event;
+-    while (SDL_WaitEvent(&event)) {
++    const bool has_toolbar = has_screen && meshdrop_toolbar_enabled();
++    for (;;) {
++        SDL_ClearError();
++        if (!SDL_WaitEventTimeout(&event, has_toolbar ? 150 : -1)) {
++            if (!has_toolbar || *SDL_GetError()) break;
++            if (meshdrop_toolbar_tick()) {
++                SDL_Event repaint = { .window = { .type = SDL_WINDOWEVENT, .event = SDL_WINDOWEVENT_EXPOSED } };
++                if (!sc_screen_handle_event(&s->screen, &repaint)) return SCRCPY_EXIT_FAILURE;
++            }
++            continue;
++        }
+         switch (event.type) {
+             case SC_EVENT_DEVICE_DISCONNECTED:
+                 LOGW("Device disconnected");

@@ -6,6 +6,7 @@ import { WebcamPc } from '../components/Webcam.tsx';
 import { SoundView } from '../components/Sound.tsx';
 import { AndroidDeskView } from '../components/AndroidDesk.tsx';
 import { ExtendoView } from '../components/Extendo.tsx';
+import type { SecondScreenStatus } from '../../shared/api.ts';
 import { DeviceDeck } from '../components/DeviceDeck.tsx';
 import { Glyph } from '../components/Kit.tsx';
 import { Peer } from '../components/Peer.tsx';
@@ -631,36 +632,21 @@ export function AndroidDeskPage({ state, run, windows, onRefreshStatus, onSetup 
   );
 }
 
-/** PC (built-in headless Extendo UI inside MeshDrop) or Android (launch Extendo). */
+/** MeshDrop's built-in second-screen host controls. */
 export function ExtendoPage({
   state,
   run,
-  running = false,
-  logs = [],
+  status,
   onChange,
 }: {
   state: AppState;
   run: Run;
-  running?: boolean;
-  logs?: string[];
-  onChange?: (on: boolean) => void;
+  status: SecondScreenStatus;
+  onChange: () => void;
 }) {
-  if (state.platform === 'android') {
-    return (
-      <section className="engine-page">
-        <div className="rcard">
-          <h2>{t('Second screen')}</h2>
-          <p className="muted">{t('Use this phone or tablet as a second monitor for the PC with Extendo.')}</p>
-          <button className="primary" onClick={() => void run(() => window.meshdrop.keepAliveAction!('extendo'))}>
-            {t('Open Extendo')}
-          </button>
-        </div>
-      </section>
-    );
-  }
   return (
     <section>
-      <ExtendoView state={state} run={run} running={running} logs={logs} onChange={(on) => onChange?.(on)} />
+      <ExtendoView state={state} run={run} status={status} onChange={onChange} />
     </section>
   );
 }

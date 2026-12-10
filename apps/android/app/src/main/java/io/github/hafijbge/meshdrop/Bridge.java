@@ -65,6 +65,14 @@ public final class Bridge {
         push("window.__mdResolve(" + id + "," + ok + "," + json + ")");
     }
 
+    @JavascriptInterface
+    public String systemTheme() {
+        if (!trusted) return "";
+        int night = activity.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        return night == android.content.res.Configuration.UI_MODE_NIGHT_YES ? "dark" : "light";
+    }
+
     /** window.close() from the page (the clipboard picker): finish the activity. */
     @JavascriptInterface
     public void close() {
@@ -243,7 +251,7 @@ public final class Bridge {
             case "gdriveAndroidClearDone":
                 AndroidGDriveTransfer.of(activity).clearCompleted();
                 return true;
-            case "extendoScan": {
+            case "secondScreenDiscover": {
                 List<io.github.hafijbge.secondmonitor.Host> hosts = io.github.hafijbge.secondmonitor.Discovery.INSTANCE.scan(activity, 1800L);
                 List<Map<String, Object>> found = new ArrayList<>();
                 for (io.github.hafijbge.secondmonitor.Host h : hosts) {
@@ -255,18 +263,28 @@ public final class Bridge {
                 }
                 return found;
             }
-            case "extendoLaunch": {
-                String host = args.size() > 0 && args.get(0) != null ? String.valueOf(args.get(0)) : "127.0.0.1";
-                int port = args.size() > 1 && args.get(1) instanceof Number ? ((Number) args.get(1)).intValue() : io.github.hafijbge.secondmonitor.Protocol.DEFAULT_PORT;
+            case "secondScreenConnect": {
+                String host = args.size() > 0 && args.get(0) instanceof String ? ((String) args.get(0)).trim() : "";
+                if (host.isEmpty() || host.length() > 253) throw new IllegalArgumentException("Invalid PC address");
+                int port = io.github.hafijbge.secondmonitor.Protocol.DEFAULT_PORT;
+                if (args.size() > 1 && args.get(1) != null) {
+                    if (!(args.get(1) instanceof Number)) throw new IllegalArgumentException("Invalid second-screen port");
+                    double requestedPort = ((Number) args.get(1)).doubleValue();
+                    if (requestedPort < 1 || requestedPort > 65535 || requestedPort != (int) requestedPort) {
+                        throw new IllegalArgumentException("Invalid second-screen port");
+                    }
+                    port = (int) requestedPort;
+                }
                 String name = args.size() > 2 && args.get(2) != null ? String.valueOf(args.get(2)) : host;
-                io.github.hafijbge.secondmonitor.AppSettings es = new io.github.hafijbge.secondmonitor.AppSettings(activity);
-                es.setLastHost(host);
-                es.setLastPort(port);
-                es.setLastHostName(name);
+                final int targetPort = port;
                 activity.runOnUiThread(() -> {
+                    io.github.hafijbge.secondmonitor.AppSettings settings = new io.github.hafijbge.secondmonitor.AppSettings(activity);
+                    settings.setLastHost(host);
+                    settings.setLastPort(targetPort);
+                    settings.setLastHostName(name);
                     android.content.Intent si = new android.content.Intent(activity, io.github.hafijbge.secondmonitor.StreamActivity.class);
                     si.putExtra(io.github.hafijbge.secondmonitor.StreamActivity.EXTRA_HOST, host);
-                    si.putExtra(io.github.hafijbge.secondmonitor.StreamActivity.EXTRA_PORT, port);
+                    si.putExtra(io.github.hafijbge.secondmonitor.StreamActivity.EXTRA_PORT, targetPort);
                     si.putExtra(io.github.hafijbge.secondmonitor.StreamActivity.EXTRA_NAME, name);
                     activity.startActivity(si);
                 });

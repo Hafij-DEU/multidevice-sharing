@@ -26,7 +26,7 @@ data class Transfer(
     val progress: Float get() = if (size > 0) (done.toFloat() / size).coerceIn(0f, 1f) else 0f
 }
 
-/** Saves files from the PC into Download/Extendo. */
+/** Saves files from the PC into Download/MeshDrop/Second screen. */
 class FileStore(context: Context) {
     private val app = context.applicationContext
 
@@ -111,7 +111,7 @@ class FileStore(context: Context) {
 
     companion object {
         private const val TAG = "FileStore"
-        const val FOLDER = "Extendo"
+        const val FOLDER = "MeshDrop/Second screen"
 
         /** Display name and size of a picked or shared document. */
         fun describe(context: Context, uri: Uri): Pair<String, Long> {

@@ -1323,6 +1323,20 @@ public final class AppController {
         if ("ring".equals(kind)) {
             ring(!Boolean.FALSE.equals(msg.get("on")));
             body.put("ok", true);
+        } else if ("desk-debugging-request".equals(kind)) {
+            EngineDevice sender = null;
+            for (EngineDevice device : e().devices()) {
+                if (device.deviceId.equals(peer) && device.trusted) { sender = device; break; }
+            }
+            if (sender == null || "mobile".equals(sender.deviceType)) {
+                status = 403;
+                body.put("error", "untrusted");
+            } else if (!settings.get().notifications || !platform.askToEnableDebugging(sender.alias, "detected".equals(msg.get("reason")))) {
+                status = 403;
+                body.put("error", "notifications-disabled");
+            } else {
+                body.put("ok", true);
+            }
         } else if ("status".equals(kind)) {
             body.putAll(platform.status());
         } else if ("reply".equals(kind)) {

@@ -69,6 +69,14 @@ public final class MainActivity extends Activity {
         handleShare(getIntent());
     }
 
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        if (web != null) {
+            web.evaluateJavascript("window.dispatchEvent(new Event('meshdrop-system-theme'))", null);
+        }
+    }
+
     /** Back steps back inside the page first; on its first page the app goes to the background (it keeps receiving). */
     @Override
     @SuppressWarnings("deprecation")

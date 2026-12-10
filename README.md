@@ -200,7 +200,7 @@ More → Remote, on the phone and on the PC:
 - **PC sound on the phone, phone as webcam and microphone** (same Wi-Fi): the phone's Remote page has
   "Play PC sound here", "Use as webcam" and "Use as microphone". The camera and microphone appear on the
   PC as "<phone> camera (MeshDrop)" and "<phone> microphone (MeshDrop)" (PipeWire, no driver or root).
-- **Second screen:** the phone's Remote page opens Extendo.
+- **Second screen:** start it inside MeshDrop on the PC, then open **Second screen** in MeshDrop on the phone or tablet. For the first Wi-Fi connection, compare the code shown on both devices and approve on the PC.
 
 </details>
 

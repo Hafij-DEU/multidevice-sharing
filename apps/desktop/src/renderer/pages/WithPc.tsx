@@ -1,48 +1,43 @@
 import { useState, type ReactNode } from 'react';
-import type { AppState } from '../../shared/api.ts';
+import type { AppState, SecondScreenHost } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { t } from '../i18n.ts';
 
-type ExtendoHost = { name: string; host: string; port: number };
-type ExtendoBridge = {
-  extendoScan?: () => Promise<ExtendoHost[]>;
-  extendoLaunch?: (host: string, port: number, name: string) => Promise<boolean>;
-};
-
 /**
  * The phone's "Mirror" (With your PC) page: streamlined to PC connection (Wi-Fi / USB),
- * Android Desk wireless debugging, and inbuilt Second Screen (Extendo).
+ * Android Desk wireless debugging, and the built-in second-screen receiver.
  */
 export function WithPc({ state, run, onOpen }: { state: AppState; run: Run; onOpen: (p: 'Devices' | 'Remote' | 'Webcam' | 'Sound') => void }) {
   const pcs = state.devices.filter((d) => d.trusted && d.role !== 'localsend' && d.deviceType !== 'mobile');
   const online = pcs.filter((d) => d.reach !== 'offline');
   const act = (id: string) => () => void run(() => window.meshdrop.keepAliveAction!(id));
-  const ext = window.meshdrop as ExtendoBridge;
-  const [hosts, setHosts] = useState<ExtendoHost[]>([]);
+  const discover = window.meshdrop.secondScreenDiscover;
+  const connect = window.meshdrop.secondScreenConnect;
+  const [hosts, setHosts] = useState<SecondScreenHost[]>([]);
   const [scanning, setScanning] = useState(false);
 
   const scanWifi = () => {
-    if (!ext.extendoScan) return;
+    if (!discover || !connect || scanning) return;
     setScanning(true);
     void run(async () => {
       try {
-        const list = await ext.extendoScan!();
+        const list = await discover();
         setHosts(list);
         if (list.length === 1) {
           const h = list[0]!;
-          await ext.extendoLaunch?.(h.host, h.port, h.name);
+          await connect(h.host, h.port, h.name);
           return t('Connecting to {name}…', { name: h.name });
         }
-        return list.length > 0 ? t('Found {n} PC(s)', { n: list.length }) : t('No Extendo host found on Wi-Fi. Start Extendo on your PC first.');
+        return list.length > 0 ? t('Found {n} PC(s)', { n: list.length }) : t('No PC found on Wi-Fi. Start Second screen in MeshDrop on your PC.');
       } finally {
         setScanning(false);
       }
     });
   };
 
-  const connectHost = (host: string, port: number, name: string) =>
+  const connectHost = (host: string, port: number | null, name: string) =>
     void run(async () => {
-      await ext.extendoLaunch?.(host, port, name);
+      await connect?.(host, port, name);
     });
 
   return (
@@ -79,14 +74,14 @@ export function WithPc({ state, run, onOpen }: { state: AppState; run: Run; onOp
       <Card
         icon="M3 5h12v9H3zM17 8h4v11h-9v-3"
         hue={100}
-        title={t('Second screen (Built-in)')}
-        text={t('Use this phone or tablet directly as a second monitor for your PC over Wi-Fi or USB cable—no separate app needed.')}
+        title={t('Second screen')}
+        text={t('Start Second screen in MeshDrop on your PC, then connect over Wi-Fi or USB.')}
       >
         <div className="row wrap" style={{ gap: 8 }}>
-          <button className="primary" disabled={scanning} onClick={scanWifi}>
+          <button className="primary" disabled={scanning || !discover || !connect} onClick={scanWifi}>
             {scanning ? t('Scanning Wi-Fi…') : t('Connect via Wi-Fi')}
           </button>
-          <button onClick={() => connectHost('127.0.0.1', 41955, 'USB')}>
+          <button disabled={!connect} onClick={() => connectHost('127.0.0.1', null, 'USB')}>
             {t('Connect via USB')}
           </button>
         </div>

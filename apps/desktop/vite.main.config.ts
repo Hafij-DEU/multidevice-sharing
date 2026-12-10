@@ -18,7 +18,7 @@ export default defineConfig({
       input: { main: 'src/main/main.ts', preload: 'src/main/preload.ts' },
       output: { format: 'cjs', entryFileNames: '[name].cjs' },
       // ws's optional native helpers: required inside try/catch, absent is fine.
-      external: ['electron', 'bufferutil', 'utf-8-validate', ...builtins],
+      external: ['electron', 'node:sqlite', 'bufferutil', 'utf-8-validate', ...builtins],
     },
   },
   ssr: { noExternal: true },

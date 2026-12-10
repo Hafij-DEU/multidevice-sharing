@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { BgArt } from './components/BgArt.tsx';
 import type { AppState, EngineStatusView, GDriveStateView } from '../shared/api.ts';
+import { NewStamp, ReleaseNotesAfterUpdate } from './components/ReleaseNotes.tsx';
 import { Toasts, type ToastItem } from './components/Toast.tsx';
 import { errorText, fmtBytes } from './format.ts';
 import { mark, t } from './i18n.ts';
@@ -148,7 +149,7 @@ function SubPage({
     androidDesk: false,
     deskCount: 0,
     extendo: false,
-    extendoLogs: [],
+    secondScreen: { running: false },
     windows: [],
   });
   const pollEngines = useCallback(() => {
@@ -160,6 +161,10 @@ function SubPage({
     const id = setInterval(pollEngines, 1500);
     return () => clearInterval(id);
   }, [sub, pollEngines]);
+  useEffect(() => {
+    const feature = sub === 'Android Desk' ? 'desk' : sub === 'Keyboard and mouse' ? 'keyboard' : undefined;
+    if (feature) void window.meshdrop.requestDebuggingFeature?.(feature).catch(() => undefined);
+  }, [sub]);
   const [pagesOff, setPagesOff] = useState(readPagesOff);
   const main = MAIN_SWITCH[sub];
   const android = state.platform === 'android';
@@ -273,7 +278,7 @@ function SubPage({
           else await window.meshdrop.extendoStop?.();
           pollEngines();
         }),
-      label: mark('Extendo'),
+      label: mark('Second screen'),
     };
   }
 
@@ -306,6 +311,7 @@ function SubPage({
         back={back}
         onBack={onBack}
         toggle={toggle}
+        extra={sub === 'Android Desk' || sub === 'With PC' ? <NewStamp /> : undefined}
       />
       {inSettingsHub && (
         <div className="settings-hub-tabs" role="tablist" aria-label={t('Settings')}>
@@ -338,7 +344,7 @@ function SubPage({
         </OffBody>
       ) : sub === 'Extendo' ? (
         <OffBody off={pageOff}>
-          <ExtendoPage state={state} run={run} running={engines.extendo} logs={engines.extendoLogs} onChange={() => pollEngines()} />
+          <ExtendoPage state={state} run={run} status={engines.secondScreen} onChange={pollEngines} />
         </OffBody>
       ) : sub === 'Webcam' ? (
         <OffBody off={pageOff}>
@@ -455,7 +461,7 @@ export function App() {
   const refreshGd = useCallback(async () => {
     if (!window.meshdrop.gdriveState) return;
     try {
-      setGdState(await window.meshdrop.gdriveState());
+      setGdState(await window.meshdrop.gdriveState('summary'));
     } catch {
       /* ignore transient ipc errors */
     }
@@ -484,6 +490,15 @@ export function App() {
     setToasts((l) => [...l.slice(-3), { id, text, kind }]);
     setTimeout(() => setToasts((l) => l.filter((x) => x.id !== id)), kind === 'error' ? 8000 : 3000);
   }, []);
+  const missingDriveWarning = useRef(false);
+  useEffect(() => {
+    if (driveSummary.missingSources > 0 && !missingDriveWarning.current) {
+      missingDriveWarning.current = true;
+      toast('Google Drive uploads paused because their source files moved or are unavailable. See Drive → Uploads.', 'info');
+    } else if (driveSummary.missingSources === 0) {
+      missingDriveWarning.current = false;
+    }
+  }, [driveSummary.missingSources, toast]);
 
   const run: Run = useCallback(
     async (fn, ok) => {
@@ -1006,6 +1021,7 @@ export function App() {
         />
       )}
       {state?.guest?.offers[0] && <GuestOffer key={state.guest.offers[0].id} offer={state.guest.offers[0]} run={run} />}
+      <ReleaseNotesAfterUpdate ready={Boolean(state) && !setup} />
       <Toasts items={toasts} onClose={(id) => setToasts((l) => l.filter((x) => x.id !== id))} />
     </div>
   );

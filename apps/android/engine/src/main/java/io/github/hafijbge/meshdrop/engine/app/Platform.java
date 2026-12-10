@@ -10,6 +10,9 @@ public interface Platform {
     /** `openRef`: a received file to open when the notification is tapped, or null. */
     void notify(String title, String body, String openRef);
 
+    /** Prompts the user to open Android's debugging settings. */
+    default boolean askToEnableDebugging(String peerName, boolean detected) { return false; }
+
     void writeClipboard(String text);
 
     String readClipboard();

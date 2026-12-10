@@ -1,3 +1,4 @@
+import type { DriveLiveSummary } from './drive-summary.ts';
 // The contract between the UI (renderer) and the app (main). The renderer imports only types from
 // here and talks only to window.meshdrop, so the same UI can run elsewhere (the Android WebView).
 
@@ -418,6 +419,8 @@ export interface DeskLaunchOpts {
   /** app: its own window (Standalone); group: inside the phone's App Group window. */
   mode: 'desktop' | 'mirror' | 'app' | 'group';
   pkg?: string;
+  /** Display name of the phone associated with the window. */
+  deviceLabel?: string;
   /** The app's name, for the window title and the taskbar. */
   label?: string;
   resolution?: string;
@@ -438,6 +441,22 @@ export interface ExtendoOpts {
   scale?: number;
   usb?: boolean;
   wifi?: boolean;
+}
+
+export type SecondScreenDecision = 'allow-once' | 'always-allow' | 'deny';
+
+export interface SecondScreenStatus {
+  running: boolean;
+  code?: string;
+  pairing?: { id: string; name: string; address: string };
+  connected?: string;
+  error?: string;
+}
+
+export interface SecondScreenHost {
+  name: string;
+  host: string;
+  port: number;
 }
 
 /** One Android Desk window on this PC (a scrcpy window). */
@@ -476,7 +495,7 @@ export interface EngineStatusView {
   deskCount: number;
   windows?: DeskWindowView[];
   extendo: boolean;
-  extendoLogs: string[];
+  secondScreen: SecondScreenStatus;
 }
 
 export interface GDriveFileView {
@@ -532,6 +551,7 @@ export interface GDriveTransferView {
   verified?: 'sha256' | 'md5' | 'mismatch';
   verifiedHash?: string;
   status: 'active' | 'paused' | 'completed' | 'failed';
+  sourceMissing?: boolean;
   speedBps: number;
   message: string;
   updatedAt: number;
@@ -546,6 +566,38 @@ export interface GDriveLiveRuleView {
   enabled: boolean;
   lastSyncAt?: number;
   lastStatus?: string;
+}
+
+export type GDriveUploadProgress =
+  | { phase: 'scanning' | 'review' | 'queuing' }
+  | { phase: 'comparing'; checked: number; total: number };
+
+export interface GDriveUploadEvent {
+  id: string;
+  label: string;
+  progress: GDriveUploadProgress | null;
+}
+
+export interface GDriveUploadSelectionResult {
+  batchId: string;
+  queued: number;
+  alreadyAvailable: number;
+  alreadyQueued: number;
+}
+
+export interface GDriveRunningTransfers {
+  smallUploads: number;
+  largeUploads: number;
+  downloads: number;
+}
+
+export interface GDriveFolderUploadView {
+  batchId: string;
+  name: string;
+  expected: number;
+  error?: string;
+  paused?: boolean;
+  retryAt: number;
 }
 
 export interface GDriveStateView {
@@ -571,11 +623,18 @@ export interface GDriveStateView {
     mountPath: string;
   };
   transfers: GDriveTransferView[];
+  revision?: number;
+  running?: GDriveRunningTransfers;
+  folderUploads?: GDriveFolderUploadView[];
+  cancelledFolderBatches?: string[];
+  delta?: { removed: string[] };
+  summary?: DriveLiveSummary;
   liveRules: GDriveLiveRuleView[];
 }
 
 export interface DesktopApi {
   getState(): Promise<AppState>;
+  systemTheme?(): 'light' | 'dark' | undefined;
   onState(cb: (s: AppState) => void): () => void;
   /** M10: an app message (remote input, ring, status, reply, open-url) to a paired device: its answer. */
   appSend(deviceId: string, msg: Record<string, unknown>): Promise<{ status: number; body: unknown }>;
@@ -589,6 +648,7 @@ export interface DesktopApi {
   kvmQrStop?(): Promise<void>;
   /** Keyboard and mouse: look again for phones adb can see. */
   kvmAdbRefresh(): Promise<void>;
+  requestDebuggingFeature?(feature: 'desk' | 'mirror' | 'keyboard'): Promise<void>;
   /** Keyboard and mouse: bring the pointer back to this PC now. */
   kvmRelease(): Promise<void>;
   /** Keyboard and mouse: let this user read the mice and keyboards directly (asks for the password), or undo it. */
@@ -638,6 +698,7 @@ export interface DesktopApi {
   deskGroupOpen?(opts: DeskLaunchOpts & { pkg: string }): Promise<number>;
   /** PC (Linux): closes one app of an App Group window. */
   deskGroupClose?(id: number, pkg: string): Promise<void>;
+  deskThemeSync?(serial: string, enabled?: boolean): Promise<boolean>;
   /** PC (Linux): closes one Android Desk window. */
   deskClose?(id: number): Promise<void>;
   /** Turns an app window portrait or landscape (the app moves to a new window, keeping its state); the new window's id. */
@@ -658,15 +719,20 @@ export interface DesktopApi {
   phoneQuickSetting?(serial: string, action: string): Promise<void>;
   /** PC (Linux): the phone's quick settings now (Wi-Fi, Bluetooth, Do Not Disturb, ringer, brightness). */
   phoneQuickState?(serial: string): Promise<PhoneQuickState>;
-  /** PC (Linux): lists monitors available to Extendo. */
+  /** PC (Linux): lists monitors available for Second screen. */
   extendoMonitors?(): Promise<string[]>;
-  /** PC (Linux): starts built-in Extendo headlessly (no separate Extendo window). */
+  /** PC (Linux): starts the built-in Second screen server. */
   extendoStart?(opts?: ExtendoOpts): Promise<void>;
-  /** PC (Linux): stops built-in headless Extendo. */
+  /** PC (Linux): stops the built-in Second screen server. */
   extendoStop?(): Promise<void>;
-  /** PC (Linux): sends toggle-mode or disconnect to the running headless Extendo. */
+  /** PC (Linux): switches display mode or disconnects the tablet. */
   extendoAction?(action: 'toggle-mode' | 'disconnect'): Promise<void>;
-  /** PC (Linux): status of built-in Android Desk & Mirroring and Extendo engines. */
+  secondScreenPair?(id: string, decision: SecondScreenDecision): Promise<void>;
+  /** Android: discovers PCs running MeshDrop Second screen on Wi-Fi. */
+  secondScreenDiscover?(): Promise<SecondScreenHost[]>;
+  /** Android: opens the built-in Second screen receiver. */
+  secondScreenConnect?(host: string, port: number | null, name: string): Promise<boolean>;
+  /** PC (Linux): status of built-in Android Desk & Mirroring and Second screen. */
   engineStatus?(): Promise<EngineStatusView>;
   /** M11 phone as scanner (Android): a photo of a page, as a one-page PDF to send (null: cancelled). */
   scanDocument?(): Promise<SendItemInput | null>;
@@ -797,7 +863,7 @@ export interface DesktopApi {
   /** Opens a received file (its `located` path) in another app. */
   qrShareOpen?(located: string): Promise<void>;
   /** Google Drive sync, reboot-safe resumable transfers, live sync & Harbor Files mount. */
-  gdriveState?(): Promise<GDriveStateView>;
+  gdriveState?(mode?: 'summary' | number): Promise<GDriveStateView>;
   gdriveSaveConfig?(patch: {
     clientId?: string;
     clientSecret?: string;
@@ -807,15 +873,17 @@ export interface DesktopApi {
     wifiOnly?: boolean;
     mountPath?: string;
     rcloneRemote?: string;
-  }): Promise<GDriveStateView>;
+  }, mode?: 'summary'): Promise<GDriveStateView>;
   gdriveAuthStart?(): Promise<void>;
   gdriveLogout?(): Promise<GDriveStateView>;
   gdriveRefreshAbout?(): Promise<GDriveStateView>;
-  gdriveList?(parentId: string, search?: string): Promise<GDriveFileView[]>;
+  gdriveList?(parentId: string, search?: string, foldersOnly?: boolean): Promise<GDriveFileView[]>;
   gdriveCreateFolder?(name: string, parentId: string): Promise<string>;
   gdriveTrash?(fileId: string): Promise<void>;
-  gdriveUploadFolder?(localDir: string, driveParentId: string, deleteLocalAfter: boolean, driveFolderName?: string): Promise<{ queued: number; batchId: string }>;
-  gdriveUploadFile?(localPath: string, driveParentId: string, deleteLocalAfter: boolean, driveFolderName?: string, batchId?: string, batchName?: string): Promise<GDriveTransferView>;
+  onGDriveUpload?(callback: (event: GDriveUploadEvent) => void): () => void;
+  gdriveUploadFolder?(localDir: string, driveParentId: string, deleteLocalAfter: boolean, driveFolderName?: string): Promise<{ queued: number; batchId: string; deferred?: boolean }>;
+  gdriveUploadRemaining?(batchId: string, name: string): Promise<{ queued: number; batchId: string; deferred?: boolean }>;
+  gdriveUploadFiles?(paths: string[], driveParentId: string, deleteLocalAfter: boolean, driveFolderName?: string): Promise<GDriveUploadSelectionResult>;
   gdriveDownloadFile?(driveFileId: string, fileName: string, totalBytes: number, destDir?: string): Promise<GDriveTransferView>;
   gdriveDownloadFolder?(driveFolderId: string, driveFolderName: string, destParentDir?: string): Promise<{ queued: number; batchId: string }>;
   gdrivePause?(id: string): Promise<GDriveStateView>;
@@ -824,6 +892,8 @@ export interface DesktopApi {
   gdrivePauseBatch?(batchId: string): Promise<GDriveStateView>;
   gdriveResumeBatch?(batchId: string): Promise<GDriveStateView>;
   gdriveCancelBatch?(batchId: string): Promise<GDriveStateView>;
+  gdriveCheckUploadSources?(batchIds: string[]): Promise<Record<string, string>>;
+  gdriveRemoveUploadBatch?(batchId: string, name: string): Promise<GDriveStateView | null>;
   gdriveSetBatchPriority?(batchId: string, priority: number): Promise<GDriveStateView>;
   gdriveVerifyFolder?(localDir: string, driveFolderId: string, driveFolderName?: string): Promise<GDriveVerifyReportView>;
   gdriveUploadMissing?(localDir: string, driveFolderId: string, driveFolderName: string, relPaths: string[]): Promise<{ queued: number; batchId: string }>;

@@ -29,6 +29,9 @@
       window.MeshDropBridge.call(id, method, JSON.stringify(args));
     });
   const api = {
+    systemTheme() {
+      return window.MeshDropBridge.systemTheme?.() || undefined;
+    },
     onState(cb) {
       stateListeners.add(cb);
       return () => stateListeners.delete(cb);
@@ -48,7 +51,7 @@
     'gdriveAndroidAuth', 'gdriveAndroidRefresh', 'gdriveAndroidSetToken',
     'gdriveAndroidTransfers', 'gdriveAndroidList', 'gdriveAndroidCreateFolder', 'gdriveAndroidUpload', 'gdriveAndroidDownload', 'gdriveAndroidDownloadFolder',
     'gdriveAndroidPause', 'gdriveAndroidResume', 'gdriveAndroidCancel', 'gdriveAndroidClearDone',
-    'extendoScan', 'extendoLaunch', 'wifiDebugStatus', 'nativeEngineInfo',
+    'secondScreenDiscover', 'secondScreenConnect', 'wifiDebugStatus', 'nativeEngineInfo',
   ]) {
     api[m] = call(m);
   }

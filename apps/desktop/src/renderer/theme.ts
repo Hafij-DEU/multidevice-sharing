@@ -31,7 +31,8 @@ export function themeChoice(): ThemeChoice {
 function apply(): void {
   const c = themeChoice();
   const root = document.documentElement;
-  root.dataset.theme = c === 'system' ? (dark.matches ? 'dark' : 'light') : c === 'light' ? 'light' : 'dark';
+  const system = window.meshdrop?.systemTheme?.() ?? (dark.matches ? 'dark' : 'light');
+  root.dataset.theme = c === 'system' ? system : c === 'light' ? 'light' : 'dark';
   if (c === 'midnight' || c === 'black') root.dataset.shade = c;
   else delete root.dataset.shade;
 }
@@ -55,6 +56,7 @@ export function onThemeChange(f: () => void): () => void {
 
 apply();
 dark.addEventListener('change', apply);
+window.addEventListener('meshdrop-system-theme', apply);
 
 // Colour palette: the accent and gradient colours, also kept per device (<html data-palette>).
 export const PALETTES = ['aurora', 'ocean', 'sunset', 'forest', 'candy', 'neon', 'graphite'] as const;

@@ -4,6 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 pnpm build
+bash scripts/build-second-screen.sh
+bash scripts/build-android-desk-toolbar.sh
 out=$(mktemp -d "${TMPDIR:-/tmp}/meshdrop-deb.XXXXXX")
 trap 'rm -rf "$out"' EXIT
 pnpm exec electron-builder --linux deb --config electron-builder.yml --publish never -c.directories.output="$out"

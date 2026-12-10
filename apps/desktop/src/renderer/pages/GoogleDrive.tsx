@@ -1,70 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GDriveFileView, GDriveStateView, GDriveTransferView, GDriveVerifyReportView } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
-import { fmtBytes, fmtTime } from '../format.ts';
+import { NewStamp } from '../components/ReleaseNotes.tsx';
+import { DriveDestinationPicker } from '../components/DriveDestinationPicker.tsx';
+import { fmtBytes, fmtTime, formatDriveUploadResult } from '../format.ts';
 
 export type DriveSubTab = 'browse' | 'uploads' | 'downloads' | 'live' | 'history' | 'setup';
 type SubTab = DriveSubTab;
 
-export interface DriveLiveSummary {
-  authenticated: boolean;
-  email: string;
-  quotaUsageBytes: number;
-  quotaLimitBytes: number;
-  liveRulesCount: number;
-  activeUploads: number;
-  pausedUploads: number;
-  activeDownloads: number;
-  pausedDownloads: number;
-  ongoingCount: number;
-  isSyncing: boolean;
-  hasPaused: boolean;
-  doneBytes: number;
-  totalBytes: number;
-  speedBps: number;
-  pct: number;
-  eta: string;
-  activeBatchNames: string[];
-}
+import { fmtEta } from '../../shared/drive-summary.ts';
+export { summarizeDrive } from '../../shared/drive-summary.ts';
 
-export function summarizeDrive(gd: GDriveStateView | null): DriveLiveSummary {
-  const transfers = gd?.transfers ?? [];
-  const activeUploads = transfers.filter((x) => x.direction === 'upload' && x.status === 'active');
-  const pausedUploads = transfers.filter((x) => x.direction === 'upload' && x.status === 'paused');
-  const activeDownloads = transfers.filter((x) => x.direction === 'download' && x.status === 'active');
-  const pausedDownloads = transfers.filter((x) => x.direction === 'download' && x.status === 'paused');
-  const ongoing = [...activeUploads, ...pausedUploads, ...activeDownloads, ...pausedDownloads];
-  // Include completed files belonging to the currently unfinished batches so total size & % never shrink as files finish
-  const activeBatchIds = new Set(ongoing.map((x) => x.batchId || x.id));
-  const batchScope = transfers.filter((x) => activeBatchIds.has(x.batchId || x.id));
-  const totalBytes = batchScope.reduce((s, x) => s + x.totalBytes, 0);
-  const doneBytes = batchScope.reduce((s, x) => s + (x.status === 'completed' ? x.totalBytes : x.doneBytes), 0);
-  const speedBps = ongoing.reduce((s, x) => s + (x.status === 'active' ? x.speedBps : 0), 0);
-  const pct = totalBytes > 0 ? Math.min(100, (doneBytes / totalBytes) * 100) : 0;
-  const activeBatchNames = Array.from(new Set(ongoing.map((x) => x.batchName || x.fileName).filter(Boolean)));
-  const isSyncing = activeUploads.length > 0 || activeDownloads.length > 0;
-  const hasPaused = !isSyncing && (pausedUploads.length > 0 || pausedDownloads.length > 0);
-  return {
-    authenticated: Boolean(gd?.authenticated),
-    email: gd?.accountEmail ?? '',
-    quotaUsageBytes: gd?.quotaUsageBytes ?? 0,
-    quotaLimitBytes: gd?.quotaLimitBytes ?? 0,
-    liveRulesCount: (gd?.liveRules ?? []).filter((r) => r.enabled).length,
-    activeUploads: activeUploads.length,
-    pausedUploads: pausedUploads.length,
-    activeDownloads: activeDownloads.length,
-    pausedDownloads: pausedDownloads.length,
-    ongoingCount: ongoing.length,
-    isSyncing,
-    hasPaused,
-    doneBytes,
-    totalBytes,
-    speedBps,
-    pct,
-    eta: fmtEta(totalBytes - doneBytes, speedBps),
-    activeBatchNames,
-  };
-}
 interface Crumb { id: string; name: string }
 
 const ANDROID_TOKEN_KEY = 'md.gdrive.token';
@@ -156,16 +102,7 @@ function HelpTip({ text }: { text: string }) {
   );
 }
 
-function fmtEta(remBytes: number, speedBps: number): string {
-  if (!speedBps || speedBps <= 0 || remBytes <= 0) return '';
-  const sec = Math.ceil(remBytes / speedBps);
-  if (sec < 60) return `~${sec}s left`;
-  const min = Math.floor(sec / 60);
-  const remSec = sec % 60;
-  if (min < 60) return `~${min}m ${remSec}s left`;
-  const hr = Math.floor(min / 60);
-  return `~${hr}h ${min % 60}m left`;
-}
+
 
 function parentDirOf(p: string): string {
   const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
@@ -265,6 +202,11 @@ function BatchQueueView({
   const visible = (hideDoneFiles ? scopeItems.filter((t) => t.status !== 'completed') : scopeItems)
     .slice()
     .sort((a, b) => rank(a.status) - rank(b.status) || (b.priority ?? 0) - (a.priority ?? 0));
+  const [filePage, setFilePage] = useState(0);
+  useEffect(() => setFilePage(0), [hideDoneFiles, activeTab]);
+  const filesPerPage = 100;
+  const lastFilePage = Math.max(0, Math.ceil(visible.length / filesPerPage) - 1);
+  const currentFilePage = Math.min(filePage, lastFilePage);
   const setPrio = (batchId: string, batchName: string, prio: number) => {
     if (!desktopApi?.gdriveSetBatchPriority) return;
     const tag = prio > 0 ? 'High priority (uploading first)' : prio < 0 ? 'Low priority (background)' : 'Normal priority';
@@ -397,6 +339,14 @@ function BatchQueueView({
                 <button className="primary gdrive-btn-sm" onClick={() => void run(async () => setGd(await desktopApi.gdriveResumeBatch!(activeTab)), `Resumed ${activeBatch.name}`)}>
                   ▶ Resume
                 </button>
+              )}
+              {direction === 'upload' && desktopApi?.gdriveRemoveUploadBatch && (
+                <button className="danger" type="button" onClick={() => void run(async () => {
+                  const next = await desktopApi.gdriveRemoveUploadBatch!(activeTab, activeBatch.name);
+                  if (!next) return;
+                  setGd(next);
+                  return 'Upload removed.';
+                })}>Remove</button>
               )}
               {desktopApi?.gdriveCancelBatch && visible.some((t) => t.status !== 'completed') && (
                 <button
@@ -531,7 +481,7 @@ function BatchQueueView({
 
       {/* Individual files in this tab (active at top, completed at bottom) */}
       <ul className="list">
-        {visible.map((t) => {
+        {visible.slice(currentFilePage * filesPerPage, (currentFilePage + 1) * filesPerPage).map((t) => {
           const fPct = t.totalBytes > 0 ? Math.min(100, (t.doneBytes / t.totalBytes) * 100) : t.status === 'completed' ? 100 : 0;
           const fEta = t.status === 'active' ? fmtEta(t.totalBytes - t.doneBytes, t.speedBps) : '';
           return (
@@ -597,6 +547,13 @@ function BatchQueueView({
           );
         })}
       </ul>
+      {lastFilePage > 0 && (
+        <div className="row">
+          <button disabled={currentFilePage === 0} onClick={() => setFilePage(currentFilePage - 1)}>Previous files</button>
+          <span>{currentFilePage + 1} / {lastFilePage + 1}</span>
+          <button disabled={currentFilePage === lastFilePage} onClick={() => setFilePage(currentFilePage + 1)}>Next files</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -610,9 +567,30 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
   const [selectedUploadBatch, setSelectedUploadBatch] = useState('all');
   const [selectedDownloadBatch, setSelectedDownloadBatch] = useState('all');
   const [selectedSyncBatch, setSelectedSyncBatch] = useState('all');
+  const [liveSyncSource, setLiveSyncSource] = useState<string | null>(null);
   const [historyFilter, setHistoryFilter] = useState<'all' | 'upload' | 'download' | 'live'>('all');
   const [expandedProofId, setExpandedProofId] = useState<string | null>(null);
-  const [gd, setGd] = useState<GDriveStateView | null>(null);
+  const [proofPage, setProofPage] = useState(0);
+  const [gd, setDriveState] = useState<GDriveStateView | null>(null);
+  const stateRevision = useRef<number | undefined>(undefined);
+  const setGd = useCallback((next: GDriveStateView) => {
+    if ((next.revision ?? 0) < (stateRevision.current ?? 0)) return;
+    stateRevision.current = next.revision;
+    setDriveState((previous) => {
+      if (!previous || !next.delta) return next;
+      if (!next.transfers.length && !next.delta.removed.length) {
+        return { ...next, transfers: previous.transfers };
+      }
+      const changed = new Map(next.transfers.map((t) => [t.id, t]));
+      const removed = new Set(next.delta.removed);
+      const retained = previous.transfers.filter((t) => !removed.has(t.id)).map((t) => {
+        const current = changed.get(t.id);
+        changed.delete(t.id);
+        return current ?? t;
+      });
+      return { ...next, transfers: [...changed.values()].concat(retained) };
+    });
+  }, []);
   const [crumbs, setCrumbs] = useState<Crumb[]>([{ id: 'root', name: 'My Drive' }]);
   const [files, setFiles] = useState<GDriveFileView[]>([]);
   const [loading, setLoading] = useState(false);
@@ -625,9 +603,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
 
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
-  const [smallConc, setSmallConc] = useState(8);
-  const [largeConc, setLargeConc] = useState(4);
-  const [chunkMb, setChunkMb] = useState(64);
+  const [savingTransferSetting, setSavingTransferSetting] = useState(false);
   const [wifiOnly, setWifiOnly] = useState(true);
   const [mountPath, setMountPath] = useState('');
   const [rcloneRemote, setRcloneRemote] = useState('gdrive:');
@@ -654,13 +630,27 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
     const s = await desktopApi.gdriveState();
     setGd(s);
     setClientId((prev) => prev || s.config.clientId);
-    setSmallConc(s.config.smallConcurrency);
-    setLargeConc(s.config.largeConcurrency);
-    setChunkMb(s.config.chunkSizeMb);
     setWifiOnly(s.config.wifiOnly !== false);
     setMountPath((prev) => prev || s.config.mountPath);
     setRcloneRemote((prev) => prev || s.config.rcloneRemote);
-  }, [desktopApi]);
+  }, [desktopApi, setGd]);
+
+  const saveTransferSetting = (
+    field: 'smallConcurrency' | 'largeConcurrency' | 'chunkSizeMb',
+    value: number,
+  ) => {
+    if (!desktopApi?.gdriveSaveConfig || savingTransferSetting) return;
+    setSavingTransferSetting(true);
+    void run(async () => {
+      try {
+        const updated = await desktopApi.gdriveSaveConfig!({ [field]: value }, 'summary');
+        setDriveState((current) => current && { ...current, config: updated.config, running: updated.running });
+        return 'Transfer setting applied';
+      } finally {
+        setSavingTransferSetting(false);
+      }
+    });
+  };
 
   const loadFiles = useCallback(
     async (folderId = currentFolder.id, q = search) => {
@@ -718,13 +708,28 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
     if (isSignedIn) void loadFiles(currentFolder.id, search);
   }, [isSignedIn, currentFolder.id, loadFiles]);
 
+  const transferActive = gd?.transfers.some((t) => t.status === 'active') ?? false;
   useEffect(() => {
     if (!desktopApi?.gdriveState) return;
-    const active = gd?.transfers.some((t) => t.status === 'active');
-    if (!active && subTab !== 'uploads' && subTab !== 'downloads' && subTab !== 'live') return;
-    const id = setInterval(() => void desktopApi.gdriveState!().then(setGd).catch(() => {}), 1500);
-    return () => clearInterval(id);
-  }, [desktopApi, gd?.transfers, subTab]);
+    const delay = transferActive || subTab === 'uploads' || subTab === 'downloads' || subTab === 'live' ? 1500 : 5000;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const next = await desktopApi.gdriveState!(stateRevision.current);
+        if (!stopped) setGd(next);
+      } catch {
+        // Retry on the next refresh.
+      } finally {
+        if (!stopped) timer = setTimeout(() => void poll(), delay);
+      }
+    };
+    timer = setTimeout(() => void poll(), delay);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [desktopApi, setGd, subTab, transferActive]);
 
   const runVerifyFolder = useCallback(
     (localDir: string, driveFolderId: string, driveFolderName: string) => {
@@ -752,7 +757,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
   const usagePct = gd && gd.quotaLimitBytes > 0 ? Math.min(100, (gd.quotaUsageBytes / gd.quotaLimitBytes) * 100) : 0;
 
   // Build compact History log (1 entry per 100%-completed folder/batch across Uploads, Downloads & Live Sync)
-  const historyEntries = (() => {
+  const finishedBatches = (() => {
     const map = new Map<
       string,
       {
@@ -780,10 +785,60 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
       .filter((e) => e.items.length > 0 && e.items.every((x) => x.status === 'completed'))
       .sort((a, b) => b.updatedAt - a.updatedAt);
   })();
+  const cancelRemaining = (batchId: string, name: string) => {
+    if (!desktopApi?.gdriveCancelBatch || !window.confirm(`Cancel the remaining uploads for “${name}”? Completed files will be kept.`)) return;
+    void run(async () => setGd(await desktopApi.gdriveCancelBatch!(batchId)), 'Remaining upload canceled.');
+  };
+  const removeUpload = (batchId: string, name: string) => {
+    if (!desktopApi?.gdriveRemoveUploadBatch) return;
+    void run(async () => {
+      const next = await desktopApi.gdriveRemoveUploadBatch!(batchId, name);
+      if (!next) return;
+      setGd(next);
+      return 'Upload removed.';
+    });
+  };
+  const cancelledFolders = new Set(gd?.cancelledFolderBatches ?? []);
+  const pendingFolders = gd?.folderUploads ?? [];
+  const pendingIds = new Set(pendingFolders.map((item) => item.batchId));
+  const incompleteUploads = finishedBatches.filter((batch) => batch.kind === 'upload'
+    && batch.items.some((t) => (t.batchExpectedFiles ?? 0) > batch.items.length));
+  const incompleteIds = new Set(incompleteUploads.map((item) => item.id));
+  const [uploadSourceWarnings, setUploadSourceWarnings] = useState<Record<string, string>>({});
+  const sourceCheckKey = subTab === 'uploads' ? JSON.stringify([...new Set([
+    ...pendingFolders.map((item) => item.batchId),
+    ...incompleteUploads.filter((item) => item.items.some((t) => t.batchRootLocal)).map((item) => item.id),
+  ])].slice(0, 1000)) : '[]';
+  useEffect(() => {
+    if (!desktopApi?.gdriveCheckUploadSources) return;
+    const ids = JSON.parse(sourceCheckKey) as string[];
+    if (!ids.length) return;
+    let stopped = false;
+    let running = false;
+    const check = async () => {
+      if (running) return;
+      running = true;
+      try {
+        const warnings = await desktopApi.gdriveCheckUploadSources!(ids);
+        if (!stopped) setUploadSourceWarnings(warnings);
+      } catch {
+        // The next refresh will check again.
+      } finally {
+        running = false;
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), 10_000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [desktopApi, sourceCheckKey]);
+  const historyEntries = finishedBatches.filter((item) => !incompleteIds.has(item.id) && !pendingIds.has(item.id));
   const androidUploads = androidJobs.filter((j) => j.direction === 'upload');
   const androidDownloads = androidJobs.filter((j) => j.direction === 'download');
   const activeUploadCount = desktopApi
-    ? uploads.filter((t) => t.status !== 'completed').length
+    ? uploads.filter((t) => t.status !== 'completed').length + incompleteUploads.filter((b) => !pendingIds.has(b.id) && !cancelledFolders.has(b.id)).length + pendingFolders.length
     : androidUploads.filter((j) => j.status !== 'completed').length;
   const activeDownloadCount = desktopApi
     ? downloads.filter((t) => t.status !== 'completed').length
@@ -797,7 +852,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
             Online Drive
           </button>
           <button className={subTab === 'uploads' ? 'primary' : ''} onClick={() => setSubTab('uploads')}>
-            Uploads ({activeUploadCount}){uploads.some((t) => t.status === 'active') ? ' • Live' : ''}
+            Uploads ({activeUploadCount}){uploads.some((t) => t.status === 'active') ? ' • Live' : ''} {desktopApi && <NewStamp />}
           </button>
           <button className={subTab === 'downloads' ? 'primary' : ''} onClick={() => setSubTab('downloads')}>
             Downloads ({activeDownloadCount}){downloads.some((t) => t.status === 'active') ? ' • Live' : ''}
@@ -974,9 +1029,11 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                           if (!folder) return;
                           const destLabel = crumbs.map((c) => c.name).join(' / ');
                           const r = await desktopApi.gdriveUploadFolder!(folder, currentFolder.id, deleteAfter, destLabel);
+                          if (!r.queued && !r.deferred) return;
                           await refreshState();
                           setSelectedUploadBatch(r.batchId);
                           setSubTab('uploads');
+                          if (r.deferred) return 'Waiting for Drive. MeshDrop will retry automatically.';
                           return `Started upload tab (${r.queued} files) into "${currentFolder.name}"`;
                         })
                       }
@@ -986,7 +1043,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                     <HelpTip text="Uploads a local folder and its subfolders into the open Drive folder in its own Upload tab so you can pause or cancel just this upload." />
                   </span>
                 )}
-                {desktopApi?.gdriveUploadFile && (
+                {desktopApi?.gdriveUploadFiles && (
                   <span className="row" style={{ gap: 4 }}>
                     <button
                       onClick={() =>
@@ -994,15 +1051,13 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                           const picked = await window.meshdrop.pickFiles();
                           if (!picked.length) return;
                           const destLabel = crumbs.map((c) => c.name).join(' / ');
-                          const batchId = `files-${Date.now()}`;
-                          const batchName = picked.length === 1 ? picked[0]!.split(/[\\/]/).pop()! : `${picked.length} files`;
-                          for (const p of picked) {
-                            await desktopApi.gdriveUploadFile!(p, currentFolder.id, deleteAfter, destLabel, batchId, batchName);
+                          const result = await desktopApi.gdriveUploadFiles!(picked, currentFolder.id, deleteAfter, destLabel);
+                          if (result.queued) {
+                            await refreshState();
+                            setSelectedUploadBatch(result.batchId);
+                            setSubTab('uploads');
                           }
-                          await refreshState();
-                          setSelectedUploadBatch(batchId);
-                          setSubTab('uploads');
-                          return `Started reboot-safe upload tab for ${picked.length} file(s)`;
+                          return formatDriveUploadResult(result, picked);
                         })
                       }
                     >
@@ -1343,17 +1398,63 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
 
       {subTab === 'uploads' &&
         (desktopApi ? (
-          <BatchQueueView
-            direction="upload"
-            items={uploads}
-            selectedBatch={selectedUploadBatch}
-            onSelectBatch={setSelectedUploadBatch}
-            onOpenHistory={() => setSubTab('history')}
-            onVerifyBatch={runVerifyFolder}
-            verifying={verifying}
-            run={run}
-            setGd={setGd}
-          />
+          <>
+            {pendingFolders.map((item) => (
+              <div className="card row space" style={{ flexWrap: 'wrap', gap: 8 }} key={item.batchId}>
+                <span><strong>{item.name}</strong>{' · '}
+                  {uploadSourceWarnings[item.batchId]
+                    ? <span role="status" style={{ color: 'var(--bad)' }}>{uploadSourceWarnings[item.batchId]}</span>
+                    : item.error || (item.paused ? 'Paused' : 'Preparing uploads or waiting for Drive. MeshDrop will retry automatically.')}
+                </span>
+                <div className="row" style={{ gap: 6 }}>
+                  {(item.error || item.paused) && <button type="button" onClick={() => void run(async () => {
+                    setGd(await desktopApi.gdriveResumeBatch!(item.batchId));
+                  })}>Retry</button>}
+                  <button className="danger" type="button" onClick={() => cancelRemaining(item.batchId, item.name)}>Cancel remaining</button>
+                  <button className="danger" type="button" onClick={() => removeUpload(item.batchId, item.name)}>Remove</button>
+                </div>
+              </div>
+            ))}
+            {incompleteUploads.filter((item) => !pendingIds.has(item.id)).map((item) => {
+              const total = item.items.reduce((max, t) => Math.max(max, t.batchExpectedFiles ?? 0), 0);
+              const cancelled = cancelledFolders.has(item.id);
+              const canContinue = item.items.some((t) => t.batchRootLocal && t.batchRootDriveId);
+              return (
+                <div className="card row space" style={{ flexWrap: 'wrap', gap: 8 }} key={item.id}>
+                  <span><strong>{item.name}</strong>{' · '}{item.items.length.toLocaleString()} / {total.toLocaleString()} files uploaded
+                    {cancelled && ' · Remaining upload canceled'}
+                    {uploadSourceWarnings[item.id] && (
+                      <span role="status" style={{ color: 'var(--bad)', display: 'block' }}>{uploadSourceWarnings[item.id]}</span>
+                    )}
+                  </span>
+                  <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    {!cancelled && <button className="danger" type="button" onClick={() => cancelRemaining(item.id, item.name)}>Cancel remaining</button>}
+                    <button className="danger" type="button" onClick={() => removeUpload(item.id, item.name)}>Remove</button>
+                    {canContinue && desktopApi.gdriveUploadRemaining && (
+                      <button className={cancelled ? undefined : 'primary'} type="button" onClick={() => void run(async () => {
+                        const result = await desktopApi.gdriveUploadRemaining!(item.id, item.name);
+                        await refreshState();
+                        if (!result.queued && !result.deferred) return;
+                        setSelectedUploadBatch(result.batchId);
+                        return result.deferred ? 'Waiting for Drive. MeshDrop will retry automatically.' : `Queued ${result.queued.toLocaleString()} remaining files.`;
+                      })}>Upload remaining</button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            <BatchQueueView
+              direction="upload"
+              items={uploads.filter((item) => !incompleteIds.has(item.batchId))}
+              selectedBatch={selectedUploadBatch}
+              onSelectBatch={setSelectedUploadBatch}
+              onOpenHistory={() => setSubTab('history')}
+              onVerifyBatch={runVerifyFolder}
+              verifying={verifying}
+              run={run}
+              setGd={setGd}
+            />
+          </>
         ) : (
           <div className="card">
             <div className="row space" style={{ marginBottom: 8 }}>
@@ -1475,17 +1576,31 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
               onClick={() =>
                 void run(async () => {
                   const localPath = await window.meshdrop.pickFolder();
-                  if (!localPath) return;
-                  const s = await desktopApi.gdriveLiveAdd!(localPath, currentFolder.id, currentFolder.name, deleteAfter);
-                  setGd(s);
-                  return `Watching ${localPath} → Drive "${currentFolder.name}"`;
+                  if (localPath) setLiveSyncSource(localPath);
                 })
               }
             >
-              Add Live Sync Folder → &ldquo;{currentFolder.name}&rdquo;
+              Add Live Sync Folder
             </button>
             <HelpTip text="Watches a folder in real time. Whenever you add or edit a file inside it (or reboot your PC), MeshDrop automatically uploads the changes to that Google Drive folder." />
           </div>
+          {liveSyncSource && desktopApi.gdriveList && (
+            <DriveDestinationPicker
+              localPath={liveSyncSource}
+              listFiles={desktopApi.gdriveList}
+              createFolder={desktopApi.gdriveCreateFolder}
+              onCancel={() => setLiveSyncSource(null)}
+              onChoose={(destination) => {
+                const localPath = liveSyncSource;
+                setLiveSyncSource(null);
+                void run(async () => {
+                  const s = await desktopApi.gdriveLiveAdd!(localPath, destination.id, destination.name, deleteAfter);
+                  setGd(s);
+                  return s.liveRules.find((rule) => rule.localPath === localPath && rule.driveFolderId === destination.id)?.lastStatus;
+                });
+              }}
+            />
+          )}
           {!gd?.liveRules.length ? (
             <p className="muted">No live sync folders configured yet.</p>
           ) : (
@@ -1513,7 +1628,11 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                           {verifying ? 'Verifying…' : '🛡️ Verify SHA-256'}
                         </button>
                       )}
-                      <button onClick={() => void run(async () => setGd(await desktopApi.gdriveLiveSyncNow!(r.id)), 'Synced')}>Sync now</button>
+                      <button onClick={() => void run(async () => {
+                        const s = await desktopApi.gdriveLiveSyncNow!(r.id);
+                        setGd(s);
+                        return s.liveRules.find((rule) => rule.id === r.id)?.lastStatus;
+                      })}>Sync now</button>
                       <button className="danger" onClick={() => void run(async () => setGd(await desktopApi.gdriveLiveRemove!(r.id)), 'Stopped')}>
                         Remove
                       </button>
@@ -1591,7 +1710,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                   const allAccounted = expectedTotal === 0 || e.items.length >= expectedTotal;
                   const verifiedAll = e.items.length > 0 && verifiedCount === e.items.length && allAccounted;
                   const withRoot = e.items.find((x) => x.batchRootLocal && x.batchRootDriveId);
-                  const kindTag = e.kind === 'upload' ? '↑ Uploaded' : e.kind === 'download' ? '↓ Downloaded' : '↻ Live Sync';
+                  const kindTag = e.kind === 'upload' ? (allAccounted ? '↑ Uploaded' : '↑ Incomplete upload') : e.kind === 'download' ? '↓ Downloaded' : '↻ Live Sync';
                   const isOpen = expandedProofId === e.id;
                   return (
                     <div key={e.id} style={{ borderBottom: '1px solid var(--border)' }}>
@@ -1630,7 +1749,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                           <button
                             type="button"
                             className="gdrive-btn-sm"
-                            onClick={() => setExpandedProofId(isOpen ? null : e.id)}
+                            onClick={() => { setExpandedProofId(isOpen ? null : e.id); setProofPage(0); }}
                             title="Inspect per-file SHA-256 verification receipt"
                           >
                             {isOpen ? 'Hide Proof' : 'View Proof'}
@@ -1670,7 +1789,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                             {deletedCount > 0 ? ` · ${deletedCount} local copy deleted ONLY after SHA-256 match` : ' · local copies kept'}.
                           </div>
                           <div style={{ maxHeight: 200, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                            {e.items.map((f) => (
+                            {e.items.slice(proofPage * 100, (proofPage + 1) * 100).map((f) => (
                               <div key={f.id} className="row space" style={{ gap: 8, padding: '2px 0' }}>
                                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                   <strong>{f.fileName}</strong> <span className="muted">({fmtBytes(f.totalBytes)})</span>
@@ -1692,6 +1811,13 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                               </div>
                             ))}
                           </div>
+                          {e.items.length > 100 && (
+                            <div className="row">
+                              <button disabled={proofPage === 0} onClick={() => setProofPage(proofPage - 1)}>Previous receipts</button>
+                              <span>{proofPage + 1} / {Math.ceil(e.items.length / 100)}</span>
+                              <button disabled={(proofPage + 1) * 100 >= e.items.length} onClick={() => setProofPage(proofPage + 1)}>Next receipts</button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1732,21 +1858,36 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
               </div>
 
               <div className="row" style={{ marginBottom: 10, gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                <label className="row" style={{ gap: 4 }}>
-                  Small workers:{' '}
-                  <input type="number" min={1} max={16} value={smallConc} onChange={(e) => setSmallConc(Number(e.target.value))} style={{ width: 64 }} />
-                  <HelpTip text="How many small files (< 5 MB) upload at the same time in parallel." />
-                </label>
-                <label className="row" style={{ gap: 4 }}>
-                  Large streams:{' '}
-                  <input type="number" min={1} max={8} value={largeConc} onChange={(e) => setLargeConc(Number(e.target.value))} style={{ width: 64 }} />
-                  <HelpTip text="How many large files (>= 5 MB) upload or download simultaneously in parallel." />
-                </label>
-                <label className="row" style={{ gap: 4 }}>
-                  Chunk MB:{' '}
-                  <input type="number" min={4} max={64} step={4} value={chunkMb} onChange={(e) => setChunkMb(Number(e.target.value))} style={{ width: 64 }} />
-                  <HelpTip text="Size of each resumable chunk (16–64 MB). Bigger chunks are faster on fast internet; progress is saved after every chunk." />
-                </label>
+                {([
+                  { field: 'smallConcurrency', label: 'Small workers', min: 1, max: 16, help: 'Maximum parallel uploads for files smaller than 5 MB.' },
+                  { field: 'largeConcurrency', label: 'Large streams', min: 1, max: 8, help: 'Limits large uploads and downloads separately. When you lower the limit, transfers already running finish normally.' },
+                  { field: 'chunkSizeMb', label: 'Chunk MB', min: 4, max: 64, help: 'Size of each chunk for large resumable uploads. Running uploads use the new size from their next chunk.' },
+                ] as const).map(({ field, label, min, max, help }) => (
+                  <div className="row" key={field} style={{ gap: 4 }}>
+                    <label className="row" style={{ gap: 4 }}>
+                      {label}
+                      <select
+                        value={gd?.config[field] ?? ''}
+                        disabled={!gd || savingTransferSetting}
+                        onChange={(e) => saveTransferSetting(field, Number(e.target.value))}
+                      >
+                        {!gd && <option value="">Loading…</option>}
+                        {Array.from({ length: max - min + 1 }, (_, index) => {
+                          const value = min + index;
+                          return <option key={value} value={value}>{value}</option>;
+                        })}
+                      </select>
+                    </label>
+                    <HelpTip text={help} />
+                  </div>
+                ))}
+                {gd?.running && (
+                  <small className="muted" style={{ width: '100%' }}>
+                    Running now · Small uploads {gd.running.smallUploads}/{gd.config.smallConcurrency}
+                    {' · '}Large uploads {gd.running.largeUploads}/{gd.config.largeConcurrency}
+                    {' · '}Downloads {gd.running.downloads}/{gd.config.largeConcurrency}
+                  </small>
+                )}
                 <label className="row" style={{ gap: 6, width: '100%' }}>
                   <input type="checkbox" checked={wifiOnly} onChange={(e) => setWifiOnly(e.target.checked)} />
                   <span>Unmetered Wi-Fi only (pause on phone hotspots &amp; cellular)</span>
@@ -1758,9 +1899,6 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                       const s = await desktopApi.gdriveSaveConfig!({
                         clientId,
                         clientSecret: clientSecret || undefined,
-                        smallConcurrency: smallConc,
-                        largeConcurrency: largeConc,
-                        chunkSizeMb: chunkMb,
                         wifiOnly,
                         mountPath,
                         rcloneRemote,
@@ -1771,7 +1909,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                     })
                   }
                 >
-                  Save Performance Settings
+                  Save Drive Settings
                 </button>
               </div>
 

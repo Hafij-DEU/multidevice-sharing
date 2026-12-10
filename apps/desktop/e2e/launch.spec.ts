@@ -61,12 +61,20 @@ test('the PC offers Android Desk (phone desktop) on Home and on its own page', a
     await expect(tile).toBeVisible();
     await expect(tile).toContainText('Phone desktop');
     await expect(tile).toContainText('Android Desk');
+    await win.evaluate(() => document.querySelector<HTMLDialogElement>('dialog.release-dialog[open]')?.close());
     await openPage(win, 'Phone apps & screen');
     const shape = win.getByRole('radiogroup', { name: 'New app windows' });
     await expect(shape.getByRole('radio', { name: /Portrait/ })).toBeVisible();
     await expect(shape.getByRole('radio', { name: /Landscape/ })).toBeVisible();
-    await expect(win.getByRole('radio', { name: /App Group|Standalone/ })).toHaveCount(0);
-    await expect(win.getByRole('toolbar', { name: 'Taskbar' })).toBeVisible();
+    const mode = win.getByRole('group', { name: 'App window mode' });
+    const group = mode.getByRole('button', { name: 'App Group' });
+    const standalone = mode.getByRole('button', { name: 'Standalone' });
+    await expect(group).toHaveAttribute('aria-pressed', 'true');
+    await standalone.click();
+    await expect(standalone).toHaveAttribute('aria-pressed', 'true');
+    await openPage(win, 'General');
+    await openPage(win, 'Phone apps & screen');
+    await expect(standalone).toHaveAttribute('aria-pressed', 'true');
   } finally {
     await app.close();
     rmSync(home, { recursive: true, force: true });

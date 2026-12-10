@@ -99,6 +99,10 @@ textarea { width: 100%; resize: vertical; }
 .text-block pre { flex: 1; padding: 8px; border-radius: 8px; background: var(--bg); }
 .toasts { position: fixed; inset-inline-end: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; max-width: 380px; }
 .toast { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--border); box-shadow: 0 4px 16px rgb(0 0 0 / 0.15); }
+.drive-folder-upload-status { display: grid; gap: 5px; width: min(340px, calc(100vw - 32px)); }
+.drive-folder-upload-status strong { overflow-wrap: anywhere; }
+.drive-folder-upload-status progress { width: 100%; accent-color: var(--accent); }
+.drive-folder-upload-status small { color: var(--muted); }
 .toast.error { border-color: var(--bad); }
 .toast span { flex: 1; }
 .toggle { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
@@ -114,6 +118,13 @@ textarea { width: 100%; resize: vertical; }
 button.danger { background: var(--bad); color: #fff; border-color: var(--bad); }
 .modal-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 0.4); display: flex; align-items: center; justify-content: center; }
 .modal { background: var(--panel); border-radius: var(--radius); padding: 18px 20px; max-width: 440px; box-shadow: 0 8px 30px rgb(0 0 0 / 0.3); }
+.release-dialog { width: min(640px, calc(100vw - 32px)); max-width: none; max-height: min(80vh, 720px); overflow: auto; color: var(--text); border: 1px solid var(--border); }
+.release-dialog::backdrop { background: rgb(0 0 0 / .46); }
+.release-notes h3 { margin: 14px 0 4px; font-size: 1rem; }
+.release-notes ul { margin-block: 6px 12px; padding-inline-start: 1.3em; }
+.release-notes li + li { margin-top: 5px; }
+.release-dialog form { margin-top: 12px; }
+.release-new { display: inline-block; margin-inline-start: 4px; padding: 2px 8px; border: 1px solid #d79708; border-radius: 999px; background: #ffcf54; color: #281600; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .modal h2 { margin-top: 0; }
 .pair-code { font: 700 2rem/1.2 ui-monospace, monospace; letter-spacing: 0.08em; text-align: center; margin: 8px 0; }
 .settings .field, .reach .field, .wifi .field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; max-width: 560px; }

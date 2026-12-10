@@ -1,6 +1,5 @@
-// Android Desk inside MeshDrop, like the Android Desk app: the phone's apps with their real icons and
-// names, each opened in its own window (portrait or landscape, turned at any time), a taskbar with
-// pinned apps and every open window, plus the phone desktop and screen mirror.
+// Android Desk launches phone apps into a shared window or individual app windows.
+// It also provides phone desktop and screen mirroring entry points.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import type { AppState, DeskLaunchOpts, DeskWindowView } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
@@ -19,6 +18,8 @@ interface Folder {
   pkgs: string[];
 }
 type Orient = 'portrait' | 'landscape';
+type WindowMode = 'group' | 'app';
+const WINDOW_MODE_KEY = 'md.desk.windowMode';
 
 /** Window sizes of an app window (width x height / dpi), shown landscape; portrait swaps the sides. */
 const SIZES: [string, string][] = [
@@ -31,7 +32,6 @@ const SIZES: [string, string][] = [
 const DESKTOP_RES = ['1920x1080', '1600x900', '2560x1440'] as const;
 const FPS = [30, 60, 90] as const;
 const BITRATE = [8, 12, 16, 24] as const;
-const KEY = { home: 3, back: 4, recents: 187, power: 26 } as const;
 
 /** A size turned portrait or landscape: "1280x800/180" ↔ "800x1280/180". */
 function orientSize(size: string, o: Orient): string {
@@ -105,16 +105,12 @@ function Glyph({ d, size = 18 }: { d: string; size?: number }) {
   );
 }
 const G = {
-  home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
-  back: 'M15 18l-6-6 6-6',
-  recents: 'M5 5h14v14H5z',
   power: 'M12 3v8M6.3 7.3a8 8 0 1 0 11.4 0',
   desktop: 'M2 4h20v13H2zM8 21h8M12 17v4',
   mirror: 'M7 2h10v20H7zM11 18h2',
   window: 'M3 5h18v14H3zM3 9h18',
   pin: 'M12 17v5M5 17h14l-2-5V5H7v7z',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3',
-  stop: 'M6 6h12v12H6z',
   refresh: 'M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4',
   folder: 'M3 6h6l2 2h10v11H3z',
   close: 'M6 6l12 12M18 6L6 18',
@@ -143,11 +139,17 @@ export function AndroidDeskView({
 }) {
   const adb = (state.kvm?.adb ?? []).filter((d) => d.state === 'device');
   const waiting = (state.kvm?.adb ?? []).filter((d) => d.state !== 'device');
+  const phones = phonesOf(state);
+  const connectedIds = new Set(phones.filter((phone) => phone.serial).map((phone) => phone.deviceId));
+  const needsDebugging = state.devices.filter((device) => device.trusted
+    && (device.deviceType === 'mobile' || device.deviceType === 'tablet')
+    && device.reach !== 'offline' && !connectedIds.has(device.deviceId));
   const [picked, setPicked] = useStored<string>('md.desk.phone', '');
   const serial = adb.some((d) => d.serial === picked) ? picked : (adb[0]?.serial ?? '');
-  const model = adb.find((d) => d.serial === serial)?.model ?? serial;
+  const model = phones.find((phone) => phone.serial === serial)?.name ?? serial;
 
   const [orient, setOrient] = useStored<Orient>('md.desk.orient', 'landscape');
+  const [windowMode, setWindowMode] = useStored<WindowMode>(WINDOW_MODE_KEY, 'group');
   const [storedSize, setSize] = useStored<string>('md.desk.size', '1280x800/180');
   // sizes are kept landscape; an older saved portrait size is turned back
   const size = orientSize(storedSize, 'landscape');
@@ -169,11 +171,44 @@ export function AndroidDeskView({
   const [menu, setMenu] = useState<Menu | null>(null);
   const [newFolder, setNewFolder] = useState<string | null>(null);
   const [showOptions, setShowOptions] = useState(false);
+  const [phoneTheme, setPhoneTheme] = useState<{ serial: string; synced: boolean }>();
+  const searchField = useRef<HTMLInputElement>(null);
   const loadSeq = useRef(0);
 
   useEffect(() => {
     void window.meshdrop.kvmAdbRefresh?.().catch(() => undefined);
   }, []);
+
+
+  useEffect(() => {
+    if (!serial || !window.meshdrop.deskThemeSync) return;
+    let current = true;
+    void window.meshdrop.deskThemeSync(serial).then((synced) => {
+      if (current) setPhoneTheme({ serial, synced });
+    }, () => undefined);
+    return () => { current = false; };
+  }, [serial]);
+
+  useEffect(() => {
+    const focusSearch = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        searchField.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', focusSearch);
+    return () => window.removeEventListener('keydown', focusSearch);
+  }, []);
+
+  const askForDebugging = (id: string, name: string) => void run(async () => {
+    const answer = await window.meshdrop.appSend(id, { kind: 'desk-debugging-request', reason: 'feature' });
+    if (answer.status !== 200) {
+      const reason = answer.body && typeof answer.body === 'object' ? (answer.body as { error?: string }).error : undefined;
+      if (reason === 'notifications-disabled') throw new Error(`Enable MeshDrop notifications on ${name} to receive the prompt.`);
+      throw new Error(`Could not show the prompt on ${name}. Check that it has the latest MeshDrop app.`);
+    }
+    return `Debugging prompt sent to ${name}`;
+  });
 
   const loadApps = (s: string, force = false) => {
     if (!s || !window.meshdrop.deskApps) return;
@@ -218,7 +253,7 @@ export function AndroidDeskView({
     };
   }, [menu]);
 
-  const base = (): DeskLaunchOpts => ({ serial, mode: 'app', appSize: orientSize(size, orient), resolution: desktopRes, fps, bitrate, audio, turnScreenOff: screenOff, stayAwake: awake });
+  const base = (): DeskLaunchOpts => ({ serial, deviceLabel: model, mode: 'app', appSize: orientSize(size, orient), resolution: desktopRes, fps, bitrate, audio, turnScreenOff: screenOff, stayAwake: awake });
   const after = () => onRefreshStatus?.();
 
   const openApp = (a: DeskApp) => {
@@ -231,25 +266,20 @@ export function AndroidDeskView({
       after();
     }, t('Opening {name}', { name: a.label }));
   };
-  const turn = (w: DeskWindowView, o: Orient) => {
-    if (w.orient === o || !window.meshdrop.deskOrient) return;
+  const openInGroup = (a: DeskApp) => {
+    if (!serial || !window.meshdrop.deskGroupOpen) return;
     void run(async () => {
-      await window.meshdrop.deskOrient!(w.id, o);
+      await window.meshdrop.deskGroupOpen!({ ...base(), mode: 'group', pkg: a.pkg, label: a.label });
+      recordUse(phoneKey(state, serial), a.pkg, a.label);
       after();
-    });
+    }, `Opening ${a.label} in App Group`);
   };
+
   const openScreen = (kind: 'desktop' | 'mirror') =>
     void run(async () => {
       await window.meshdrop.deskLaunch!({ ...base(), mode: kind });
       after();
     });
-  const closeWindow = (w: DeskWindowView) =>
-    void run(async () => {
-      await window.meshdrop.deskClose?.(w.id);
-      after();
-    });
-  const key = (code: number) => void run(() => window.meshdrop.deskKey!(serial, code));
-
   const togglePin = (pkg: string) => setPinned(pinned.includes(pkg) ? pinned.filter((p) => p !== pkg) : [...pinned, pkg]);
   const toggleInFolder = (id: string, pkg: string) =>
     setFolders(folders.map((f) => (f.id === id ? { ...f, pkgs: f.pkgs.includes(pkg) ? f.pkgs.filter((p) => p !== pkg) : [...f.pkgs, pkg] } : f)));
@@ -266,6 +296,15 @@ export function AndroidDeskView({
   const appOf = (pkg: string): DeskApp => byPkg.get(pkg) ?? { pkg, label: pkg.split('.').pop() ?? pkg };
   const folder = folders.find((f) => f.id === filter);
   const q = query.trim().toLowerCase();
+  const mine = windows.filter((w) => w.serial === serial || !serial);
+  const openWindows = new Map<string, DeskWindowView>();
+  for (const w of mine) {
+    if (w.kind === 'group') {
+      for (const pkg of w.apps ?? []) openWindows.set(pkg, w);
+    } else if (w.kind === 'app' && w.pkg) {
+      openWindows.set(w.pkg, w);
+    }
+  }
   const shown = apps.filter(
     (a) =>
       (showSystem || !a.system) &&
@@ -273,10 +312,6 @@ export function AndroidDeskView({
       (!folder || folder.pkgs.includes(a.pkg)) &&
       (!q || a.label.toLowerCase().includes(q) || a.pkg.toLowerCase().includes(q)),
   );
-  const mine = windows.filter((w) => w.serial === serial || !serial);
-  const standalone = mine.filter((w) => w.kind === 'app');
-  const screens = mine.filter((w) => w.kind === 'desktop' || w.kind === 'mirror');
-  const running = (pkg: string) => standalone.some((w) => w.pkg === pkg);
   const ready = !!window.meshdrop.deskLaunch;
 
   const onContext = (e: ReactMouseEvent, a: DeskApp) => {
@@ -285,7 +320,7 @@ export function AndroidDeskView({
   };
 
   return (
-    <div className="adesk">
+    <div className="adesk adesk-reference">
       {/* Phone and how new app windows open: the Android Desk app's top bar */}
       <div className="adesk-top">
         <div className="adesk-phones" role="radiogroup" aria-label={t('Phone')}>
@@ -298,31 +333,21 @@ export function AndroidDeskView({
           ))}
           {adb.length === 0 && <span className="muted">{t('No phone connected')}</span>}
         </div>
-        <OrientSeg label={t('New app windows')} value={orient} onChange={setOrient} />
+        <div className="adesk-window-controls">
+          {window.meshdrop.deskGroupOpen && (
+            <div className="adesk-seg" role="group" aria-label="App window mode">
+              <button type="button" className={windowMode !== 'app' ? 'active' : ''} aria-pressed={windowMode !== 'app'} onClick={() => setWindowMode('group')}>App Group</button>
+              <button type="button" className={windowMode === 'app' ? 'active' : ''} aria-pressed={windowMode === 'app'} onClick={() => setWindowMode('app')}>Standalone</button>
+            </div>
+          )}
+          <OrientSeg label={t('New app windows')} value={orient} onChange={setOrient} />
+        </div>
       </div>
 
-      {standalone.length > 0 && (
-        <div className="adesk-open" role="list" aria-label={t('Open app windows')}>
-          {standalone.map((w) => {
-            const a = appOf(w.pkg ?? '');
-            return (
-              <div key={`o-${w.id}`} className="adesk-open-win" role="listitem">
-                <AppIcon pkg={w.pkg ?? ''} label={a.label || w.label} size={26} />
-                <span className="adesk-open-name">{a.label || w.label}</span>
-                {window.meshdrop.deskOrient && <OrientSeg label={t('{name}: window shape', { name: a.label || w.label })} value={w.orient ?? 'landscape'} onChange={(o) => turn(w, o)} small />}
-                <button type="button" className="adesk-open-x" title={t('Close {name}', { name: a.label || w.label })} aria-label={t('Close {name}', { name: a.label || w.label })} onClick={() => closeWindow(w)}>
-                  <Glyph d={G.close} size={14} />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {adb.length === 0 && (
+      {(adb.length === 0 || needsDebugging.length > 0) && (
         <div className="adesk-banner">
           <div>
-            <strong>{waiting.length ? t('Allow USB debugging on the phone') : t('Wireless debugging isn’t set up')}</strong>
+            <strong>{waiting.length ? t('Allow USB debugging on the phone') : adb.length ? 'Set up debugging on another device' : t('Wireless debugging isn’t set up')}</strong>
             <span className="muted">
               {waiting.length
                 ? t('The phone asks “Allow USB debugging?”: tap Allow.')
@@ -333,6 +358,11 @@ export function AndroidDeskView({
             <button type="button" onClick={() => void run(() => window.meshdrop.kvmAdbRefresh())}>
               {t('Look again')}
             </button>
+            {needsDebugging.map((phone) => (
+              <button key={phone.deviceId} type="button" onClick={() => askForDebugging(phone.deviceId, phone.alias)}>
+                Ask {phone.alias} to enable debugging
+              </button>
+            ))}
             {onSetup && (
               <button type="button" className="primary" onClick={onSetup}>
                 {t('Set up')}
@@ -364,11 +394,11 @@ export function AndroidDeskView({
         </button>
       </div>
 
-      {/* Search, folders and the app grid */}
+      <div className={`adesk-library${openWindows.size ? " has-rail" : ""}`}>
       <div className="adesk-tools">
         <label className="adesk-search">
           <Glyph d={G.search} size={16} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Search apps')} aria-label={t('Search apps')} />
+          <input ref={searchField} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Search apps')} aria-label={t('Search apps')} />
         </label>
         <span className="muted adesk-count">{loading ? t('Loading…') : shown.length === 1 ? t('1 app') : t('{n} apps', { n: shown.length })}</span>
         <span className="adesk-spacer" />
@@ -431,6 +461,20 @@ export function AndroidDeskView({
         )}
       </div>
 
+      {openWindows.size > 0 && (
+        <aside className="adesk-running-rail" aria-label="Open Android apps">
+          {[...openWindows].map(([pkg, opened]) => {
+            const a = appOf(pkg);
+            return (
+              <div className="adesk-running-slot" key={pkg}>
+                <button className="adesk-running-app" type="button" aria-label={a.label} title={a.label} onClick={() => opened.kind === 'group' ? openInGroup(a) : openApp(a)}>
+                  <AppIcon pkg={pkg} label={a.label} size={27} />
+                </button>
+              </div>
+            );
+          })}
+        </aside>
+      )}
       <div className="adesk-grid-card">
         {shown.length === 0 ? (
           <p className="muted adesk-empty">
@@ -441,7 +485,7 @@ export function AndroidDeskView({
                 : folder
                   ? t('This folder is empty. Right-click an app and add it here.')
                   : filter === 'pinned'
-                    ? t('Nothing pinned yet. Right-click an app and pin it to the taskbar.')
+                    ? t('Right-click an app to pin it here.')
                     : t('No apps found.')}
           </p>
         ) : (
@@ -450,18 +494,18 @@ export function AndroidDeskView({
               <button
                 key={a.pkg}
                 type="button"
-                className={`adesk-app${running(a.pkg) ? ' running' : ''}`}
-                title={`${a.label}\n${a.pkg}`}
-                onClick={() => openApp(a)}
+                className="adesk-app"
+                title={a.label}
+                onClick={() => windowMode !== 'app' && window.meshdrop.deskGroupOpen ? openInGroup(a) : openApp(a)}
                 onContextMenu={(e) => onContext(e, a)}
               >
                 <AppIcon pkg={a.pkg} label={a.label} />
                 <span className="adesk-app-name">{a.label}</span>
-                {pinned.includes(a.pkg) && <span className="adesk-app-pin" aria-label={t('Pinned')} />}
               </button>
             ))}
           </div>
         )}
+      </div>
       </div>
 
       {/* Stream options: folded away like the Android Desk app's settings */}
@@ -487,77 +531,19 @@ export function AndroidDeskView({
             <SwitchRow label={t('Play the phone’s sound on this PC')} hint={t('The first window of a phone carries its sound')} checked={audio} onChange={setAudio} />
             <SwitchRow label={t('Turn the phone’s screen off while mirroring')} checked={screenOff} onChange={setScreenOff} />
             <SwitchRow label={t('Keep the phone awake')} checked={awake} onChange={setAwake} />
+            {serial && window.meshdrop.deskThemeSync && (
+              <SwitchRow
+                label="Match Android apps to the PC theme"
+                hint="Uses Android’s system theme on this device. Apps set to follow Android will switch too."
+                checked={phoneTheme?.serial === serial && phoneTheme.synced}
+                onChange={(enabled) => void run(async () => {
+                  const synced = await window.meshdrop.deskThemeSync!(serial, enabled);
+                  setPhoneTheme({ serial, synced });
+                })}
+              />
+            )}
           </div>
         )}
-      </div>
-
-      {/* Taskbar: phone keys, pinned apps and every open window */}
-      <div className="adesk-taskbar" role="toolbar" aria-label={t('Taskbar')}>
-        <div className="adesk-tb-keys">
-          <button type="button" title={t('Back')} aria-label={t('Back')} disabled={!serial} onClick={() => key(KEY.back)}>
-            <Glyph d={G.back} />
-          </button>
-          <button type="button" title={t('Home')} aria-label={t('Home')} disabled={!serial} onClick={() => key(KEY.home)}>
-            <Glyph d={G.home} />
-          </button>
-          <button type="button" title={t('Recent apps')} aria-label={t('Recent apps')} disabled={!serial} onClick={() => key(KEY.recents)}>
-            <Glyph d={G.recents} />
-          </button>
-        </div>
-        <div className="adesk-tb-apps">
-          {pinned.length === 0 && standalone.length === 0 && screens.length === 0 && (
-            <span className="muted adesk-tb-hint">{t('Pinned apps and open windows show here')}</span>
-          )}
-          {pinned.map((pkg) => {
-            const a = appOf(pkg);
-            return (
-              <button key={`p-${pkg}`} type="button" className={`adesk-tb-app${running(pkg) ? ' running' : ''}`} title={a.label} disabled={!serial} onClick={() => openApp(a)} onContextMenu={(e) => onContext(e, a)}>
-                <AppIcon pkg={pkg} label={a.label} size={30} />
-              </button>
-            );
-          })}
-          {pinned.length > 0 && (standalone.length > 0 || screens.length > 0) && <span className="adesk-tb-div" aria-hidden="true" />}
-          {standalone.map((w) => {
-            const a = appOf(w.pkg ?? '');
-            return (
-              <span key={`w-${w.id}`} className="adesk-tb-win">
-                <span className="adesk-tb-app running" title={t('{name} (own window)', { name: w.label })}>
-                  <AppIcon pkg={w.pkg ?? ''} label={a.label || w.label} size={30} />
-                </span>
-                <button type="button" className="adesk-tb-x" aria-label={t('Close {name}', { name: w.label })} onClick={() => closeWindow(w)}>
-                  ×
-                </button>
-              </span>
-            );
-          })}
-          {screens.map((w) => (
-            <span key={`s-${w.id}`} className="adesk-tb-win">
-              <span className="adesk-tb-app running adesk-tb-screen" title={w.kind === 'desktop' ? t('Phone desktop') : t('Mirror the screen')}>
-                <Glyph d={w.kind === 'desktop' ? G.desktop : G.mirror} size={18} />
-              </span>
-              <button type="button" className="adesk-tb-x" aria-label={t('Close {name}', { name: w.kind === 'desktop' ? t('Phone desktop') : t('Mirror the screen') })} onClick={() => closeWindow(w)}>
-                ×
-              </button>
-            </span>
-          ))}
-        </div>
-        <div className="adesk-tb-end">
-          <span className="muted">{mine.length === 1 ? t('1 window') : t('{n} windows', { n: mine.length })}</span>
-          <button
-            type="button"
-            title={t('Close all windows')}
-            aria-label={t('Close all windows')}
-            disabled={windows.length === 0}
-            onClick={() =>
-              void run(async () => {
-                await window.meshdrop.deskStopAll?.();
-                after();
-              })
-            }
-          >
-            <Glyph d={G.stop} size={16} />
-          </button>
-        </div>
       </div>
 
       {menu && (
@@ -572,8 +558,13 @@ export function AndroidDeskView({
           <button type="button" role="menuitem" onClick={() => (setMenu(null), openApp(menu.app))}>
             <Glyph d={G.window} size={15} /> {t('Open in its own window')}
           </button>
+          {window.meshdrop.deskGroupOpen && (
+            <button type="button" role="menuitem" onClick={() => (setMenu(null), openInGroup(menu.app))}>
+              <Glyph d={G.folder} size={15} /> Open in App Group
+            </button>
+          )}
           <button type="button" role="menuitem" onClick={() => (setMenu(null), togglePin(menu.app.pkg))}>
-            <Glyph d={G.pin} size={15} /> {pinned.includes(menu.app.pkg) ? t('Unpin from the taskbar') : t('Pin to the taskbar')}
+            <Glyph d={G.pin} size={15} /> {pinned.includes(menu.app.pkg) ? t('Unpin app') : t('Pin app')}
           </button>
           {folders.map((f) => (
             <button key={f.id} type="button" role="menuitem" onClick={() => (setMenu(null), toggleInFolder(f.id, menu.app.pkg))}>
@@ -587,13 +578,14 @@ export function AndroidDeskView({
 }
 
 /**
- * A phone's most-used apps, under it in the sidebar: one click opens the app in its own window on
- * the PC, with the window and stream options set on Android Desk. Shown while the phone is reachable
+ * A phone's most-used apps, under it in the sidebar, use the launch mode and stream options
+ * set on Android Desk. Shown while the phone is reachable
  * over adb and once an app has been opened from Android Desk.
  */
 export function DeviceApps({ state, run, deviceId }: { state: AppState; run: Run; deviceId: string }) {
   const [, tick] = useState(0);
-  const serial = phonesOf(state).find((p) => p.deviceId === deviceId && p.serial)?.serial;
+  const phone = phonesOf(state).find((p) => p.deviceId === deviceId && p.serial);
+  const serial = phone?.serial;
   useEffect(() => {
     const on = () => tick((n) => n + 1);
     window.addEventListener(USED_KEY, on);
@@ -615,12 +607,17 @@ export function DeviceApps({ state, run, deviceId }: { state: AppState; run: Run
   if (!serial || !used.length || !window.meshdrop.deskLaunch) return null;
   const open = (pkg: string, label: string) =>
     void run(async () => {
-      const st = await window.meshdrop.engineStatus?.().catch(() => undefined);
-      if (st?.windows?.some((w) => w.kind === 'app' && w.pkg === pkg && w.serial === serial)) return;
+      const group = load<WindowMode>(WINDOW_MODE_KEY, 'group') !== 'app' ? window.meshdrop.deskGroupOpen : undefined;
+      if (!group) {
+        const status = await window.meshdrop.engineStatus?.();
+        if (status?.windows?.some((w) => w.kind === 'app' && w.pkg === pkg && w.serial === serial)) return;
+      }
+      const openWindow = group ?? window.meshdrop.deskLaunch!;
       const size = load<string>('md.desk.size', '1280x800/180');
-      await window.meshdrop.deskLaunch!({
+      await openWindow({
         serial,
-        mode: 'app',
+        deviceLabel: phone?.name,
+        mode: group ? 'group' : 'app',
         pkg,
         label,
         appSize: orientSize(size, load<Orient>('md.desk.orient', 'landscape')),

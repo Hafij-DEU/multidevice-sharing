@@ -141,6 +141,48 @@ public class AndroidPlatform implements Platform {
         }
     }
 
+    private static final String DEBUGGING_REQUESTS = "desk-debugging";
+    private long lastDebuggingDiscovery = -60_000;
+    private long lastDebuggingFeature = -60_000;
+
+    @Override
+    public synchronized boolean askToEnableDebugging(String peerName, boolean detected) {
+        android.app.NotificationManager nm = ctx.getSystemService(android.app.NotificationManager.class);
+        if (nm == null || !nm.areNotificationsEnabled()) return false;
+        if (nm.getNotificationChannel(DEBUGGING_REQUESTS) == null) {
+            nm.createNotificationChannel(new android.app.NotificationChannel(
+                    DEBUGGING_REQUESTS, "Android Desk requests", android.app.NotificationManager.IMPORTANCE_HIGH));
+        }
+        if (nm.getNotificationChannel(DEBUGGING_REQUESTS).getImportance() == android.app.NotificationManager.IMPORTANCE_NONE) return false;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - (detected ? lastDebuggingDiscovery : lastDebuggingFeature) < 60_000) return true;
+
+        String name = peerName == null || peerName.trim().isEmpty() ? "Your paired computer" : peerName;
+        Intent settings = new Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        android.app.PendingIntent open = android.app.PendingIntent.getActivity(ctx, 9605, settings,
+                android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+        String body = detected
+                ? "MeshDrop found " + name + " on Wi-Fi. Tap to turn on Wireless debugging and approve or pair the computer."
+                : name + " opened a feature that needs Wireless debugging. Tap to turn it on and approve or pair the computer.";
+        android.app.Notification request = new android.app.Notification.Builder(ctx, DEBUGGING_REQUESTS)
+                .setSmallIcon(R.drawable.ic_notify)
+                .setContentTitle("Enable Wireless debugging")
+                .setContentText(body)
+                .setStyle(new android.app.Notification.BigTextStyle().bigText(body))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build();
+        try {
+            nm.notify(9605, request);
+            if (detected) lastDebuggingDiscovery = now;
+            else lastDebuggingFeature = now;
+            return true;
+        } catch (SecurityException ignored) {
+            return false;
+        }
+    }
+
     private static final android.net.Uri[] MEDIA = {
         android.provider.MediaStore.Images.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL),
         android.provider.MediaStore.Video.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL),
@@ -662,12 +704,6 @@ public class AndroidPlatform implements Platform {
             case "notification-access":
                 i = new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
                 break;
-            case "extendo": {
-                // Second screen: Extendo (its own app), or its download page when it is not installed.
-                Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(EXTENDO);
-                i = launch != null ? launch : new Intent(Intent.ACTION_VIEW, Uri.parse(EXTENDO_PAGE));
-                break;
-            }
             case "kvm-accessibility":
                 i = new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS);
                 break;
@@ -702,8 +738,6 @@ public class AndroidPlatform implements Platform {
 
     // ---- M10: find my device, status, link handoff, notification replies ------------------------
 
-    static final String EXTENDO = "io.github.hafijbge.extendo";
-    static final String EXTENDO_PAGE = "https://github.com/Hafij-BGE/Second-monitor/releases/latest";
     private static final String RING = "ring";
     private static final int RING_NOTE = 7;
     private android.media.MediaPlayer ringer;

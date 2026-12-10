@@ -1,7 +1,6 @@
-// Extendo inside MeshDrop: a phone or tablet as a second monitor (the bundled Extendo engine runs
-// headless), a phone's screen on the PC, and every key and gesture under its own Keys tab.
+// MeshDrop second-screen setup, phone mirroring and shortcut help.
 import { useEffect, useState, type CSSProperties } from 'react';
-import type { AppState, ExtendoOpts } from '../../shared/api.ts';
+import type { AppState, ExtendoOpts, SecondScreenDecision, SecondScreenStatus } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { Switch } from './Kit.tsx';
 import { mark, t } from '../i18n.ts';
@@ -188,13 +187,13 @@ const MIRROR0: MirrorOpts = { res: 'native', fps: 60, bitrate: 8, audio: true, s
 
 type Tab = 'screen' | 'mirror' | 'keys';
 
-export function ExtendoView({ state, run, running, logs, onChange }: { state: AppState; run: Run; running: boolean; logs: string[]; onChange: (on: boolean) => void }) {
+export function ExtendoView({ state, run, status, onChange }: { state: AppState; run: Run; status: SecondScreenStatus; onChange: () => void }) {
+  const { running, pairing, code, connected, error } = status;
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('md.ext.tab') as Tab | null) ?? 'screen');
   const [o, setO] = useState<ScreenOpts>(() => load('md.ext.screen', SCREEN0));
   const [m, setM] = useState<MirrorOpts>(() => load('md.ext.mirror', MIRROR0));
   const [applied, setApplied] = useState<string>('');
   const [monitors, setMonitors] = useState<string[]>([]);
-  const [showLog, setShowLog] = useState(false);
   const adb = (state.kvm?.adb ?? []).filter((d) => d.state === 'device');
   const [picked, setPicked] = useState('');
   const serial = adb.some((d) => d.serial === picked) ? picked : (adb[0]?.serial ?? '');
@@ -220,6 +219,10 @@ export function ExtendoView({ state, run, running, logs, onChange }: { state: Ap
     void window.meshdrop.extendoMonitors?.().then(setMonitors, () => undefined);
   }, []);
 
+  useEffect(() => {
+    if (tab === 'mirror') void window.meshdrop.requestDebuggingFeature?.('mirror').catch(() => undefined);
+  }, [tab]);
+
   const opts = (): ExtendoOpts => ({ mode: o.mode, ...(o.monitor ? { monitor: o.monitor } : {}), fps: o.fps, bitrate: o.bitrate, scale: o.scale, usb: o.usb, wifi: o.wifi });
   const sig = JSON.stringify(opts());
   // options changed while it runs: they take effect after a restart
@@ -228,14 +231,22 @@ export function ExtendoView({ state, run, running, logs, onChange }: { state: Ap
     void run(async () => {
       await window.meshdrop.extendoStart!(opts());
       setApplied(sig);
-      onChange(true);
-    }, t('Extendo started'));
+      onChange();
+    }, t('Second screen started'));
   const stop = () =>
     void run(async () => {
       await window.meshdrop.extendoStop!();
       setApplied('');
-      onChange(false);
+      onChange();
     });
+  const answerPairing = (decision: SecondScreenDecision) => {
+    if (!pairing || !window.meshdrop.secondScreenPair) return;
+    const id = pairing.id;
+    void run(async () => {
+      await window.meshdrop.secondScreenPair!(id, decision);
+      onChange();
+    });
+  };
   useEffect(() => {
     if (running && !applied) setApplied(sig);
   }, [running]);
@@ -255,7 +266,7 @@ export function ExtendoView({ state, run, running, logs, onChange }: { state: Ap
 
   return (
     <div className="ext2">
-      <div className="ext2-tabs" role="tablist" aria-label={t('Extendo')}>
+      <div className="ext2-tabs" role="tablist" aria-label={t('Second screen')}>
         {(
           [
             ['screen', mark('Second screen'), 'M2 4h13v10H2zM17 7h5v12h-9v-3'],
@@ -288,11 +299,11 @@ export function ExtendoView({ state, run, running, logs, onChange }: { state: Ap
               </span>
             </div>
             <div className="ext2-hero-text">
-              <p className="ext2-title">{running ? t('The second screen is on') : t('The second screen is off')}</p>
+              <p className="ext2-title">{connected ? t('Connected to {device}', { device: connected }) : running ? t('Waiting for a phone or tablet') : t('The second screen is off')}</p>
               <p>
                 {running
-                  ? t('{mode} · {fps} Hz · {bitrate} Mbit/s · open Extendo on the tablet to connect', { mode: modeLabel, fps: o.fps, bitrate: o.bitrate })
-                  : t('Start it, then open Extendo on the phone or tablet (or plug it in by USB)')}
+                  ? t('{mode} · {fps} Hz · {bitrate} Mbit/s', { mode: modeLabel, fps: o.fps, bitrate: o.bitrate })
+                  : t('Start here, then open Second screen in MeshDrop on the phone or tablet.')}
               </p>
               <div className="ext2-hero-btns">
                 <button type="button" className={running ? 'ext2-btn-ghost' : 'ext2-btn-main'} disabled={!window.meshdrop.extendoStart} onClick={() => (running ? stop() : start())}>
@@ -311,6 +322,26 @@ export function ExtendoView({ state, run, running, logs, onChange }: { state: Ap
               </div>
             </div>
           </div>
+
+          {error && <p className="sgroup-card" role="alert">{error}</p>}
+          {running && code && (
+            <section className="sgroup-card ext2-security" aria-labelledby="second-screen-security">
+              <h2 id="second-screen-security">{t('Security')}</h2>
+              <p>{t("This PC's pairing code")}</p>
+              <output className="ext2-pair-code">{code.replace(/^(\d{3})(\d{3})$/, '$1 $2')}</output>
+              <p className="muted">{t('Compare this code with the one shown in MeshDrop on your phone or tablet.')}</p>
+              {pairing && (
+                <div role="group" aria-label={t('Pairing request')}>
+                  <p role="status">{t('{device} wants to connect from {address}.', { device: pairing.name, address: pairing.address })}</p>
+                  <div className="ext2-hero-btns">
+                    <button type="button" className="ext2-btn-ghost" onClick={() => answerPairing('deny')}>{t('Deny')}</button>
+                    <button type="button" className="ext2-btn-ghost" onClick={() => answerPairing('allow-once')}>{t('Allow once')}</button>
+                    <button type="button" className="ext2-btn-main" onClick={() => answerPairing('always-allow')}>{t('Always allow')}</button>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
 
           {stale && (
             <div className="ext2-stale" role="status">
@@ -375,20 +406,6 @@ export function ExtendoView({ state, run, running, logs, onChange }: { state: Ap
             <SwitchRow label={t('Wi-Fi')} hint={t('Tablets on this network can find the PC and connect')} checked={o.wifi} onChange={(v) => setScreen({ wifi: v })} />
           </div>
 
-          {logs.length > 0 && (
-            <div className="sgroup-card">
-              <button type="button" className="adesk-options-head" aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>
-                <span>
-                  <strong>{t('Engine log')}</strong>
-                  <span className="muted"> · {logs[logs.length - 1]}</span>
-                </span>
-                <span className={`adesk-caret${showLog ? ' open' : ''}`} aria-hidden="true">
-                  ›
-                </span>
-              </button>
-              {showLog && <pre className="engine-log ext2-log">{logs.join('\n')}</pre>}
-            </div>
-          )}
         </>
       )}
 

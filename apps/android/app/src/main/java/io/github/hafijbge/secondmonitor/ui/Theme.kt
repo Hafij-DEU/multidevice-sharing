@@ -71,7 +71,7 @@ private val AppTypography = Typography().run {
 }
 
 @Composable
-fun ExtendoTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun SecondScreenTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = if (dark) Dark else Light,
         typography = AppTypography,

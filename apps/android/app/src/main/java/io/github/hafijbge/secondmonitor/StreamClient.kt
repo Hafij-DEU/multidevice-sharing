@@ -352,10 +352,10 @@ class StreamClient(
 
         val magic = ByteArray(4)
         input.readFully(magic)
-        if (!magic.contentEquals(Protocol.MAGIC)) throw IOException("not an Extendo PC")
+        if (!magic.contentEquals(Protocol.MAGIC)) throw IOException("This PC is not running MeshDrop Second screen")
         val version = input.readUnsignedByte()
         if (version != Protocol.VERSION) {
-            throw IOException("The PC app is out of date (protocol v$version). Update Extendo on the PC.")
+            throw IOException("The PC app is out of date (protocol v$version). Update MeshDrop on the PC.")
         }
         setVideoSize(input.readUnsignedShort(), input.readUnsignedShort())
         val codec = input.readUnsignedByte()

@@ -1,20 +1,17 @@
-// Built-in standalone engines managed directly inside MeshDrop (no separate GUI windows):
-//   - Android Desk & Mirroring: bundled scrcpy + scrcpy-server + adb (desktop, mirror, per-app windows)
-//   - Extendo: bundled Rust `extendo --headless` (second monitor / mirror, zero separate window)
+// Android Desk and second-screen status, managed by MeshDrop.
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
-import { app } from 'electron';
-import type { DeskLaunchOpts, DeskWindowView, EngineStatusView, ExtendoOpts, PhoneQuickState } from '../shared/api.ts';
+import { app, nativeImage, nativeTheme, Notification } from 'electron';
+import type { DeskLaunchOpts, DeskWindowView, EngineStatusView, PhoneQuickState } from '../shared/api.ts';
+import { extendoStop, secondScreenStatus } from './second-screen.ts';
 
 const execAsync = promisify(execFile);
 const WIN = process.platform === 'win32';
 
-let extendoProc: ChildProcess | null = null;
-let extendoLogs: string[] = [];
-
-function findBundled(dirName: 'android-desk' | 'extendo', binName: string): { bin: string; dir?: string } | undefined {
+function findBundled(dirName: 'android-desk', binName: string): { bin: string; dir?: string } | undefined {
   if (WIN) return undefined;
   const roots = [join(process.resourcesPath, 'engines', dirName), join(app.getAppPath(), 'build', 'engines', dirName)];
   for (const dir of roots) {
@@ -91,8 +88,8 @@ export function parseListApps(out: string): DeskApp[] {
 }
 
 /** The phone's launcher apps with their real names (scrcpy --list-apps), else package names from pm. */
-export async function deskApps(serial: string): Promise<DeskApp[]> {
-  const hit = findBundled('android-desk', 'scrcpy');
+async function readDeskApps(serial: string): Promise<DeskApp[]> {
+  const hit = findBundled('android-desk', 'meshdrop-scrcpy') ?? findBundled('android-desk', 'scrcpy');
   if (hit) {
     try {
       const { stdout } = await execAsync(hit.bin, ['-s', serial, '--list-apps'], { timeout: 25_000, env: scrcpyEnv(hit.dir), maxBuffer: 4 * 1024 * 1024 });
@@ -174,9 +171,103 @@ interface DeskProc {
   view: DeskWindowView;
   child: ChildProcess;
   opts: DeskLaunchOpts;
+  moving?: boolean;
+  toolbarDir?: string;
+  toolbarIcons?: Set<string>;
+  toolbarIconQueue?: Promise<void>;
 }
 const desks = new Map<number, DeskProc>();
 let nextDesk = 1;
+
+const deskCatalog = new Map<string, DeskApp[]>();
+const catalogRequests = new Map<string, Promise<DeskApp[]>>();
+
+export function deskApps(serial: string): Promise<DeskApp[]> {
+  const pending = catalogRequests.get(serial);
+  if (pending) return pending;
+  const request = readDeskApps(serial).then((apps) => {
+    deskCatalog.set(serial, apps);
+    for (const desk of desks.values()) {
+      if (desk.view.serial === serial) writeDeskDock(desk);
+    }
+    return apps;
+  }).finally(() => catalogRequests.delete(serial));
+  catalogRequests.set(serial, request);
+  return request;
+}
+
+function dockLabel(app: DeskApp): string {
+  const label = app.label.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^ -~]/g, ' ').replace(/ +/g, ' ').trim();
+  return (label || prettyPkg(app.pkg)).slice(0, 80);
+}
+
+// SDL reads fixed-size RGBA icons from the private directory for this window.
+function writeDeskIcon(directory: string, pkg: string): boolean {
+  const path = join(directory, pkg + '.rgba');
+  if (existsSync(path)) return true;
+  const cached = join(iconDir(), pkg + '.png');
+  if (!existsSync(cached)) return false;
+  const icon = nativeImage.createFromPath(cached);
+  if (icon.isEmpty()) return false;
+  const pixels = icon.resize({ width: 32, height: 32 }).toBitmap();
+  if (pixels.length !== 32 * 32 * 4) return false;
+  // Chromium's Linux bitmaps store premultiplied BGRA.
+  for (let i = 0; i < pixels.length; i += 4) {
+    const blue = pixels[i]!;
+    const alpha = pixels[i + 3]!;
+    if (!alpha) continue;
+    pixels[i] = Math.min(255, Math.round(pixels[i + 2]! * 255 / alpha));
+    pixels[i + 1] = Math.min(255, Math.round(pixels[i + 1]! * 255 / alpha));
+    pixels[i + 2] = Math.min(255, Math.round(blue * 255 / alpha));
+  }
+  writeFileSync(path, pixels, { mode: 0o600 });
+  return true;
+}
+
+function writeDeskDock(desk: DeskProc, failed = false): void {
+  if (!desk.toolbarDir) return;
+  const directory = desk.toolbarDir;
+  const catalog = deskCatalog.get(desk.view.serial);
+  const byPackage = new Map(catalog?.map((a) => [a.pkg, a]));
+  const grouped = new Set(desk.view.apps ?? []);
+  const apps = [...new Set([...grouped, ...byPackage.keys()])];
+  const status = catalog ? 'ready' : failed ? 'unavailable' : 'loading';
+  const lines = apps.filter((pkg) => pkg.length <= 200).map((pkg) => {
+    const label = dockLabel(byPackage.get(pkg) ?? {
+      pkg, label: pkg === desk.opts.pkg ? desk.opts.label || prettyPkg(pkg) : prettyPkg(pkg), system: false,
+    });
+    return [pkg === desk.view.active ? 2 : grouped.has(pkg) ? 1 : 0, pkg, label].join('\t');
+  });
+  const path = join(directory, 'apps');
+  const theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  writeFileSync(path + '.new', [[status, theme].join('\t'), ...lines, ''].join('\n'), { mode: 0o600 });
+  renameSync(path + '.new', path);
+}
+
+async function prepareDockIcons(desk: DeskProc, packages: string[]): Promise<void> {
+  const directory = desk.toolbarDir;
+  if (!directory) return;
+  const attempted = desk.toolbarIcons ??= new Set<string>();
+  const pending = packages.filter((pkg) => pkg.length <= 200 && PKG.test(pkg)
+    && !attempted.has(pkg) && !existsSync(join(directory, pkg + '.rgba')));
+  if (!pending.length) return;
+  const missing = pending.filter((pkg) => !writeDeskIcon(directory, pkg));
+  if (missing.length !== pending.length) writeDeskDock(desk);
+  if (!missing.length) return;
+  for (const pkg of missing) attempted.add(pkg);
+  const icons = await deskIcons(desk.view.serial, missing);
+  if (desks.get(desk.view.id) !== desk) return;
+  const available = Object.keys(icons);
+  if (!available.length) return;
+  for (const pkg of available) writeDeskIcon(directory, pkg);
+  writeDeskDock(desk);
+}
+
+function requestDockIcons(desk: DeskProc, packages: string[]): void {
+  desk.toolbarIconQueue = (desk.toolbarIconQueue ?? Promise.resolve()).then(async () => {
+    if (desks.get(desk.view.id) === desk) await prepareDockIcons(desk, packages);
+  }).catch((error: unknown) => console.debug('Android Desk app icons:', error));
+}
 
 /** One window's virtual display id, from scrcpy's log ("… on display 48…" / "New display: … (id=48)"). */
 export function displayIdFrom(log: string): number | undefined {
@@ -199,27 +290,36 @@ export function orientSize(size: string, orient: 'portrait' | 'landscape'): stri
  * moved over as it is instead of started afresh.
  */
 export async function deskLaunch(opts: DeskLaunchOpts, replaces?: number): Promise<number> {
-  const hit = findBundled('android-desk', 'scrcpy');
+  if (opts.mode === 'group' && !opts.pkg && replaces === undefined) {
+    const existing = [...desks.values()].find((d) => d.view.kind === 'group' && d.view.serial === opts.serial);
+    if (existing) return existing.view.id;
+  }
+  const appWindow = opts.mode === 'group' || (opts.mode === 'app' && !!opts.pkg);
+  const toolbar = appWindow ? findBundled('android-desk', 'meshdrop-scrcpy') : undefined;
+  const hit = toolbar ?? findBundled('android-desk', 'meshdrop-scrcpy') ?? findBundled('android-desk', 'scrcpy');
   if (!hit) throw new Error('Built-in mirroring engine (scrcpy) is not available.');
   if (!/^[\w.:[\]-]{1,80}$/.test(opts.serial)) throw new Error('Unknown phone.');
-  if (opts.pkg !== undefined && !PKG.test(opts.pkg)) throw new Error('Unknown app.');
+  if (opts.pkg !== undefined && (!PKG.test(opts.pkg) || opts.pkg.length > 200)) throw new Error('Unknown app.');
   const spec = (s: string | undefined, fallback: string): string => (s && /^\d{3,4}x\d{3,4}(\/\d{2,3})?$/.test(s) ? s : fallback);
   // only the first window of a phone takes its sound (Android captures audio once)
   const audio = !!opts.audio && ![...desks.entries()].some(([id, d]) => id !== replaces && d.view.serial === opts.serial && d.view.audio);
   const label = opts.label?.slice(0, 80) || (opts.pkg ? prettyPkg(opts.pkg) : '');
+  const titlePrefix = `Android Desk · ${opts.deviceLabel || opts.serial}`;
   const args: string[] = ['-s', opts.serial, '--shortcut-mod=lalt,lsuper'];
   let title: string;
   if (opts.mode === 'desktop') {
     const res = spec(opts.resolution && opts.resolution !== 'native' ? opts.resolution : undefined, '1920x1080');
-    title = `Android Desk · Desktop (${opts.serial})`;
+    title = `${titlePrefix} · Desktop`;
     args.push(`--new-display=${res.includes('/') ? res : `${res}/160`}`, '--no-vd-destroy-content');
-  } else if ((opts.mode === 'app' || opts.mode === 'group') && opts.pkg) {
+  } else if (appWindow) {
     const size = spec(opts.appSize, '1280x800/180');
-    title = opts.mode === 'group' ? `Android Desk · App Group` : `Android Desk · ${label}`;
+    title = `${titlePrefix} · ${opts.mode === 'group' ? 'App Group' : label}`;
     // "+" restarts the app; moving it to a turned window keeps it as it is
-    args.push(`--new-display=${size.includes('/') ? size : `${size}/160`}`, `--start-app=${replaces === undefined ? '+' : ''}${opts.pkg}`);
+    args.push(`--new-display=${size.includes('/') ? size : `${size}/160`}`);
+    if (opts.pkg) args.push(`--start-app=${replaces === undefined ? '+' : ''}${opts.pkg}`);
+    if (toolbar) args.push('--no-vd-system-decorations', '--no-vd-destroy-content');
   } else {
-    title = `Android Desk · Mirror (${opts.serial})`;
+    title = `${titlePrefix} · Mirror`;
     if (opts.resolution && opts.resolution !== 'native') args.push(`--max-size=${Number(opts.resolution.split('x')[0]) || 1920}`);
     if (opts.turnScreenOff) args.push('--turn-screen-off');
   }
@@ -237,14 +337,24 @@ export async function deskLaunch(opts: DeskLaunchOpts, replaces?: number): Promi
     label: opts.mode === 'group' ? 'App Group' : label,
     audio,
     ...(opts.pkg ? { pkg: opts.pkg } : {}),
-    ...(opts.mode === 'group' && opts.pkg ? { apps: [opts.pkg], active: opts.pkg } : {}),
+    ...(opts.mode === 'group' ? { apps: opts.pkg ? [opts.pkg] : [], active: opts.pkg } : {}),
   };
-  if (view.kind === 'app') {
+  if (appWindow) {
     const m = /^(\d+)x(\d+)/.exec(spec(opts.appSize, '1280x800/180'));
     view.orient = m && Number(m[1]) < Number(m[2]) ? 'portrait' : 'landscape';
   }
+  const env = scrcpyEnv(hit.dir);
+  const toolbarDir = toolbar ? mkdtempSync(join(tmpdir(), 'meshdrop-desk-')) : undefined;
+  if (toolbarDir) env.MESHDROP_TOOLBAR_APPS = join(toolbarDir, 'apps');
+  if (toolbar) {
+    env.MESHDROP_TOOLBAR = opts.mode;
+    env.MESHDROP_TOOLBAR_ORIENT = view.orient ?? 'landscape';
+    env.MESHDROP_TOOLBAR_DEVICE = dockLabel({ pkg: opts.serial, label: opts.deviceLabel || opts.serial, system: false });
+    env.MESHDROP_TOOLBAR_THEME = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  }
+
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(hit.bin, args, { stdio: ['ignore', 'pipe', 'pipe'], env: scrcpyEnv(hit.dir) });
+    const child = spawn(hit.bin, args, { stdio: ['ignore', 'pipe', 'pipe'], env });
     let log = '';
     const onData = (d: Buffer) => {
       if (log.length < 8000) log += d.toString('utf8');
@@ -253,7 +363,24 @@ export async function deskLaunch(opts: DeskLaunchOpts, replaces?: number): Promi
         if (n !== undefined) view.displayId = n;
       }
     };
-    child.stdout?.on('data', onData);
+    let stdoutLine = '';
+    child.stdout?.on('data', (data: Buffer) => {
+      onData(data);
+      if (!toolbar) return;
+      stdoutLine += data.toString('utf8');
+      const lines = stdoutLine.split('\n');
+      stdoutLine = (lines.pop() ?? '').slice(-4200);
+      for (const line of lines) {
+        const desk = desks.get(id);
+        const iconRequest = /^MESHDROP_TOOLBAR icons (.{1,4100})$/.exec(line.trim())?.[1];
+        if (desk && iconRequest) {
+          requestDockIcons(desk, iconRequest.split(' ').slice(0, 20));
+          continue;
+        }
+        const command = /^MESHDROP_TOOLBAR (back|home|recents|apps|portrait|landscape|standalone|join|open|close)(?: ([\w.]+))?$/.exec(line.trim());
+        if (command) void useDeskToolbar(id, command[1]!, command[2]).catch(showDeskToolbarError);
+      }
+    });
     child.stderr?.on('data', onData);
     let settled = false;
     const finish = (err?: Error) => {
@@ -262,13 +389,28 @@ export async function deskLaunch(opts: DeskLaunchOpts, replaces?: number): Promi
       if (err) reject(err);
       else resolve();
     };
-    child.once('error', (e) => finish(e));
+    const cleanDock = () => {
+      if (toolbarDir) rmSync(toolbarDir, { recursive: true, force: true });
+    };
+    child.once('error', (error) => {
+      cleanDock();
+      finish(error);
+    });
     child.once('spawn', () => {
-      desks.set(id, { view, child, opts });
+      const desk = { view, child, opts, toolbarDir };
+      desks.set(id, desk);
+      if (toolbarDir) {
+        writeDeskDock(desk);
+        requestDockIcons(desk, view.apps ?? []);
+        if (view.kind === 'group' && !deskCatalog.has(opts.serial)) void deskApps(opts.serial).catch(() => {
+          if (desks.get(id) === desk) writeDeskDock(desk, true);
+        });
+      }
       const okTimer = setTimeout(() => finish(), 1200);
       child.once('exit', (code) => {
         clearTimeout(okTimer);
         desks.delete(id);
+        cleanDock();
         if (!settled && code) {
           const msg = log.trim().split('\n').filter((l) => /ERROR|error/.test(l)).slice(-2).join(' ') || `scrcpy exited (${code})`;
           finish(new Error(msg));
@@ -287,44 +429,166 @@ async function launcherOf(serial: string, pkg: string): Promise<string> {
   return comp;
 }
 
-/** App Group: opens an app (or brings it to the front) inside the group's window; starts the group when there is none. */
-export async function deskGroupOpen(opts: DeskLaunchOpts & { pkg: string }): Promise<number> {
-  if (!PKG.test(opts.pkg)) throw new Error('Unknown app.');
+const groupOpens = new Map<string, Promise<number>>();
+
+/** Reuse one group per phone, even when several apps are opened in quick succession. */
+export function deskGroupOpen(opts: DeskLaunchOpts & { pkg: string }, replaces?: number): Promise<number> {
+  const prior = groupOpens.get(opts.serial);
+  const next = (prior ? prior.catch(() => undefined) : Promise.resolve())
+    .then(() => openGroupedApp(opts, replaces))
+    .finally(() => {
+      if (groupOpens.get(opts.serial) === next) groupOpens.delete(opts.serial);
+    });
+  groupOpens.set(opts.serial, next);
+  return next;
+}
+
+async function openGroupedApp(opts: DeskLaunchOpts & { pkg: string }, replaces?: number): Promise<number> {
+  if (!PKG.test(opts.pkg) || opts.pkg.length > 200) throw new Error('Unknown app.');
   const group = [...desks.values()].find((d) => d.view.kind === 'group' && d.view.serial === opts.serial);
-  if (!group) return deskLaunch({ ...opts, mode: 'group' });
-  for (let i = 0; group.view.displayId === undefined && i < 20; i++) await new Promise((r) => setTimeout(r, 150));
-  if (group.view.displayId === undefined) throw new Error('The App Group window is still starting.');
+  if (!group) return deskLaunch({ ...opts, mode: 'group' }, replaces);
+  const displayId = await waitForDeskDisplay(group.view.id);
   const comp = await launcherOf(opts.serial, opts.pkg);
-  await execAsync('adb', ['-s', opts.serial, 'shell', 'am', 'start', '--display', String(group.view.displayId), '-f', '0x10200000', '-n', comp], { timeout: 8000 });
+  await execAsync('adb', ['-s', opts.serial, 'shell', 'am', 'start', '--display', String(displayId), '-f', '0x10200000', '-n', comp], { timeout: 8000 });
   const apps = group.view.apps ?? [];
   group.view.apps = apps.includes(opts.pkg) ? apps : [...apps, opts.pkg];
   group.view.active = opts.pkg;
+  writeDeskDock(group);
+  requestDockIcons(group, [opts.pkg]);
   return group.view.id;
+}
+
+async function stopDeskPackage(serial: string, pkg: string): Promise<void> {
+  await execAsync('adb', ['-s', serial, 'shell', 'am', 'force-stop', '--user', 'current', pkg], { timeout: 6000 });
 }
 
 /** App Group: closes one app of the group (its task on the group's display). */
 export async function deskGroupClose(id: number, pkg: string): Promise<void> {
   const g = desks.get(id);
   if (!g || !PKG.test(pkg)) return;
-  g.view.apps = (g.view.apps ?? []).filter((p) => p !== pkg);
-  if (!g.view.apps.length) return deskClose(id);
-  await execAsync('adb', ['-s', g.view.serial, 'shell', 'am', 'force-stop', pkg], { timeout: 6000 }).catch(() => undefined);
-  const next = g.view.apps[g.view.apps.length - 1]!;
-  if (g.view.active === pkg) await deskGroupOpen({ serial: g.view.serial, mode: 'group', pkg: next }).catch(() => undefined);
+  if (g.view.kind === 'app' && g.view.pkg === pkg) {
+    await stopDeskPackage(g.view.serial, pkg);
+    deskClose(id);
+    return;
+  }
+  if (g.view.kind !== 'group' || !g.view.apps?.includes(pkg)) return;
+  await stopDeskPackage(g.view.serial, pkg);
+  if (desks.get(id) !== g) return;
+  g.view.apps = g.view.apps.filter((p) => p !== pkg);
+  if (g.view.active === pkg) {
+    g.view.active = undefined;
+    const next = g.view.apps.at(-1);
+    if (next) {
+      try {
+        await deskGroupOpen({ serial: g.view.serial, mode: 'group', pkg: next });
+      } catch (error) {
+        writeDeskDock(g);
+        throw error;
+      }
+    }
+  }
+  writeDeskDock(g);
 }
 
 /**
  * Turns an app window portrait or landscape. A virtual display keeps its size, so the app moves to a
  * new window of the turned size (Android carries the running app over, as it is) and the old one closes.
  */
+async function waitForDeskDisplay(id: number): Promise<number> {
+  for (let i = 0; i < 40; i++) {
+    const current = desks.get(id);
+    if (!current) throw new Error('That Android Desk window closed while starting.');
+    if (current.view.displayId !== undefined) return current.view.displayId;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  throw new Error('The phone did not report the new display.');
+}
+
+async function requireNewDeskDisplay(id: number): Promise<void> {
+  try {
+    await waitForDeskDisplay(id);
+  } catch (error) {
+    deskClose(id);
+    throw error;
+  }
+}
+
 export async function deskOrient(id: number, orient: 'portrait' | 'landscape'): Promise<number> {
-  const d = desks.get(id);
-  if (!d || d.view.kind !== 'app' || !d.opts.pkg) throw new Error('That window is closed.');
-  if (d.view.orient === orient) return id;
-  const appSize = orientSize(d.opts.appSize && /^\d{3,4}x\d{3,4}/.test(d.opts.appSize) ? d.opts.appSize : '1280x800/180', orient);
-  const next = await deskLaunch({ ...d.opts, appSize, audio: d.opts.audio }, id);
+  const desk = desks.get(id);
+  if (!desk || (desk.view.kind !== 'app' && desk.view.kind !== 'group')) throw new Error('That window is closed.');
+  const pkg = desk.view.kind === 'group' ? desk.view.active : desk.opts.pkg;
+  if (desk.view.orient === orient) return id;
+  const appSize = orientSize(desk.opts.appSize && /^\d{3,4}x\d{3,4}/.test(desk.opts.appSize) ? desk.opts.appSize : '1280x800/180', orient);
+  const next = await deskLaunch({ ...desk.opts, pkg, appSize }, id);
+  await requireNewDeskDisplay(next);
+  const replacement = desks.get(next);
+  if (replacement && desk.view.apps) {
+    replacement.view.apps = [...desk.view.apps];
+    writeDeskDock(replacement);
+    requestDockIcons(replacement, replacement.view.apps);
+  }
   deskClose(id);
   return next;
+}
+
+async function useDeskToolbar(id: number, action: string, requested?: string): Promise<void> {
+  const desk = desks.get(id);
+  if (!desk || desk.moving) return;
+  const pkg = desk.view.kind === 'group' ? desk.view.active : desk.opts.pkg;
+  const keycodes: Record<string, number> = { back: 4, home: 3, recents: 187 };
+  const keycode = keycodes[action];
+  if (keycode !== undefined) {
+    await deskKey(desk.view.serial, keycode, await waitForDeskDisplay(id));
+    return;
+  }
+  if (action === 'apps' && desk.view.kind === 'group') {
+    try {
+      await deskApps(desk.view.serial);
+    } catch (error) {
+      if (desks.get(id) === desk) writeDeskDock(desk, true);
+      throw error;
+    }
+    return;
+  }
+  desk.moving = true;
+  try {
+    if (action === 'portrait' || action === 'landscape') {
+      await deskOrient(id, action);
+    } else if (action === 'open' && desk.view.kind === 'group' && requested && PKG.test(requested)) {
+      await deskGroupOpen({ ...desk.opts, pkg: requested });
+    } else if (action === 'close') {
+      if (desk.view.kind === 'group' && requested) await deskGroupClose(id, requested);
+      else if (desk.view.kind === 'app' && pkg) await deskGroupClose(id, pkg);
+    } else if (action === 'join' && desk.view.kind === 'app' && pkg) {
+      const next = await deskGroupOpen({ ...desk.opts, pkg, mode: 'group' }, id);
+      await requireNewDeskDisplay(next);
+      deskClose(id);
+    } else if (action === 'standalone' && desk.view.kind === 'group' && pkg && (!requested || requested === pkg)) {
+      const remaining = (desk.view.apps ?? []).filter((item) => item !== pkg);
+      const label = deskCatalog.get(desk.view.serial)?.find((item) => item.pkg === pkg)?.label ?? prettyPkg(pkg);
+      const next = await deskLaunch({
+        ...desk.opts, pkg, mode: 'app', label,
+        audio: !remaining.length && desk.opts.audio,
+      }, id);
+      await requireNewDeskDisplay(next);
+      if (remaining.length) {
+        desk.view.apps = remaining;
+        desk.view.active = remaining[0];
+        writeDeskDock(desk);
+        await deskGroupOpen({ ...desk.opts, pkg: remaining[0]! });
+      } else {
+        deskClose(id);
+      }
+    }
+  } finally {
+    desk.moving = false;
+  }
+}
+
+function showDeskToolbarError(error: unknown): void {
+  const body = error instanceof Error ? error.message : String(error);
+  if (Notification.isSupported()) new Notification({ title: 'Android Desk', body }).show();
+  console.warn('Android Desk toolbar:', body);
 }
 
 export function deskWindows(): DeskWindowView[] {
@@ -491,93 +755,67 @@ export async function phoneQuickState(serial: string): Promise<PhoneQuickState> 
   };
 }
 
-/** Lists available display connectors for Extendo (`extendo --list`). */
-export async function extendoMonitors(): Promise<string[]> {
-  const hit = findBundled('extendo', 'extendo');
-  if (!hit) return [];
-  try {
-    const { stdout } = await execAsync(hit.bin, ['--list'], { timeout: 5000 });
-    return stdout
-      .split('\n')
-      .map((s) => s.trim())
-      .filter((s) => s && !s.startsWith('Usage'));
-  } catch {
-    return [];
-  }
-}
-
-/** Starts Extendo in headless mode (no separate Extendo window ever opens). */
-export async function extendoStart(opts: ExtendoOpts = {}): Promise<void> {
-  extendoStop();
-  const hit = findBundled('extendo', 'extendo');
-  if (!hit) throw new Error('Built-in Extendo engine is not available.');
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  if (hit.dir) {
-    const server = join(hit.dir, 'scrcpy-server');
-    if (existsSync(server)) env.SCRCPY_SERVER_PATH = server;
-  }
-  const args = ['--headless'];
-  if (opts.mode) args.push('--mode', opts.mode);
-  if (opts.monitor) args.push('--monitor', opts.monitor);
-  if (opts.fps) args.push('--fps', String(opts.fps));
-  if (opts.bitrate) args.push('--bitrate', String(opts.bitrate));
-  if (opts.scale) args.push('--scale', String(opts.scale));
-  if (opts.usb === false) args.push('--no-usb');
-  if (opts.wifi === false) args.push('--no-discovery');
-
-  extendoLogs = [];
-  const pushLog = (chunk: Buffer) => {
-    for (const line of chunk.toString('utf8').split('\n')) {
-      const s = line.trim();
-      if (s) {
-        extendoLogs.push(s);
-        if (extendoLogs.length > 20) extendoLogs.shift();
-      }
-    }
-  };
-
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn(hit.bin, args, { stdio: ['ignore', 'pipe', 'pipe'], env });
-    child.stdout?.on('data', pushLog);
-    child.stderr?.on('data', pushLog);
-    child.once('error', reject);
-    child.once('spawn', () => {
-      extendoProc = child;
-      child.once('exit', () => {
-        if (extendoProc === child) extendoProc = null;
-      });
-      resolve();
-    });
-  });
-}
-
-export function extendoStop(): void {
-  if (!extendoProc) return;
-  try {
-    extendoProc.kill('SIGTERM');
-  } catch {
-    /* already exited */
-  }
-  extendoProc = null;
-}
-
-export async function extendoAction(action: 'toggle-mode' | 'disconnect'): Promise<void> {
-  const hit = findBundled('extendo', 'extendo');
-  if (!hit) return;
-  await execAsync(hit.bin, [action === 'toggle-mode' ? '--toggle-mode' : '--disconnect'], { timeout: 5000 }).catch(() => undefined);
-}
-
 export function engineStatus(): EngineStatusView {
+  const secondScreen = secondScreenStatus();
   return {
     androidDesk: desks.size > 0,
     deskCount: desks.size,
     windows: deskWindows(),
-    extendo: !!(extendoProc && extendoProc.exitCode === null && !extendoProc.killed),
-    extendoLogs: [...extendoLogs],
+    extendo: secondScreen.running,
+    secondScreen,
   };
 }
 
-export function disposeEngines(): void {
+type AndroidNightMode = 'yes' | 'no' | 'auto' | 'custom' | 'custom_schedule' | 'custom_bedtime';
+const themeSessions = new Map<string, { before: AndroidNightMode; applied: AndroidNightMode }>();
+const themeOperations = new Map<string, Promise<boolean>>();
+const pcNightMode = (): AndroidNightMode => nativeTheme.shouldUseDarkColors ? 'yes' : 'no';
+
+async function phoneNightMode(serial: string, set?: AndroidNightMode): Promise<AndroidNightMode> {
+  const { stdout } = await execAsync('adb', ['-s', serial, 'shell', 'cmd', 'uimode', 'night', ...(set ? [set] : [])], { timeout: 3500 });
+  const mode = /Night mode:\s*(yes|no|auto|custom(?:_schedule|_bedtime)?)\s*$/m.exec(stdout)?.[1] as AndroidNightMode | undefined;
+  const actual = mode ?? (set ? await phoneNightMode(serial) : undefined);
+  if (!actual || (set && actual !== set)) throw new Error('Android rejected the theme change.');
+  return actual;
+}
+
+/** An explicit session links one Android device's system theme to the PC. */
+export async function deskThemeSync(serial: string, enabled?: boolean): Promise<boolean> {
+  if (!/^[\w.:[\]-]{1,80}$/.test(serial)) throw new Error('Unknown phone.');
+  if (enabled === undefined) return themeSessions.has(serial);
+  const prior = themeOperations.get(serial);
+  const next = (prior ? prior.catch(() => false) : Promise.resolve(false)).then(async () => {
+    const session = themeSessions.get(serial);
+    if (!enabled) {
+      if (session && await phoneNightMode(serial) === session.applied && session.before !== session.applied) {
+        await phoneNightMode(serial, session.before);
+      }
+      themeSessions.delete(serial);
+      return false;
+    }
+    const mode = pcNightMode();
+    if (session?.applied === mode) return true;
+    const before = session?.before ?? await phoneNightMode(serial);
+    if (session || before !== mode) await phoneNightMode(serial, mode);
+    themeSessions.set(serial, { before, applied: mode });
+    return true;
+  }).finally(() => {
+    if (themeOperations.get(serial) === next) themeOperations.delete(serial);
+  });
+  themeOperations.set(serial, next);
+  return next;
+}
+
+nativeTheme.on('updated', () => {
+  for (const desk of desks.values()) writeDeskDock(desk);
+  for (const serial of themeSessions.keys()) {
+    void deskThemeSync(serial, true).catch(showDeskToolbarError);
+  }
+});
+
+export async function disposeEngines(): Promise<void> {
   deskStopAll();
   extendoStop();
+  await Promise.allSettled([...new Set([...themeSessions.keys(), ...themeOperations.keys()])]
+    .map((serial) => deskThemeSync(serial, false)));
 }

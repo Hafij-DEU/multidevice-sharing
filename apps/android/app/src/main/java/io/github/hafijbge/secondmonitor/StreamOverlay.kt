@@ -168,9 +168,9 @@ private fun PairingCard(state: OverlayState, actions: OverlayActions, modifier: 
             Spacer(Modifier.height(8.dp))
             Text(
                 if (verify) {
-                    "Make sure the Extendo window on ${state.hostName.value} shows this code (Screen → Security)."
+                    "Open Second screen in MeshDrop on ${state.hostName.value}. Only continue if its code matches this one."
                 } else {
-                    "Your PC is asking whether to let this tablet connect. Check it shows the same code, then choose Always allow."
+                    "On the PC's MeshDrop Second screen page, confirm the match and choose Allow once or Always allow."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color(0xFFB0B3C6),

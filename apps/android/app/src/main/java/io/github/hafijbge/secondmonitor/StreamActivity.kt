@@ -33,7 +33,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
-import io.github.hafijbge.secondmonitor.ui.ExtendoTheme
+import io.github.hafijbge.secondmonitor.ui.SecondScreenTheme
 
 class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, StreamClient.Listener {
     private lateinit var settings: AppSettings
@@ -101,7 +101,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, StreamClient
         root.addView(keyboardView, FrameLayout.LayoutParams(1, 1))
 
         val overlay = ComposeView(this).apply {
-            setContent { ExtendoTheme(dark = true) { StreamOverlay(state, actions) } }
+            setContent { SecondScreenTheme(dark = true) { StreamOverlay(state, actions) } }
         }
         root.addView(overlay, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
@@ -218,7 +218,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, StreamClient
             WifiManager.WIFI_MODE_FULL_HIGH_PERF
         }
         wifiLock = runCatching {
-            wifi.createWifiLock(mode, "extendo:stream").apply {
+            wifi.createWifiLock(mode, "meshdrop:second-screen").apply {
                 setReferenceCounted(false)
                 acquire()
             }
@@ -339,7 +339,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, StreamClient
     override fun onClipboard(text: String) {
         runOnUiThread {
             lastClip = text
-            runCatching { clipboard.setPrimaryClip(ClipData.newPlainText("Extendo", text)) }
+            runCatching { clipboard.setPrimaryClip(ClipData.newPlainText("MeshDrop", text)) }
         }
     }
 
