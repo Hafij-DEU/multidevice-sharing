@@ -7,6 +7,8 @@ import android.net.Uri;
 import android.os.Environment;
 import android.provider.OpenableColumns;
 import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -147,7 +149,7 @@ final class AndroidGDriveTransfer {
                 continue;
             }
             InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
-            String body = is != null ? new String(is.readAllBytes(), StandardCharsets.UTF_8) : "";
+            String body = readUtf8(is);
             conn.disconnect();
             if (code < 200 || code >= 300) {
                 String msg = "Drive error (" + code + ")";
@@ -209,7 +211,7 @@ final class AndroidGDriveTransfer {
                 continue;
             }
             InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
-            String resp = is != null ? new String(is.readAllBytes(), StandardCharsets.UTF_8) : "";
+            String resp = readUtf8(is);
             conn.disconnect();
             if (code < 200 || code >= 300) throw new IllegalStateException("Create folder failed (HTTP " + code + ")");
             JSONObject o = new JSONObject(resp);
@@ -334,7 +336,7 @@ final class AndroidGDriveTransfer {
                     continue;
                 }
                 InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
-                String body = is != null ? new String(is.readAllBytes(), StandardCharsets.UTF_8) : "";
+                String body = readUtf8(is);
                 conn.disconnect();
                 if (code < 200 || code >= 300) throw new IllegalStateException("Drive folder scan failed (HTTP " + code + ")");
                 page = new JSONObject(body);
@@ -498,8 +500,8 @@ final class AndroidGDriveTransfer {
                 int code = conn.getResponseCode();
                 String respBody = "";
                 if (code == 200 || code == 201) {
-                    try (InputStream ris = conn.getInputStream()) {
-                        respBody = new String(ris.readAllBytes(), StandardCharsets.UTF_8);
+                    try {
+                        respBody = readUtf8(conn.getInputStream());
                     } catch (Exception ignored) {}
                 }
                 conn.disconnect();
@@ -671,7 +673,7 @@ final class AndroidGDriveTransfer {
             meta.setReadTimeout(15_000);
             int code = meta.getResponseCode();
             if (code >= 200 && code < 300) {
-                String body = new String(meta.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                String body = readUtf8(meta.getInputStream());
                 JSONObject o = new JSONObject(body);
                 String rSha = o.optString("sha256Checksum", "");
                 String rMd5 = o.optString("md5Checksum", "");
@@ -685,6 +687,17 @@ final class AndroidGDriveTransfer {
             }
             meta.disconnect();
         } catch (Exception ignored) {}
+    }
+
+    private static String readUtf8(InputStream input) throws IOException {
+        if (input == null) return "";
+        try (InputStream response = input) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int len;
+            while ((len = response.read(buffer)) != -1) bytes.write(buffer, 0, len);
+            return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+        }
     }
 
     private static int readFully(InputStream in, byte[] buf) throws Exception {

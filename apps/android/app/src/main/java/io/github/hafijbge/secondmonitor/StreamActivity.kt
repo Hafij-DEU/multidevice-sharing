@@ -250,13 +250,18 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, StreamClient
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+        forwardHardwareKey(event) || super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        forwardHardwareKey(event) || super.onKeyUp(keyCode, event)
+
+    private fun forwardHardwareKey(event: KeyEvent): Boolean {
         // A hardware keyboard on the tablet types on the PC.
         val fromKeyboard = event.device?.isVirtual == false &&
             event.source and InputDevice.SOURCE_KEYBOARD == InputDevice.SOURCE_KEYBOARD &&
             event.keyCode !in listOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_BACK)
-        if (fromKeyboard && !keyboardView.hasFocus() && input.onHardwareKey(event)) return true
-        return super.dispatchKeyEvent(event)
+        return fromKeyboard && !keyboardView.hasFocus() && input.onHardwareKey(event)
     }
 
     // StreamClient.Listener (background threads)

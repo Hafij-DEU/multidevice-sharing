@@ -8,6 +8,7 @@ const releases = [
       ['Second screen', 'Pair a tablet using a matching code with the built-in MeshDrop host and receiver.'],
       ['Google Drive', 'Resume incomplete uploads, remove old upload records and manage separate Live Sync destinations.'],
       ['Harbor Files', 'Queue uploads from the mounted Drive and choose Merge or Keep Numbered for folder conflicts.'],
+      ['Android', 'Google Drive responses and checksum verification work with the APIs available on older supported Android versions.'],
     ],
   },
   {

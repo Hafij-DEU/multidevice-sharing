@@ -25,6 +25,7 @@ This release brings the native preview work since v0.12.22 to MeshDrop 0.13.0.
 - Incomplete folder uploads stay in **Uploads**, with **Upload remaining**, **Cancel remaining**, and a permanent **Remove** action. Approved preparation retries on temporary Drive or network failures.
 - **Remove** asks for confirmation and clears the transfer records while preserving files already on disk or Google Drive. Missing source folders show a warning.
 - Live Sync has separate local and Drive folder pickers, inline creation of a new Drive folder, manual progress and background notifications.
+- The Android APK reads Drive responses through APIs available on Android 10 through 12, including transfer verification responses.
 
 ## Harbor Files integration
 
