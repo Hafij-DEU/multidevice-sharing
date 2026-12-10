@@ -2,6 +2,15 @@ import { useEffect, useRef } from 'react';
 
 const releases = [
   {
+    version: '0.13.0',
+    items: [
+      ['Android Desk', 'Use App Group or Standalone windows, reconnect authorized Android devices, and match the PC theme.'],
+      ['Second screen', 'Pair a tablet using a matching code with the built-in MeshDrop host and receiver.'],
+      ['Google Drive', 'Resume incomplete uploads, remove old upload records and manage separate Live Sync destinations.'],
+      ['Harbor Files', 'Queue uploads from the mounted Drive and choose Merge or Keep Numbered for folder conflicts.'],
+    ],
+  },
+  {
     version: '0.12.23-native-test.15',
     items: [['Harbor Files', 'Choose Merge or Keep Numbered when pasting a folder whose name already exists on the mounted Drive.']],
   },

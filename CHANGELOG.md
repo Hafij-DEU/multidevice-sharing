@@ -1,6 +1,6 @@
-# MeshDrop 0.12.23 native preview
+# MeshDrop v0.13.0
 
-This prerelease collects the native preview changes since v0.12.22. The Linux x86_64 installer is **0.12.23-native-test.15**. The signed Android companion APK is **0.12.23-native-test.10** and uses the same signing certificate as v0.12.22.
+This release brings the native preview work since v0.12.22 to MeshDrop 0.13.0.
 
 ## Android Desk and debugging
 
@@ -38,9 +38,10 @@ This prerelease collects the native preview changes since v0.12.22. The Linux x8
 - **What’s new** shows the current release and the previous four entries. Updated features have more visible **New** badges.
 - The Linux package bundles the native Android Desk toolbar, the Second screen host and the Wi-Fi debugging discovery helper.
 
-## Preview downloads and compatibility
+## Compatibility
 
-- The Linux installer was verified on Ubuntu 26.04.1 LTS. Its Android Desk binary needs FFmpeg libraries `libavformat.so.62`, `libavcodec.so.62`, `libavutil.so.60`, `libavdevice.so.62` and `libswresample.so.6`, along with SDL2 and libusb. The native Second screen host uses PipeWire and GNOME/Mutter.
-- The Android APK supports Android 10 and later. Some phones can lock the Android Desk virtual display when the physical phone locks.
-- Harbor’s mounted Drive controls require a compatible Harbor Files build. Harbor Files is distributed separately.
-- Windows and other Linux package formats are outside this preview’s attached builds. Verify these downloads against `SHA256SUMS`.
+- The native Second screen host uses PipeWire and GNOME/Mutter on Linux. Android requires Android 10 or later.
+- Android controls first-time debugging authorization. Some phones lock the virtual display when the device itself locks.
+- The mounted Drive controls in Harbor Files require Harbor Files 0.5.63 or a compatible integration build.
+- The Linux x86_64 installer was built on Ubuntu 26.04.1 LTS. Its bundled Android Desk uses FFmpeg 8 libraries, SDL2 and libusb.
+- Use the checksums supplied with the release to verify the downloads.
