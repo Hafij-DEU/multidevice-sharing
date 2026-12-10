@@ -222,12 +222,12 @@ export function About() {
         </p>
       )}
       <p>{t('Developed by Md. Hafijur Rahman')}</p>
-      <p>{t('GitHub:')} {link('https://github.com/Hafij-DEU/multidevice-sharing')}</p>
+      <p>{t('GitHub:')} {link('https://github.com/Hafij-DEU/MeshDrop')}</p>
       <p>{t('License: GPL-3.0')}</p>
-      <p>{t('Privacy:')} {link('https://github.com/Hafij-DEU/multidevice-sharing/blob/main/PRIVACY.md', 'PRIVACY.md')}</p>
+      <p>{t('Privacy:')} {link('https://github.com/Hafij-DEU/MeshDrop/blob/main/PRIVACY.md', 'PRIVACY.md')}</p>
       <p className="muted">
         {t('Third-party software: Electron, React, ws, qrcode (MIT/ISC), ZXing and AndroidX (Apache-2.0). Speaks the LocalSend protocol (MIT) to talk to LocalSend apps.')}{' '}
-        {link('https://github.com/Hafij-DEU/multidevice-sharing/blob/main/THIRD_PARTY_NOTICES.md', t('Full notices'))}
+        {link('https://github.com/Hafij-DEU/MeshDrop/blob/main/THIRD_PARTY_NOTICES.md', t('Full notices'))}
       </p>
       <p className="muted">{t('This app was generated with AI. Developer support may not be available.')}</p>
     </>

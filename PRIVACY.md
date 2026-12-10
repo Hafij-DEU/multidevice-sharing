@@ -21,4 +21,4 @@ MeshDrop is made by Md. Hafijur Rahman and has no server of its own.
 - **Your data stays on your devices:** the inbox, settings and keys live in the app's own folder on
   each device (the config folder on the PC) and are removed when you uninstall and delete that folder.
 
-Questions: open an issue at https://github.com/Hafij-DEU/multidevice-sharing/issues
+Questions: open an issue at https://github.com/Hafij-DEU/MeshDrop/issues
