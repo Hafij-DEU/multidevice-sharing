@@ -323,7 +323,9 @@ export function AndroidDeskView({
             <button key={d.serial} type="button" role="radio" aria-checked={d.serial === serial} className={`adesk-phone${d.serial === serial ? ' active' : ''}`} onClick={() => setPicked(d.serial)}>
               <Glyph d={G.mirror} size={16} />
               <span>{d.model ?? d.serial}</span>
-              <span className="adesk-via">{/^[\d.]+:\d+$/.test(d.serial) ? t('Wi-Fi') : t('USB')}</span>
+              <span className="adesk-via">
+                {/^[\d.]+:\d+$/.test(d.serial) || /_adb-tls-connect\._tcp|^adb-.*\._tcp/i.test(d.serial) ? t('Wi-Fi') : t('USB')}
+              </span>
             </button>
           ))}
           {adb.length === 0 && <span className="muted">{t('No phone connected')}</span>}
@@ -335,6 +337,14 @@ export function AndroidDeskView({
               <button type="button" className={windowMode === 'app' ? 'active' : ''} aria-pressed={windowMode === 'app'} onClick={() => setWindowMode('app')}>Standalone</button>
             </div>
           )}
+          <button
+            type="button"
+            className={screenOff ? 'primary' : ''}
+            title={t('Turn off the phone’s physical display while opening apps or mirroring')}
+            onClick={() => setScreenOff(!screenOff)}
+          >
+            {screenOff ? t('Phone screen: Off') : t('Phone screen: On')}
+          </button>
           <OrientSeg label={t('New app windows')} value={orient} onChange={setOrient} />
         </div>
       </div>
@@ -524,7 +534,7 @@ export function AndroidDeskView({
             <Choice label={t('Frame rate')} items={FPS.map((f) => [String(f), `${f} fps`])} value={String(fps)} onChange={(v) => setFps(Number(v))} />
             <Choice label={t('Bitrate')} items={BITRATE.map((b) => [String(b), `${b} Mbit/s`])} value={String(bitrate)} onChange={(v) => setBitrate(Number(v))} />
             <SwitchRow label={t('Play the phone’s sound on this PC')} hint={t('The first window of a phone carries its sound')} checked={audio} onChange={setAudio} />
-            <SwitchRow label={t('Turn the phone’s screen off while mirroring')} checked={screenOff} onChange={setScreenOff} />
+            <SwitchRow label={t('Turn the phone’s screen off while using apps or mirroring')} checked={screenOff} onChange={setScreenOff} />
             <SwitchRow label={t('Keep the phone awake')} checked={awake} onChange={setAwake} isNew />
             {serial && window.meshdrop.deskThemeSync && (
               <SwitchRow
@@ -619,6 +629,7 @@ export function DeviceApps({ state, run, deviceId }: { state: AppState; run: Run
         fps: load<number>('md.desk.fps', 60),
         bitrate: load<number>('md.desk.bitrate', 12),
         audio: load<boolean>('md.desk.audio', true),
+        turnScreenOff: load<boolean>('md.desk.screenOff', false),
         stayAwake: load<boolean>('md.desk.awake', true),
       });
       recordUse(deviceId, pkg, label);

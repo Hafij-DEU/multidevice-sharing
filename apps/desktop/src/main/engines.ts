@@ -322,9 +322,9 @@ export async function deskLaunch(opts: DeskLaunchOpts, replaces?: number): Promi
   } else {
     title = `${titlePrefix} · Mirror`;
     if (opts.resolution && opts.resolution !== 'native') args.push(`--max-size=${Number(opts.resolution.split('x')[0]) || 1920}`);
-    if (opts.turnScreenOff) args.push('--turn-screen-off');
   }
   args.push(`--window-title=${title}`);
+  if (opts.turnScreenOff) args.push('--turn-screen-off');
   if (!audio) args.push('--no-audio');
   if (opts.stayAwake) args.push('--stay-awake');
   if (opts.fps) args.push(`--max-fps=${Math.min(120, Math.max(15, Math.round(opts.fps)))}`);
