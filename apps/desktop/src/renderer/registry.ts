@@ -25,6 +25,7 @@ export type PageId =
   | 'Guests'
   | 'Connection'
   | 'Devices'
+  | 'Phone sign-in'
   | 'Mesh'
   | 'Transfers'
   | 'General'
@@ -80,6 +81,7 @@ export const PAGES: PageInfo[] = [
   { id: 'Share to Xiaomi', name: mark('Xiaomi ShareMe'), hint: mark('Send to and receive from Xiaomi phones (ShareMe)'), icon: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4', colors: ['#f97316', '#f59e0b'], group: 'share' },
   { id: 'Connection', name: mark('Add a device'), hint: mark('Add a phone or tablet: as a web page, with the app, or into your mesh'), icon: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM18 18h3v3h-3z', colors: ['#8b5cf6', '#ec4899'], group: 'devices' },
   { id: 'Devices', name: mark('Devices & Mesh'), hint: mark('Paired devices, mesh hub, internet access and USB phone setup'), icon: 'M4 5h10v14H4zM16 9h4v10h-4M8 16h2', colors: ['#3b82f6', '#06b6d4'], group: 'devices' },
+  { id: 'Phone sign-in', name: mark('Phone sign-in'), hint: mark('Use your phone to approve Ubuntu sign-in after boot'), icon: 'M6 11h12v10H6zM9 11V7a3 3 0 0 1 6 0v4M12 15v2', colors: ['#2563eb', '#14b8a6'], group: 'devices' },
   { id: 'Transfers', name: mark('Transfer history'), hint: mark('Unfinished sends and transfer history'), icon: 'M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4', colors: ['#10b981', '#06b6d4'], group: 'devices' },
 
   { id: 'General', name: mark('General'), hint: mark('Permissions, device name, start-up and shortcuts'), icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1', colors: ['#64748b', '#94a3b8'], group: 'settings' },

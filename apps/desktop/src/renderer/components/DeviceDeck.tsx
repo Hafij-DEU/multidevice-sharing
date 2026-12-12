@@ -1,3 +1,4 @@
+import { notifyWirelessDebugging } from '../debugging.ts';
 // One card per paired device, and on it one button (a tile) per thing you can do with that device:
 // tap it and it happens, tap again and it stops; the tile itself says whether it is on. No
 // instructions to read and no "go to the other device": a tile works from whichever device you hold.
@@ -358,13 +359,15 @@ export function DeviceDeck({ state, run, only, onPair }: { state: AppState; run:
 }
 
 /** Sidebar-launched detail view for one connected device: its full action card + Phone Quick Settings (ADB). */
-/** The adb serial of a paired phone: its Keyboard-and-mouse serial, else the adb phone at its LAN address, else the only one. */
+/** The adb serial of a paired phone: its Keyboard-and-mouse serial, or the matching wireless connection. */
 export function adbSerialOf(state: AppState, d: DeviceView): string | undefined {
   const adb = (state.kvm?.adb ?? []).filter((x) => x.state === 'device');
   const set = state.settings.kvm?.targets.find((x) => x.deviceId === d.deviceId)?.serial;
   if (set && adb.some((x) => x.serial === set)) return set;
-  const byIp = d.host ? adb.find((x) => x.serial.split(':')[0] === d.host) : undefined;
-  return byIp?.serial ?? (adb.length === 1 ? adb[0]!.serial : undefined);
+  const ip = d.reach === 'offline' ? undefined : d.host?.replace(/^::ffff:/, '');
+  const byIp = ip ? adb.filter((x) => x.serial.startsWith(ip + ':')) : [];
+  if (byIp.length === 1) return byIp[0]!.serial;
+  return undefined;
 }
 
 const QS_ICON = {
@@ -517,6 +520,12 @@ export function DeviceControlView({ state, run, device, onBack }: { state: AppSt
             <div className="dctl-empty">
               <strong>{t('Wireless debugging isn’t set up')}</strong>
               <span className="muted">{t('Connect this phone by USB or pair Wireless debugging on Home to control phone settings.')}</span>
+              {device.trusted && !away && (
+                <button type="button" onClick={() => void run(
+                  () => notifyWirelessDebugging(device.deviceId, device.alias),
+                  t('Wireless debugging prompt sent to {name}.', { name: device.alias }),
+                )}>{t('Turn on Wireless debugging')}</button>
+              )}
             </div>
           ) : (
             <div className="dctl-qs">
@@ -599,7 +608,7 @@ export function DeviceControlView({ state, run, device, onBack }: { state: AppSt
                     <button type="button" aria-label={t('Wake / Sleep')} title={t('Wake / Sleep')} onClick={() => qs('power')}>
                       <QsIcon d={QS_ICON.power} />
                     </button>
-                    <button type="button" aria-label={t('Screenshot')} title={t('Screenshot')} onClick={() => qs('shot', t('Done'))}>
+                    <button type="button" aria-label={t('Screenshot')} title={t('Copy screenshot to PC clipboard')} onClick={() => qs('shot', t('Screenshot copied to this PC’s clipboard'))}>
                       <QsIcon d={QS_ICON.shot} />
                     </button>
                   </span>

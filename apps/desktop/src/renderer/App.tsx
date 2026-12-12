@@ -7,11 +7,12 @@ import { errorText, fmtBytes } from './format.ts';
 import { mark, t } from './i18n.ts';
 import { GuestOffer } from './components/GuestOffer.tsx';
 import { QuickPrefs } from './components/QuickPrefs.tsx';
-import { Glyph, GoogleDriveLogo, Intro, PageHead, PageIcon, useSettings } from './components/Kit.tsx';
+import { Glyph, GoogleDriveLogo, Intro, PageHead, PageIcon, Row, Group, Switch, useSettings } from './components/Kit.tsx';
 import { Search } from './components/Search.tsx';
 import { SETUP_EVENT, Setup, permissionsMissing, setupPending } from './components/Permissions.tsx';
 import { GROUP_NAME, PAGE, PAGES, type PageId, type PageInfo } from './registry.ts';
 import { Devices } from './pages/Devices.tsx';
+import { PhoneSignIn } from './pages/PhoneSignIn.tsx';
 import { Connection } from './pages/Connection.tsx';
 import { Guests } from './pages/Guests.tsx';
 import { Home } from './pages/Home.tsx';
@@ -311,7 +312,7 @@ function SubPage({
         back={back}
         onBack={onBack}
         toggle={toggle}
-        extra={sub === 'Android Desk' || sub === 'With PC' ? <NewStamp /> : undefined}
+        extra={sub === 'Phone sign-in' ? <NewStamp feature="phoneSignIn" /> : sub === 'Android Desk' ? <NewStamp feature="androidDesk" /> : sub === 'With PC' ? <NewStamp feature="withPc" /> : undefined}
       />
       {inSettingsHub && (
         <div className="settings-hub-tabs" role="tablist" aria-label={t('Settings')}>
@@ -330,7 +331,9 @@ function SubPage({
         </div>
       )}
       {!inSettingsHub && <Intro id={sub} hint={pageHint} />}
-      {sub === 'Messages' ? (
+      {sub === 'Phone sign-in' ? (
+        <PhoneSignIn run={run} />
+      ) : sub === 'Messages' ? (
         <Messages state={state} run={run} />
       ) : sub === 'Calls' ? (
         <Calls state={state} run={run} />
@@ -340,6 +343,13 @@ function SubPage({
         <KvmPage state={state} run={run} />
       ) : sub === 'Android Desk' ? (
         <OffBody off={pageOff}>
+          {/Linux/.test(navigator.userAgent) && !android && (
+            <Group>
+              <Row label="Phone music in Fusion Desk" hint="Show the active track and playback controls in the taskbar when the phone is connected over authorized USB or Wi-Fi debugging." asLabel>
+                <Switch label="Phone music in Fusion Desk" checked={value.phoneMusic !== false} onChange={(phoneMusic) => set({ phoneMusic })} />
+              </Row>
+            </Group>
+          )}
           <AndroidDeskPage state={state} run={run} windows={engines.windows ?? []} onRefreshStatus={pollEngines} onSetup={() => go('Keyboard and mouse')} />
         </OffBody>
       ) : sub === 'Extendo' ? (
@@ -588,6 +598,7 @@ export function App() {
 
   /** The pages this device has (some need a platform part or an add-on switched on). */
   const has = (p: PageInfo): boolean =>
+    !(p.id === 'Phone sign-in' && (!window.meshdrop.phoneLoginStatus || /Windows NT/.test(navigator.userAgent))) &&
     !(p.id === 'Guests' && !state?.guest) &&
     !(p.id === 'Connection' && !window.meshdrop.connectStart) &&
     !(p.id === 'Sync' && !state?.sync) &&
@@ -666,6 +677,10 @@ export function App() {
           t(p.name)
         )}
       </span>
+      {state?.platform !== 'android' && (
+        (p.id === 'Android Desk' && /Linux/.test(navigator.userAgent))
+        || (p.id === 'Home' && /Windows NT/.test(navigator.userAgent))
+      ) && <NewStamp feature={p.id === 'Android Desk' ? 'androidDesk' : 'phoneMusic'} />}
       {dot(p.id)}
     </button>
   );
@@ -888,7 +903,7 @@ export function App() {
         {!state ? (
           <p className="muted">{t('Starting…')}</p>
         ) : activeDeviceView ? (
-          <DeviceControlView state={state} run={run} device={activeDeviceView} onBack={() => setPickedDevice(null)} />
+          <DeviceControlView key={activeDeviceView.deviceId} state={state} run={run} device={activeDeviceView} onBack={() => setPickedDevice(null)} />
         ) : tab === 'Home' ? (
           <Home
             state={state}

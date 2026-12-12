@@ -32,6 +32,7 @@ export function defaultSettings(over: Partial<Settings> = {}): Settings {
     remoteFrom: [],
     webcam: { on: false, camera: 'front', mirror: false, rotate: 0 },
     phoneMic: { on: false },
+    phoneMusic: true,
     kvm: { on: false, targets: [], speed: 1, accel: 'medium', rightClick: 'back' },
     openLinks: true,
     shareFiles: true,
@@ -123,7 +124,7 @@ function validate(s: Settings): void {
   if (![8, 12, 16, 24, 32].includes(s.btSoundKbps)) {
     throw new SettingsError('Sound over Bluetooth must be 8, 12, 16, 24 or 32 kbit/s.');
   }
-  for (const k of ['discovery', 'autostart', 'startHidden', 'closeToTray', 'clipboardReceive', 'clipboardSync', 'notifications', 'openLinks', 'phoneNotifications', 'printFromDevices', 'sortInbox', 'sendReceipts', 'bluetooth', 'allBluetooth', 'tetherNoData'] as const) {
+  for (const k of ['discovery', 'autostart', 'startHidden', 'closeToTray', 'clipboardReceive', 'clipboardSync', 'notifications', 'openLinks', 'phoneNotifications', 'phoneMusic', 'printFromDevices', 'sortInbox', 'sendReceipts', 'bluetooth', 'allBluetooth', 'tetherNoData'] as const) {
     if (typeof s[k] !== 'boolean') throw new SettingsError(`Invalid value for ${k}.`);
   }
 }

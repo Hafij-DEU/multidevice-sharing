@@ -51,6 +51,7 @@
     'gdriveAndroidAuth', 'gdriveAndroidRefresh', 'gdriveAndroidSetToken',
     'gdriveAndroidTransfers', 'gdriveAndroidList', 'gdriveAndroidCreateFolder', 'gdriveAndroidUpload', 'gdriveAndroidDownload', 'gdriveAndroidDownloadFolder',
     'gdriveAndroidPause', 'gdriveAndroidResume', 'gdriveAndroidCancel', 'gdriveAndroidClearDone',
+    'phoneLoginStatus', 'phoneLoginPair', 'phoneLoginForget', 'phoneKeyringConfigure', 'phoneKeyringForget',
     'secondScreenDiscover', 'secondScreenConnect', 'wifiDebugStatus', 'nativeEngineInfo',
   ]) {
     api[m] = call(m);

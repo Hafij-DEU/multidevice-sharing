@@ -1,0 +1,61 @@
+import { expect, it, vi } from 'vitest';
+import { parsePhoneSession, PhoneMedia } from '../src/main/phone-media.ts';
+
+const playing = `
+  Media button session is example.music/Player/1
+    package=example.music
+    active=true
+    state=PlaybackState {state=PLAYING(3), position=5, actions=562}
+    metadata: size=3, description=Song, live, Artist, Album
+`;
+
+it('parses Android playback, including a comma in the title', () => {
+  expect(parsePhoneSession('phone', 'Pixel', playing)).toMatchObject({
+    title: 'Song, live', artist: 'Artist', album: 'Album', status: 'Playing', actions: 562,
+  });
+  expect(parsePhoneSession('phone', 'Pixel', playing.replace('active=true', 'active=false'))).toBeNull();
+});
+
+it('uses only authorized devices, dispatches media keys and clears state when disabled', async () => {
+  const run = vi.fn(async (args: string[]) => {
+    if (args[0] === 'devices') return 'List of devices attached\nunknown unauthorized\nphone device model:My_Phone\n';
+    if (args.includes('dumpsys')) return playing;
+    return '';
+  });
+  const update = vi.fn();
+  const media = new PhoneMedia(update, run);
+  try {
+    media.setEnabled(true);
+    await vi.waitFor(() => expect(media.view()).toMatchObject({ device: 'My Phone', status: 'Playing', canNext: true }));
+    await media.control('PlayPause');
+    expect(run).toHaveBeenCalledWith(['-s', 'phone', 'shell', 'cmd', 'media_session', 'dispatch', 'pause']);
+    expect(run.mock.calls.every(([args]) => !args.includes('unknown'))).toBe(true);
+    await expect(media.control('shell')).rejects.toThrow('Unknown');
+    media.setEnabled(false);
+    expect(media.view()).toBeNull();
+    await expect(media.control('Next')).rejects.toThrow('No phone music');
+  } finally {
+    media.setEnabled(false);
+  }
+});
+
+it('keeps separate tablet and phone controls and targets the chosen player', async () => {
+  const run = vi.fn(async (args: string[]) => {
+    if (args[0] === 'devices') return 'phone device model:TECNO\ntablet device model:Redmi_Pad\n';
+    if (args.includes('dumpsys')) return args.includes('tablet') ? playing.replace('Song, live', 'Tablet song') : playing;
+    return '';
+  });
+  const media = new PhoneMedia(() => {}, run);
+  try {
+    media.setEnabled(true);
+    await vi.waitFor(() => expect(media.views()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ serial: 'phone', title: 'Song, live' }),
+      expect.objectContaining({ serial: 'tablet', title: 'Tablet song' }),
+    ])));
+    await media.control('Next', 'tablet');
+    expect(run).toHaveBeenCalledWith(['-s', 'tablet', 'shell', 'cmd', 'media_session', 'dispatch', 'next']);
+    await expect(media.control('Next', 'unknown')).rejects.toThrow('No phone music');
+  } finally {
+    media.setEnabled(false);
+  }
+});

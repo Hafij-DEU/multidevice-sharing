@@ -15,3 +15,5 @@ apps/desktop/build/engines/
 apps/android/rust-core/target/
 apps/desktop/native/second-screen/target/
 apps/desktop/build/second-screen/
+
+/apps/desktop/build/phone-login/

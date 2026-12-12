@@ -135,6 +135,8 @@ export interface Settings {
   webcam?: WebcamSettings;
   /** Desktop: the phone microphone used as this PC's microphone (absent on phones). */
   phoneMic?: PhoneMicSettings;
+  /** Linux: publish Android playback controls to the desktop media widget. */
+  phoneMusic?: boolean;
   /** Shared keyboard and mouse: this PC's mouse, touchpad and keyboard drive phones past its screen edges. */
   kvm: KvmSettings;
   /** Links sent from your own devices with "Open on device" open in the browser. */
@@ -632,7 +634,32 @@ export interface GDriveStateView {
   liveRules: GDriveLiveRuleView[];
 }
 
+export type PhoneMediaAction = 'Play' | 'Pause' | 'PlayPause' | 'Previous' | 'Next' | 'Stop';
+
+export interface PhoneMediaView {
+  device: string;
+  title: string;
+  artist: string;
+  status: 'Playing' | 'Paused';
+  canPrevious: boolean;
+  canNext: boolean;
+  canToggle: boolean;
+}
+
 export interface DesktopApi {
+  phoneLoginStatus?(): Promise<{ paired: boolean; available: boolean; keyring: boolean; autoSelect: boolean }>;
+  phoneLoginAutoSelectSet?(enabled: boolean): Promise<void>;
+  phoneKeyringSet?(enabled: boolean): Promise<void>;
+  phoneKeyringConfigure?(): Promise<void>;
+  phoneKeyringForget?(): Promise<void>;
+  phoneLoginCreate?(): Promise<{ qrSvg: string; expiresAt: number }>;
+  phoneLoginPair?(code: string): Promise<void>;
+  phoneLoginForget?(): Promise<void>;
+  setTitleBarColors?(color: string, symbolColor: string): Promise<void>;
+  installTimestamp?(): Promise<number | null>;
+  phoneMediaState?(): Promise<PhoneMediaView | null>;
+  phoneMediaViews?(): Promise<(PhoneMediaView & { serial: string })[]>;
+  phoneMediaControl?(action: PhoneMediaAction, serial?: string): Promise<void>;
   getState(): Promise<AppState>;
   systemTheme?(): 'light' | 'dark' | undefined;
   onState(cb: (s: AppState) => void): () => void;

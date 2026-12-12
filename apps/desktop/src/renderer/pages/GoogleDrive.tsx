@@ -852,7 +852,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
             Online Drive
           </button>
           <button className={subTab === 'uploads' ? 'primary' : ''} onClick={() => setSubTab('uploads')}>
-            Uploads ({activeUploadCount}){uploads.some((t) => t.status === 'active') ? ' • Live' : ''} {desktopApi && <NewStamp />}
+            Uploads ({activeUploadCount}){uploads.some((t) => t.status === 'active') ? ' • Live' : ''} {desktopApi && <NewStamp feature="driveUploads" />}
           </button>
           <button className={subTab === 'downloads' ? 'primary' : ''} onClick={() => setSubTab('downloads')}>
             Downloads ({activeDownloadCount}){downloads.some((t) => t.status === 'active') ? ' • Live' : ''}

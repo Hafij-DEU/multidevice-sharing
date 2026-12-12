@@ -1,3 +1,30 @@
+# MeshDrop v0.13.2
+
+## Phone sign-in
+
+- Pair an Android phone and approve Ubuntu sign-in with its fingerprint. Your password still works.
+- The lock screen opens by itself after you approve on the phone. You do not need to click or press a key on the PC. Turn this on with **Sign in automatically after fingerprint approval**. It takes effect the next time you sign in.
+- Fixed: turning on automatic sign-in failed with a permission error.
+- Optional: unlock GNOME Keyring with the same approval.
+
+## Android Desk
+
+- Phones on Android 12 and older keep apps running in Android Desk while the phone screen is off, also on battery. Turn on **Keep the phone awake**. The phone's sleep and lock timeouts are restored when the window closes.
+- The launcher cards, search, app grid and controls follow MeshDrop's light or dark mode.
+- The phone screen can be turned off for app, desktop and mirror modes.
+
+## Phone music and quick settings
+
+- MeshDrop Home shows separate playback controls for each phone and tablet that is playing media.
+- On Linux, Fusion Desk's taskbar shows the phone's current track, with play, pause and skip.
+- Quick settings controls act on the matching Android device. Screenshot copies the image to the PC clipboard.
+
+## Desktop
+
+- The window title bar follows the selected app theme. Language and theme controls stay clear of it.
+- Links point to the renamed repository, Hafij-DEU/MeshDrop.
+- The changelog shows the last five updates. The newest one is marked **New** in the changelog and on its sidebar pages.
+
 # MeshDrop v0.13.0
 
 This release brings the native preview work since v0.12.22 to MeshDrop 0.13.0.

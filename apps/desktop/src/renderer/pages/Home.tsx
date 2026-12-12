@@ -1,7 +1,10 @@
+import { adbSerialOf } from '../components/DeviceDeck.tsx';
+import { notifyWirelessDebugging } from '../debugging.ts';
 import { useEffect, useState, type CSSProperties } from 'react';
-import type { AppState, DeviceView, GDriveStateView, Settings as S } from '../../shared/api.ts';
+import type { AppState, DeviceView, GDriveStateView, PhoneMediaAction, PhoneMediaView, Settings as S } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { HubBanner } from '../components/HubBanner.tsx';
+import { NewStamp } from '../components/ReleaseNotes.tsx';
 import { WirelessDebuggingCard } from '../components/Kvm.tsx';
 import { Glyph, GoogleDriveLogo, PageIcon, Switch, useSettings } from '../components/Kit.tsx';
 import { Peer } from '../components/Peer.tsx';
@@ -517,6 +520,61 @@ function GoogleDriveHomeCard({
   );
 }
 
+function PhoneMusic({ state, run, enabled }: { state: AppState; run: Run; enabled: boolean }) {
+  const api = window.meshdrop;
+  const [sessions, setSessions] = useState<(PhoneMediaView & { serial: string })[]>([]);
+  useEffect(() => {
+    if (!enabled || !api.phoneMediaViews) return;
+    let live = true;
+    const refresh = () => void api.phoneMediaViews!().then(
+      (next) => { if (live) setSessions(next); },
+      () => { if (live) setSessions([]); },
+    );
+    refresh();
+    const timer = window.setInterval(refresh, 2000);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [api, enabled]);
+  if (!enabled || !api.phoneMediaControl) return null;
+  const needsDebugging = state.devices.filter((device) =>
+    device.trusted && device.reach !== 'offline' && (device.deviceType === 'mobile' || device.deviceType === 'tablet')
+    && !adbSerialOf(state, device));
+  const control = (action: PhoneMediaAction, serial: string) => void run(async () => {
+    await api.phoneMediaControl!(action, serial);
+    if (api.phoneMediaViews) setSessions(await api.phoneMediaViews());
+  });
+  return (
+    <section className="rcard">
+      <div className="rcard-head row">
+        <h2>Phone music</h2>
+        <NewStamp feature="phoneMusic" />
+      </div>
+      {sessions.length ? sessions.map((media) => (
+        <div key={media.serial} className="row space" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <div>
+            <strong>{media.title}</strong>
+            <div className="muted">{[media.artist, media.device].filter(Boolean).join(' · ')}</div>
+          </div>
+          <div className="row" style={{ gap: 6 }}>
+            <button type="button" aria-label="Previous track" disabled={!media.canPrevious} onClick={() => control('Previous', media.serial)}>Previous</button>
+            <button type="button" className="primary" disabled={!media.canToggle} onClick={() => control('PlayPause', media.serial)}>{media.status === 'Playing' ? 'Pause' : 'Play'}</button>
+            <button type="button" aria-label="Next track" disabled={!media.canNext} onClick={() => control('Next', media.serial)}>Next</button>
+          </div>
+        </div>
+      )) : <p className="muted">Play something on a phone or tablet connected with USB or Wi-Fi debugging.</p>}
+      {needsDebugging.length > 0 && (
+        <div className="row">
+          {needsDebugging.map((device) => (
+            <button key={device.deviceId} type="button" onClick={() => void run(
+              () => notifyWirelessDebugging(device.deviceId, device.alias),
+              t('Wireless debugging prompt sent to {name}.', { name: device.alias }),
+            )}>{t('Turn on Wireless debugging for {name}', { name: device.alias })}</button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** The home page: spotlight device card, Google Drive status/controls, quick switches, shortcuts, devices, wireless debugging and tools. */
 export function Home({
   state,
@@ -788,6 +846,7 @@ export function Home({
   return (
     <section className="home">
       <HubBanner state={state} />
+      {!android && <PhoneMusic state={state} run={run} enabled={state.settings.phoneMusic !== false} />}
       {state.ringing && (
         <div className="banner warn row space" role="alert">
           <span>{t('This device is ringing (Find my device).')}</span>

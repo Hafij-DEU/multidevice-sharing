@@ -1,9 +1,11 @@
+import { notifyWirelessDebugging } from '../debugging.ts';
 // Android Desk launches phone apps into a shared window or individual app windows.
 // It also provides phone desktop and screen mirroring entry points.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import type { AppState, DeskLaunchOpts, DeskWindowView } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { Switch } from './Kit.tsx';
+import { NewStamp } from './ReleaseNotes.tsx';
 import { phonesOf } from './PhonePicker.tsx';
 import { mark, t } from '../i18n.ts';
 
@@ -200,15 +202,8 @@ export function AndroidDeskView({
     return () => window.removeEventListener('keydown', focusSearch);
   }, []);
 
-  const askForDebugging = (id: string, name: string) => void run(async () => {
-    const answer = await window.meshdrop.appSend(id, { kind: 'desk-debugging-request', reason: 'feature' });
-    if (answer.status !== 200) {
-      const reason = answer.body && typeof answer.body === 'object' ? (answer.body as { error?: string }).error : undefined;
-      if (reason === 'notifications-disabled') throw new Error(`Enable MeshDrop notifications on ${name} to receive the prompt.`);
-      throw new Error(`Could not show the prompt on ${name}. Check that it has the latest MeshDrop app.`);
-    }
-    return `Debugging prompt sent to ${name}`;
-  });
+  const askForDebugging = (id: string, name: string) =>
+    void run(() => notifyWirelessDebugging(id, name), t('Wireless debugging prompt sent to {name}.', { name }));
 
   const loadApps = (s: string, force = false) => {
     if (!s || !window.meshdrop.deskApps) return;
@@ -530,7 +525,7 @@ export function AndroidDeskView({
             <Choice label={t('Bitrate')} items={BITRATE.map((b) => [String(b), `${b} Mbit/s`])} value={String(bitrate)} onChange={(v) => setBitrate(Number(v))} />
             <SwitchRow label={t('Play the phone’s sound on this PC')} hint={t('The first window of a phone carries its sound')} checked={audio} onChange={setAudio} />
             <SwitchRow label={t('Turn the phone’s screen off while mirroring')} checked={screenOff} onChange={setScreenOff} />
-            <SwitchRow label={t('Keep the phone awake')} checked={awake} onChange={setAwake} />
+            <SwitchRow label={t('Keep the phone awake')} checked={awake} onChange={setAwake} isNew />
             {serial && window.meshdrop.deskThemeSync && (
               <SwitchRow
                 label="Match Android apps to the PC theme"
@@ -678,11 +673,11 @@ function Choice({ label, hint, items, value, onChange }: { label: string; hint?:
   );
 }
 
-function SwitchRow({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (on: boolean) => void }) {
+function SwitchRow({ label, hint, checked, onChange, isNew }: { label: string; hint?: string; checked: boolean; onChange: (on: boolean) => void; isNew?: boolean }) {
   return (
     <label className="srow srow-click">
       <span className="srow-text">
-        <span className="srow-label">{label}</span>
+        <span className="srow-label">{label}{isNew && <NewStamp feature="androidDesk" />}</span>
         {hint && <span className="srow-hint muted">{hint}</span>}
       </span>
       <span className="srow-ctrl">

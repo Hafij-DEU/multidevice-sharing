@@ -10,6 +10,26 @@ else
     ln -sf '/opt/${sanitizedProductName}/${executable}' '/usr/bin/${executable}'
 fi
 
+# Phone sign-in's privileged helper checks that these package directories are root-controlled.
+MESH_DROP_INSTALL_DIR='/opt/${sanitizedProductName}'
+if [ -d "$MESH_DROP_INSTALL_DIR" ] && [ ! -L "$MESH_DROP_INSTALL_DIR" ] &&
+   [ -d "$MESH_DROP_INSTALL_DIR/resources" ] && [ ! -L "$MESH_DROP_INSTALL_DIR/resources" ] &&
+   [ -d "$MESH_DROP_INSTALL_DIR/resources/phone-login" ]; then
+    chmod go-w -- "$MESH_DROP_INSTALL_DIR" "$MESH_DROP_INSTALL_DIR/resources"
+    PHONE_LOGIN_UNIT="$MESH_DROP_INSTALL_DIR/resources/phone-login/meshdrop-phone-login.service"
+    if [ ! -L "$MESH_DROP_INSTALL_DIR/resources/phone-login" ] &&
+       [ -f "$PHONE_LOGIN_UNIT" ] && [ ! -L "$PHONE_LOGIN_UNIT" ]; then
+        chmod go-w -- "$PHONE_LOGIN_UNIT"
+    fi
+fi
+
+# An opted-in installation keeps using the new broker after an upgrade.
+if [ -x "$MESH_DROP_INSTALL_DIR/resources/phone-login/meshdrop-phone-login" ] &&
+   command -v systemctl >/dev/null 2>&1 &&
+   systemctl is-active --quiet meshdrop-phone-login.service; then
+    systemctl try-restart meshdrop-phone-login.service || true
+fi
+
 # Check if user namespaces are supported by the kernel and working with a quick test:
 if ! { [[ -L /proc/self/ns/user ]] && unshare --user true; }; then
     # Use SUID chrome-sandbox only on systems without user namespaces:

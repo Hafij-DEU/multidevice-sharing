@@ -25,7 +25,7 @@ These steps change things outside this repository. Do them yourself: nothing her
   "id": "meshdrop",
   "name": "MeshDrop",
   "summary": "Send files between your PC and phones, on Wi-Fi or through your own hub",
-  "repo": "Hafij-DEU/multidevice-sharing",
+  "repo": "Hafij-DEU/MeshDrop",
   "package": "meshdrop",
   "desktop": "meshdrop.desktop"
 }
@@ -37,7 +37,7 @@ These steps change things outside this repository. Do them yourself: nothing her
 {
   "id": "meshdrop",
   "name": "MeshDrop",
-  "repo": "Hafij-DEU/multidevice-sharing",
+  "repo": "Hafij-DEU/MeshDrop",
   "package": "io.github.hafijbge.meshdrop",
   "icon": "icon_meshdrop"
 }

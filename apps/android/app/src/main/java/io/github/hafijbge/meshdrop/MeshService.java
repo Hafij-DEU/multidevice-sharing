@@ -28,6 +28,7 @@ public final class MeshService extends Service {
     private static final int NOTE_ID = 1;
     private static final long NET_SETTLE_MS = 2000;
     private ConnectivityManager.NetworkCallback netCallback;
+    private java.util.concurrent.ScheduledExecutorService phoneLogin;
     private android.os.HandlerThread netThread;
     private android.os.Handler net;
     /** Screen off: background work slows down (sync, backup, re-probing); receiving stays as it is. */
@@ -66,6 +67,7 @@ public final class MeshService extends Service {
         nm.createNotificationChannel(ch);
         startForeground(NOTE_ID, notification(true), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
         live = this;
+        phoneLogin = PhoneLogin.listen(this);
         Watchdog.schedule(this);
         Core core = ((MeshApp) getApplication()).core();
         new Thread(() -> {
@@ -171,6 +173,7 @@ public final class MeshService extends Service {
     @Override
     public void onDestroy() {
         live = null;
+        if (phoneLogin != null) phoneLogin.shutdownNow();
         if (netCallback != null) getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCallback);
         if (netThread != null) netThread.quit(); // drops a pending restart
         if (screen != null) unregisterReceiver(screen);

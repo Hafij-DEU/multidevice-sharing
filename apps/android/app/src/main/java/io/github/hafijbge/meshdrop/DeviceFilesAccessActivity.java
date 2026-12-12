@@ -55,7 +55,10 @@ public final class DeviceFilesAccessActivity extends Activity {
         new Thread(() -> {
             String url = null;
             try {
-                url = ((MeshApp) getApplication()).core().controller.fsDavUrl(null);
+                Core core = ((MeshApp) getApplication()).core();
+                if (!MeshService.running()) MeshService.start(this);
+                core.ensureStarted();
+                url = core.controller.fsDavUrl(null);
             } catch (Exception ignored) {
                 // MeshDrop is not ready: the caller gets "canceled"
             }

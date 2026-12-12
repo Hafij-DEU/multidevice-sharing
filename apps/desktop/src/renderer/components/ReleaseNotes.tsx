@@ -1,8 +1,53 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const releases = [
   {
+    version: '0.13.2',
+    features: ['androidDesk', 'phoneSignIn'],
+    items: [
+      ['Phone sign-in', 'The locked screen opens by itself after you approve on the phone. No click or key press on the PC.'],
+      ['Phone sign-in', 'Signing in automatically after fingerprint approval can be switched on again (it failed with a permission error).'],
+      ['Android Desk', 'Android 12 and older phones keep apps running in Android Desk while their screen is off, also on battery.'],
+    ],
+  },
+  {
+    version: '0.13.1-native-test.6',
+    features: ['phoneSignIn', 'phoneMusic'],
+    items: [
+      ['Phone sign-in', 'Optionally unlock GNOME Keyring with the same fingerprint approval.'],
+      ['Quick settings', 'Controls target the matching Android device. Screenshot copies its image to the PC clipboard.'],
+      ['Phone music', 'MeshDrop Home shows separate controls for phones and tablets that have an active playback session.'],
+    ],
+  },
+  {
+    version: '0.13.1-native-test.5',
+    features: ['phoneSignIn'],
+    items: [['Phone sign-in', 'Pair an Android phone for a fingerprint approval when Ubuntu boots. Your password is still available.']],
+  },
+  {
+    version: '0.13.1-native-test.4',
+    items: [['Desktop', 'Language and theme controls stay clear of the window title bar.']],
+  },
+  {
+    version: '0.13.1-native-test.3',
+    items: [['Desktop', 'The MeshDrop window title bar follows the selected app theme.']],
+  },
+  {
+    version: '0.13.1-native-test.2',
+    features: ['androidDesk'],
+    items: [['Android Desk', 'The launcher cards, search, app grid and controls follow MeshDrop’s selected light or dark mode.']],
+  },
+  {
+    version: '0.13.1-native-test.1',
+    features: ['phoneMusic'],
+    items: [
+      ['Linux', 'Fusion Desk’s taskbar shows the phone’s current track and can play, pause, or skip over authorized debugging.'],
+      ['Windows', 'MeshDrop Home shows the same phone playback controls.'],
+    ],
+  },
+  {
     version: '0.13.0',
+    features: ['androidDesk', 'withPc', 'driveUploads'],
     items: [
       ['Android Desk', 'Use App Group or Standalone windows, reconnect authorized Android devices, and match the PC theme.'],
       ['Second screen', 'Pair a tablet using a matching code with the built-in MeshDrop host and receiver.'],
@@ -81,11 +126,49 @@ const releases = [
   },
 ] as const;
 
-const CURRENT_UPDATE = releases[0].version;
 const SEEN_RELEASE = 'md.seenRelease';
+const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
+type Feature = 'phoneSignIn' | 'phoneMusic' | 'androidDesk' | 'withPc' | 'driveUploads';
 
-export function NewStamp() {
-  return __APP_VERSION__.replace('~', '-') === CURRENT_UPDATE ? <span className="release-new">New</span> : null;
+let badgeExpiry: Promise<number> | undefined;
+async function getBadgeExpiry(): Promise<number> {
+  const now = Date.now();
+  const installed = await window.meshdrop.installTimestamp?.().catch(() => null);
+  if (typeof installed === 'number' && Number.isFinite(installed) && installed > 0) {
+    return Math.min(installed, now) + THREE_DAYS;
+  }
+  const key = 'md.versionFirstOpened.' + __APP_VERSION__;
+  try {
+    const first = Number(localStorage.getItem(key));
+    if (first > 0 && first <= now) return first + THREE_DAYS;
+    localStorage.setItem(key, String(now));
+  } catch {
+    // A private or restricted web view may lack local storage.
+  }
+  return now + THREE_DAYS;
+}
+
+export function NewStamp({ feature }: { feature: Feature }) {
+  const current = releases.findIndex((release) => release.version === __APP_VERSION__.replace('~', '-'));
+  const recent = current >= 0 && releases.slice(current, current + 2).some(
+    (release) => 'features' in release && (release.features as readonly Feature[]).includes(feature),
+  );
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!recent) return;
+    let off = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void (badgeExpiry ??= getBadgeExpiry()).then((expiry) => {
+      if (off || expiry <= Date.now()) return;
+      setVisible(true);
+      timer = setTimeout(() => setVisible(false), expiry - Date.now());
+    });
+    return () => {
+      off = true;
+      clearTimeout(timer);
+    };
+  }, [recent]);
+  return recent && visible ? <span className="release-new">New</span> : null;
 }
 
 export function ReleaseNotesList() {
@@ -96,7 +179,7 @@ export function ReleaseNotesList() {
     <div className="release-notes">
       {entries.map((release) => (
         <section key={release.version}>
-          <h3>{release.version}</h3>
+          <h3>{release.version}{release.version === version && <span className="release-new">New</span>}</h3>
           <ul>
             {release.items.map(([platform, description]) => (
               <li key={description}><span className="muted">{platform} · </span>{description}</li>

@@ -2,10 +2,11 @@
 // Security: isolated, sandboxed renderers that can only call the DesktopApi (every argument
 // type-checked here); no navigation, no new windows.
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, shell, Tray, type IpcMainInvokeEvent } from 'electron';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { createInterface } from 'node:readline';
 import { basename, delimiter, isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -31,6 +32,8 @@ import { loadLangFile, setLangTable, t } from './i18n.ts';
 import { extendoAction, extendoMonitors, extendoStart, extendoStop, secondScreenPair } from './second-screen.ts';
 import { startWirelessAdbReconnect } from './wifi-adb.ts';
 import { DebuggingPrompts } from './debugging-prompts.ts';
+import { PhoneMedia } from './phone-media.ts';
+import { phoneKeyringSet, phoneLoginAutoSelectSet, phoneLoginCreate, phoneLoginForget, phoneLoginStatus } from './phone-login.ts';
 
 const execFileP = promisify(execFile);
 const TEST = process.env.MESHDROP_TEST === '1';
@@ -54,6 +57,45 @@ let gdrive: GDriveManager | null = null;
 let settings: SettingsStore | null = null;
 let quitting = false;
 let stopWirelessAdb: (() => void) | undefined;
+let phoneMusicBridge: ChildProcess | undefined;
+const phoneMedia = new PhoneMedia((session) => {
+  phoneMusicBridge?.stdin?.write(JSON.stringify({ session }) + '\n');
+});
+
+function syncPhoneMusic(enabled: boolean): void {
+  if (TEST || (process.platform !== 'linux' && !WIN)) return;
+  if (!enabled) {
+    phoneMedia.setEnabled(false);
+    phoneMusicBridge?.stdin?.end();
+    phoneMusicBridge?.kill();
+    phoneMusicBridge = undefined;
+    return;
+  }
+  if (process.platform === 'linux' && !phoneMusicBridge) {
+    const root = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'build');
+    const helper = join(root, 'meshdrop-phone-media.py');
+    if (existsSync(helper)) {
+      const child = spawn('python3', [helper], { stdio: ['pipe', 'pipe', 'ignore'] });
+      phoneMusicBridge = child;
+      const clear = () => { if (phoneMusicBridge === child) phoneMusicBridge = undefined; };
+      child.on('error', clear);
+      child.stdin.on('error', () => {});
+      child.once('close', clear);
+      createInterface({ input: child.stdout }).on('line', (line) => {
+        if (phoneMusicBridge !== child) return;
+        try {
+          const { id, action } = JSON.parse(line) as { id: unknown; action: unknown };
+          if (typeof id !== 'number' || !Number.isSafeInteger(id)) return;
+          const reply = (ok: boolean) => { child.stdin.write(JSON.stringify({ id, ok }) + '\n'); };
+          void phoneMedia.control(action).then(() => reply(true), () => reply(false));
+        } catch {
+          // A malformed line from the local bridge has no effect.
+        }
+      });
+    }
+  }
+  phoneMedia.setEnabled(true);
+}
 const debuggingPrompts = new DebuggingPrompts(join(HOME, 'debugging-prompts.json'),
   async (id, reason) => ctl().appSend(id, { kind: 'desk-debugging-request', reason }));
 /** MESHDROP_TEST only: what the next file picker returns (set by e2e through app.evaluate). */
@@ -65,8 +107,13 @@ function launchCommand(): string | string[] {
 }
 
 function makeWindow(opts: Electron.BrowserWindowConstructorOptions, hash?: string): BrowserWindow {
+  const themedTitleBar = !hash && (process.platform === 'linux' || WIN);
   const w = new BrowserWindow({
     ...opts,
+    ...(themedTitleBar ? {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { height: 36, color: '#ffffff', symbolColor: '#1e1b2e' },
+    } as const : {}),
     show: false,
     icon: join(ICONS, 'icon.png'),
     autoHideMenuBar: true,
@@ -90,7 +137,8 @@ function makeWindow(opts: Electron.BrowserWindowConstructorOptions, hash?: strin
       w.show();
     });
   // under MESHDROP_TEST the window says so (?test=1): the first-start setup screen stays away in e2e
-  void w.loadFile(join(__dirname, '../renderer/index.html'), { ...(hash ? { hash } : {}), ...(TEST ? { query: { test: '1' } } : {}) });
+  const query = { ...(TEST ? { test: '1' } : {}), ...(themedTitleBar ? { titlebar: '1' } : {}) };
+  void w.loadFile(join(__dirname, '../renderer/index.html'), { ...(hash ? { hash } : {}), query });
   return w;
 }
 
@@ -368,7 +416,7 @@ const SETTING_TYPES: Record<keyof Settings, 'string' | 'number' | 'boolean' | 's
   guestMinutes: 'number', remoteFrom: 'string[]', openLinks: 'boolean', shareFiles: 'boolean', phoneNotifications: 'boolean', notifyTo: null,
   printFromDevices: 'boolean', sortInbox: 'boolean', sendReceipts: 'boolean', cleanupDays: 'number',
   bluetooth: 'boolean', allBluetooth: 'boolean', deviceLinks: 'links', tetherNoData: 'boolean', btSoundKbps: 'number', kvm: 'kvm',
-  webcam: 'kvm', phoneMic: 'kvm',
+  webcam: 'kvm', phoneMic: 'kvm', phoneMusic: 'boolean',
 };
 const settingsPatch = (x: unknown): Partial<Settings> => {
   if (typeof x !== 'object' || x === null || Array.isArray(x)) throw new ArgError('invalid argument');
@@ -471,6 +519,33 @@ function wireIpc(): void {
     });
   };
   handle('getState', (_e) => ctl().state());
+  handle('phoneLoginStatus', () => phoneLoginStatus());
+  handle('phoneLoginAutoSelectSet', (event, enabled) => {
+    if (event.sender !== win?.webContents || TEST || typeof enabled !== 'boolean') throw new ArgError('Open Phone sign-in in the main window.');
+    return phoneLoginAutoSelectSet(enabled);
+  });
+  handle('phoneKeyringSet', (event, enabled) => {
+    if (event.sender !== win?.webContents || TEST || typeof enabled !== 'boolean') throw new ArgError('Open Phone sign-in in the main window.');
+    return phoneKeyringSet(enabled);
+  });
+  handle('phoneLoginCreate', (event) => {
+    if (event.sender !== win?.webContents || TEST) throw new Error('Open Phone sign-in in the main window.');
+    return phoneLoginCreate();
+  });
+  handle('phoneLoginForget', (event) => {
+    if (event.sender !== win?.webContents || TEST) throw new Error('Open Phone sign-in in the main window.');
+    return phoneLoginForget();
+  });
+  handle('setTitleBarColors', (event, color, symbolColor) => {
+    if (event.sender !== win?.webContents || (process.platform !== 'linux' && !WIN)) return;
+    const hex = (value: unknown): string => {
+      if (typeof value !== 'string' || !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value)) {
+        throw new ArgError('Invalid title bar colors');
+      }
+      return value.length === 4 ? '#' + value.slice(1).replace(/./g, (digit) => digit.repeat(2)) : value;
+    };
+    win.setTitleBarOverlay({ color: hex(color), symbolColor: hex(symbolColor) });
+  });
   handle('setLang', (_e, table) => {
     setLangTable(table);
     rebuildTray();
@@ -541,6 +616,18 @@ function wireIpc(): void {
   handle('watchEnd', (_e, c) => ctl().watchEnd(str(c, 6)));
   handle('watchPlayLocal', (_e, c, p) => ctl().watchPlayLocal(str(c, 6), str(p)));
   handle('setupPhones', () => setupPhones());
+  handle('installTimestamp', () => {
+    if (!app.isPackaged) return null;
+    try {
+      const file = statSync(join(process.resourcesPath, 'app.asar'));
+      return process.platform === 'win32' ? Math.max(file.birthtimeMs, file.ctimeMs) : file.ctimeMs;
+    } catch {
+      return null;
+    }
+  });
+  handle('phoneMediaState', () => phoneMedia.view());
+  handle('phoneMediaViews', () => phoneMedia.views());
+  handle('phoneMediaControl', (_e, action, serial) => phoneMedia.control(action, serial === undefined ? undefined : str(serial, 80)));
   handle('deskApps', (_e, serial) => deskApps(str(serial, 80)));
   handle('deskIcons', (_e, serial, pkgs, fetch) => deskIcons(str(serial, 80), Array.isArray(pkgs) ? pkgs.filter((p): p is string => typeof p === 'string').slice(0, 600) : [], fetch !== false));
   handle('deskLaunch', (_e, opts) => deskLaunch(deskOpts(opts)));
@@ -583,7 +670,19 @@ function wireIpc(): void {
     else await phoneSendSms(s, str(addr, 40), str(body, 2000));
   });
   handle('phoneQuickState', (_e, serial) => phoneQuickState(str(serial, 80)));
-  handle('phoneQuickSetting', (_e, serial, action) => phoneQuickSetting(str(serial, 80), str(action, 32)));
+  handle('phoneQuickSetting', async (_e, serial, action) => {
+    const target = str(serial, 80);
+    if (action === 'shot') {
+      const { stdout } = await execFileP('adb', ['-s', target, 'exec-out', 'screencap', '-p'], {
+        encoding: 'buffer', timeout: 20_000, maxBuffer: 24 * 1024 * 1024,
+      });
+      const screenshot = nativeImage.createFromBuffer(stdout);
+      if (screenshot.isEmpty()) throw new Error('Android did not return a screenshot.');
+      clipboard.writeImage(screenshot);
+      return;
+    }
+    return phoneQuickSetting(target, str(action, 32));
+  });
   handle('extendoMonitors', () => extendoMonitors());
   handle('extendoStart', (_e, opts) => extendoStart(HOME, (opts ?? {}) as Parameters<typeof extendoStart>[1]));
   handle('secondScreenPair', (_e, id, decision) => {
@@ -630,6 +729,7 @@ function wireIpc(): void {
   handle('setSettings', async (_e, p) => {
     const before = ctl().state().settings;
     const s = await ctl().setSettings(settingsPatch(p));
+    if (s.phoneMusic !== before.phoneMusic) syncPhoneMusic(s.phoneMusic !== false);
     if (s.autostart !== before.autostart) {
       // Windows: the Run key of this user (Task Manager → Startup apps lists it)
       if (WIN && !TEST) app.setLoginItemSettings({ openAtLogin: s.autostart, args: ['--hidden'] });
@@ -962,6 +1062,7 @@ if (CLIP_HELPER) {
         if (!TEST) dialog.showErrorBox('Google Drive queue unavailable', 'MeshDrop could not open its saved Google Drive queue.');
       }
       await startController();
+      syncPhoneMusic(settings?.get().phoneMusic !== false);
       if (!TEST && process.platform === 'linux') {
         const root = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'build');
         const refreshAdb = async () => {
@@ -1022,6 +1123,7 @@ if (CLIP_HELPER) {
     // Killed, not asked: a helper stuck in a clipboard read never sees its stdin close, and would
     // outlive the app holding the fds it inherited (a launcher waiting on them waits forever).
     stopWirelessAdb?.();
+    syncPhoneMusic(false);
     debuggingPrompts.stop();
     const enginesClosed = disposeEngines();
     clipReader?.close();

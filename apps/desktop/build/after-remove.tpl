@@ -28,6 +28,15 @@ if [ ! -e '/opt/${sanitizedProductName}/${executable}' ]; then
       fi
       rm -f "$APPARMOR_PROFILE_DEST"
     fi
+    if grep -q '# MeshDrop phone sign-in$' /etc/pam.d/gdm-password 2>/dev/null; then
+        sed -i '/^auth substack common-auth # MeshDrop phone sign-in$/s/.*/@include common-auth/; /^auth .* # MeshDrop phone sign-in$/d' /etc/pam.d/gdm-password
+    fi
+    if [ -f /etc/systemd/system/meshdrop-phone-login.service ]; then
+        systemctl disable --now meshdrop-phone-login.service >/dev/null 2>&1 || true
+        rm -f /etc/systemd/system/meshdrop-phone-login.service
+        systemctl daemon-reload >/dev/null 2>&1 || true
+    fi
+    rm -f /etc/systemd/user/org.gnome.Shell@gdm.service.d/60-meshdrop-phone.conf
     rm -f '/usr/bin/meshdrop'
     # the camera setup; a loaded module stays until the next restart (an app may be showing it)
     rm -f /etc/modprobe.d/meshdrop-camera.conf /etc/modules-load.d/meshdrop-camera.conf

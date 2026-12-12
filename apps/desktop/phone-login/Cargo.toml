@@ -1,0 +1,18 @@
+[package]
+name = "meshdrop-phone-login"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[dependencies]
+base64 = "0.22.1"
+libc = "0.2"
+ring = "0.17.14"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+zeroize = "1.8"
+
+[lib]
+name = "pam_meshdrop_phone"
+crate-type = ["cdylib"]

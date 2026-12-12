@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { app, nativeImage, nativeTheme, Notification } from 'electron';
 import type { DeskLaunchOpts, DeskWindowView, EngineStatusView, PhoneQuickState } from '../shared/api.ts';
 import { extendoStop, secondScreenStatus } from './second-screen.ts';
+import { legacyAfterClose, legacyBeforeLaunch, legacyReleaseAll } from './legacyawake.ts';
 
 const execAsync = promisify(execFile);
 const WIN = process.platform === 'win32';
@@ -344,6 +345,10 @@ export async function deskLaunch(opts: DeskLaunchOpts, replaces?: number): Promi
     view.orient = m && Number(m[1]) < Number(m[2]) ? 'portrait' : 'landscape';
   }
   const env = scrcpyEnv(hit.dir);
+  // Android 12 and older: wake + unlock first, and keep the phone awake on battery too
+  const plain = findBundled('android-desk', 'scrcpy');
+  await legacyBeforeLaunch(opts.serial, !!opts.stayAwake, !!opts.turnScreenOff, plain ? { bin: plain.bin, env: scrcpyEnv(plain.dir) } : undefined)
+    .catch(() => undefined);
   const toolbarDir = toolbar ? mkdtempSync(join(tmpdir(), 'meshdrop-desk-')) : undefined;
   if (toolbarDir) env.MESHDROP_TOOLBAR_APPS = join(toolbarDir, 'apps');
   if (toolbar) {
@@ -411,6 +416,7 @@ export async function deskLaunch(opts: DeskLaunchOpts, replaces?: number): Promi
         clearTimeout(okTimer);
         desks.delete(id);
         cleanDock();
+        syncLegacyAwake();
         if (!settled && code) {
           const msg = log.trim().split('\n').filter((l) => /ERROR|error/.test(l)).slice(-2).join(' ') || `scrcpy exited (${code})`;
           finish(new Error(msg));
@@ -604,6 +610,12 @@ export function deskClose(id: number): void {
     /* already exited */
   }
   desks.delete(id);
+  syncLegacyAwake();
+}
+
+/** Phones with no desk window left get their own screen timeout and lock delay back. */
+function syncLegacyAwake(): void {
+  void legacyAfterClose([...desks.values()].map((d) => d.view.serial)).catch(() => undefined);
 }
 
 export function deskStopAll(): void {
@@ -725,7 +737,6 @@ export async function phoneQuickSetting(serial: string, action: string): Promise
     'vol-down': ['input', 'keyevent', '25'],
     'vol-mute': ['input', 'keyevent', '164'],
     'power': ['input', 'keyevent', '26'],
-    'shot': ['input', 'keyevent', '120'],
   };
   const level = /^bright:(\d{1,5})$/.exec(action);
   const cmd = level ? ['settings', 'put', 'system', 'screen_brightness_mode', '0', ';', 'settings', 'put', 'system', 'screen_brightness', String(Math.min(16383, Number(level[1])))] : map[action];
@@ -816,6 +827,7 @@ nativeTheme.on('updated', () => {
 export async function disposeEngines(): Promise<void> {
   deskStopAll();
   extendoStop();
+  await legacyReleaseAll().catch(() => undefined);
   await Promise.allSettled([...new Set([...themeSessions.keys(), ...themeOperations.keys()])]
     .map((serial) => deskThemeSync(serial, false)));
 }

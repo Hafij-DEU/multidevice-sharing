@@ -114,6 +114,29 @@ public final class Bridge {
     private Object dispatch(String method, List<Object> args) throws Exception {
         AndroidPlatform p = core.platform;
         switch (method) {
+            case "phoneLoginStatus":
+                return PhoneLogin.status(activity);
+            case "phoneLoginPair": {
+                Object value = args.isEmpty() ? null : args.get(0);
+                if (!(value instanceof String code) || !code.startsWith(PhoneLogin.PREFIX)
+                        || !code.substring(PhoneLogin.PREFIX.length()).matches("[A-Za-z0-9_-]{43}")) {
+                    throw new IllegalArgumentException("Scan the Phone sign-in code from MeshDrop on Ubuntu.");
+                }
+                activity.runOnUiThread(() -> activity.startActivity(
+                        new android.content.Intent(activity, PhoneLoginActivity.class)
+                                .putExtra("pair", code.substring(PhoneLogin.PREFIX.length()))));
+                return null;
+            }
+            case "phoneKeyringConfigure":
+                activity.runOnUiThread(() -> activity.startActivity(
+                        new android.content.Intent(activity, PhoneLoginActivity.class).putExtra("keyring-setup", true)));
+                return null;
+            case "phoneKeyringForget":
+                PhoneKeyring.forget(activity);
+                return null;
+            case "phoneLoginForget":
+                PhoneLoginActivity.forget(activity);
+                return null;
             case "chooseItems":
                 return pickers.choose();
             case "pickItems":

@@ -15,6 +15,8 @@ export const THEMES: [ThemeChoice, string][] = [
   ['black', mark('Black')],
 ];
 
+export const hasThemedTitleBar = new URLSearchParams(location.search).get('titlebar') === '1';
+
 const KEY = 'md.theme';
 const listeners = new Set<() => void>();
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -35,6 +37,13 @@ function apply(): void {
   root.dataset.theme = c === 'system' ? system : c === 'light' ? 'light' : 'dark';
   if (c === 'midnight' || c === 'black') root.dataset.shade = c;
   else delete root.dataset.shade;
+  if (hasThemedTitleBar) {
+    const colors = getComputedStyle(root);
+    void window.meshdrop?.setTitleBarColors?.(
+      colors.getPropertyValue('--panel').trim(),
+      colors.getPropertyValue('--text').trim(),
+    ).catch(() => {});
+  }
 }
 
 export function setThemeChoice(c: ThemeChoice): void {

@@ -5,13 +5,19 @@ import { ClipboardPicker } from './components/ClipboardPicker.tsx';
 import { lang, loadLang, onLangChange } from './i18n.ts';
 import './styles.css';
 import './pages.css';
-import './theme.ts';
+import { hasThemedTitleBar } from './theme.ts';
 
 /** Remounts the app in the new language when it changes in Settings. */
 function Root() {
   const [l, setL] = useState(lang);
   useEffect(() => onLangChange(() => setL(lang())), []);
-  return location.hash === '#picker' ? <ClipboardPicker key={l} /> : <App key={l} />;
+  if (location.hash === '#picker') return <ClipboardPicker key={l} />;
+  return (
+    <>
+      {hasThemedTitleBar && <header className="meshdrop-titlebar">MeshDrop</header>}
+      <App key={l} />
+    </>
+  );
 }
 
 void loadLang().then(() =>
