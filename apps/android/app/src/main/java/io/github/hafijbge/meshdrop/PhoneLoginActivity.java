@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.security.keystore.KeyGenParameterSpec;
@@ -66,13 +67,18 @@ public final class PhoneLoginActivity extends Activity {
             store.load(null);
             if (pairing && !store.containsAlias(alias)) {
                 KeyPairGenerator keys = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore");
-                keys.initialize(new KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
+                KeyGenParameterSpec.Builder spec = new KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
                         .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
                         .setDigests(KeyProperties.DIGEST_SHA256)
                         .setUserAuthenticationRequired(true)
-                        .setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
-                        .setInvalidatedByBiometricEnrollment(true)
-                        .build());
+                        .setInvalidatedByBiometricEnrollment(true);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    spec.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG);
+                } else {
+                    // Android 10: -1 = every use needs a biometric prompt (same as timeout 0 on 11+).
+                    spec.setUserAuthenticationValidityDurationSeconds(-1);
+                }
+                keys.initialize(spec.build());
                 keys.generateKeyPair();
             }
             Signature signer = Signature.getInstance("SHA256withECDSA");
@@ -80,11 +86,14 @@ public final class PhoneLoginActivity extends Activity {
             String correlation = PhoneLogin.token();
             String nonce = pairing ? correlation : request.nonce;
             String key = PhoneLogin.encode(store.getCertificate(alias).getPublicKey().getEncoded());
-            new BiometricPrompt.Builder(this)
+            BiometricPrompt.Builder prompt = new BiometricPrompt.Builder(this)
                     .setTitle(pairing ? "Confirm pairing" : "Sign in to " + request.computer)
-                    .setNegativeButton("Cancel", getMainExecutor(), (dialog, button) -> finish())
-                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                    .build().authenticate(new BiometricPrompt.CryptoObject(signer), cancellation, getMainExecutor(),
+                    .setNegativeButton("Cancel", getMainExecutor(), (dialog, button) -> finish());
+            // Android 10 has no authenticator choice; a CryptoObject prompt there only accepts strong biometrics.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                prompt.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG);
+            }
+            prompt.build().authenticate(new BiometricPrompt.CryptoObject(signer), cancellation, getMainExecutor(),
                             new BiometricPrompt.AuthenticationCallback() {
                 @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
                     new Thread(() -> send(code, alias, correlation, nonce, key, request, result.getCryptoObject().getSignature()),
